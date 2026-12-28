@@ -67,7 +67,8 @@
     const { d, cl } = shapeOf(opt), clip = `clip-path="url(#${cl})"`;
     let look = opt.look, body = `url(#${app.art ? "i-" + app.art : "p-" + app.pal})`, vars = "", art, light = app.art ? ["maps", "launcher"].includes(app.art) : app.pal === 14;
     const c = app.art ? ART[app.art] : PAL[app.pal];
-    if (opt.photo) art = `<image href="${opt.photo}" width="100" height="100"/>`; else if (opt.glyph) art = lu(opt.glyph, 24, 52, "#fff", 2.1);
+    const ft = opt.photo && opt.tune !== false ? Packs.fitted(opt.photo, opt.tuneBg) : null;
+    if (ft) art = `<image href="${ft.fg}" width="100" height="100" preserveAspectRatio="none"/>`; else if (opt.photo) art = `<image href="${opt.photo}" width="100" height="100" preserveAspectRatio="xMidYMid slice"/>`; else if (opt.glyph) art = lu(opt.glyph, 24, 52, "#fff", 2.1);
     else if (app.fluid) art = `<image href="apps/${app.fluid}.${FLUID[app.fluid]}" x="-12.140" y="-12.140" width="124.280" height="124.280"/>`;
     else if (app.art) art = ART[app.art][2]();
     else art = lu(app.glyph, 24, 52, light ? "#3a3f49" : "#fff", 2.1);
@@ -85,10 +86,12 @@
     if (app.fluid && !mono && !pic && !plate) body = "none"; if (app.fluid && !mono && ac && !bg) body = "url(#dk)";
     if (bg) { body = { "One color": opt.bgA, "Two colors": "", "Accent": opt.acc, "See-through": "url(#glass)", "None": "none" }[bg] || `url(#${make(["g", opt.bgA, opt.bgB, opt.bgAngle].join(), (i) => `<linearGradient id="${i}" gradientTransform="rotate(${opt.bgAngle - 90} .5 .5)"><stop stop-color="${opt.bgA}"/><stop offset="1" stop-color="${opt.bgB}"/></linearGradient>`)})`; vars += `--cut:${bg === "None" || bg === "See-through" ? "rgba(60,66,80,.8)" : bg === "Accent" ? opt.acc : opt.bgA};`; }
     if (ac) vars += `--fg:${ac};`;
+    // A fitted picture brings its own background, and a one-color version for the one-color looks.
+    let under = ""; if (opt.photo) { const one = ac || (look === "Tinted" || look === "Themed" ? opt.tint : look === "Clear" ? "#ffffff" : look === "Dark" && ft && !bg ? ft.onDark : ""); if (ft && one && !(ft.kind === "picture" && ac)) art = `<g filter="url(#${make("flood" + one, (i) => `<filter id="${i}" color-interpolation-filters="sRGB"><feFlood flood-color="${one}"/><feComposite in2="SourceAlpha" operator="in"/></filter>`)})"><image href="${ft.mono}" width="100" height="100" preserveAspectRatio="none"/></g>`; if (!bg && !["Dark", "Clear", "Tinted", "Themed"].includes(look)) { body = ft ? ft.bg[0] === "#" ? ft.bg : "none" : "#fff"; if (ft && ft.bg.startsWith("data")) under = `<image href="${ft.bg}" width="100" height="100" preserveAspectRatio="none" ${clip}/>`; } }
     const rim = opt.rim === false || look === "Themed" || bg === "None" ? "" : `<path d="${d}" fill="none" stroke="url(#${look === "Clear" ? "rim2" : "rim"})" stroke-width="${look === "Clear" ? 3.4 : 1.8}" ${clip}/>`;
     const bw = opt.borderW ? `<path d="${d}" fill="none" stroke="${opt.borderC}" stroke-width="${opt.borderW * 2}" ${clip}/>` : "", s = (opt.artSize || 100) / 100, mv = s !== 1 || opt.artTurn || opt.artX || opt.artY ? ` transform="translate(${50 + (opt.artX || 0)} ${50 + (opt.artY || 0)}) rotate(${opt.artTurn || 0}) scale(${s}) translate(-50 -50)"` : "";
     const fl = (opt.iconSat != null && opt.iconSat !== 100 ? `saturate(${opt.iconSat}%) ` : "") + (opt.iconBri != null && opt.iconBri !== 100 ? `brightness(${opt.iconBri}%)` : ""), st = vars + (fl ? `filter:${fl};` : "") + (opt.iconAlpha != null && opt.iconAlpha < 100 ? `opacity:${opt.iconAlpha / 100};` : "");
-    return `<svg viewBox="0 0 100 100" style="${st}" aria-hidden="true"><path d="${d}" fill="${body}"/><g ${clip}><g${mv}>${art}</g></g>${rim}${bw}</svg>`;
+    return `<svg viewBox="0 0 100 100" style="${st}" aria-hidden="true"><path d="${d}" fill="${body}"/>${under}<g ${clip}><g${mv}>${art}</g></g>${rim}${bw}</svg>`;
   }
 
   // Wallpapers: painted once on a canvas, with a small blurred copy for every frosted layer.

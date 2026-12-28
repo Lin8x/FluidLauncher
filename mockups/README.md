@@ -5,7 +5,7 @@ before the matching real screens are built. All data in them is made up.
 
 | Mockup | What it covers |
 | --- | --- |
-| `launcher/` | Home screen, folders, all apps, search, widgets, editing, settings, icon editor, animations and icon concepts |
+| `launcher/` | Home screen, folders, all apps, search, widgets, editing, settings, icon editor, icon packs, animations and icon concepts |
 
 Open `launcher/index.html` in a browser, or serve this folder:
 
