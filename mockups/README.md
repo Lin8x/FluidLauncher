@@ -5,7 +5,7 @@ before the matching real screens are built. All data in them is made up.
 
 | Mockup | What it covers |
 | --- | --- |
-| `launcher/` | Home screen, folders, App Library, search, widgets, editing, settings, Animations studio and icon concepts |
+| `launcher/` | Home screen, folders, all apps, search, widgets, editing, settings, icon editor, animations and icon concepts |
 
 Open `launcher/index.html` in a browser, or serve this folder:
 
@@ -17,3 +17,6 @@ python3 -m http.server --directory mockups --bind 127.0.0.1 8765
 `scripts/mockup-status.sh` lists which mockups are current and which are stale.
 
 Interface glyphs come from [Lucide](https://lucide.dev) (ISC License).
+
+Fonts are openly licensed (SIL Open Font License). Icons, wallpapers, sample apps and widgets are
+drawn for this project. Do not name or copy other companies' products, icons or artwork here.

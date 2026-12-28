@@ -11,10 +11,10 @@
     page:    { name: "Swiping pages",       icon: "layers",    r: .40, z: .96, styles: ["Slide", "Cube", "Stack", "Carousel", "Flip", "Zoom", "Windmill", "Tilt", "Accordion", "Fade", "Wave", "Tornado"], note: "How home pages move past each other." },
     folder:  { name: "Folders",             icon: "folder",    r: .42, z: .82, styles: ["Grow from folder", "Popup window", "Slide up", "Fade", "Unfold", "Fan out"], note: "Opening and closing a folder." },
     search:  { name: "Search",              icon: "search",    r: .40, z: .94, styles: ["Pull down", "Rise up", "Fade", "Zoom", "Drop"], note: "Pulling down on the home screen." },
-    library: { name: "App Library",         icon: "layout-grid", r: .42, z: .94, styles: ["Blur in", "Slide up", "Fade", "Zoom", "Cascade"], note: "App groups, the app list and the drawer." },
+    library: { name: "All apps",       icon: "layout-grid", r: .42, z: .94, styles: ["Blur in", "Slide up", "Fade", "Zoom", "Cascade"], note: "App groups, the app list and the drawer." },
     menu:    { name: "Long-press menus",    icon: "list",      r: .36, z: .74, styles: ["Grow from icon", "Drop down", "Fade", "Swing", "Slide"], note: "The menu when you hold an icon." },
     press:   { name: "Touching an icon",    icon: "hand",      r: .26, z: .70, styles: ["Dim", "Shrink", "Grow", "Bounce", "Glow", "Tilt", "None"], note: "What an icon does under your finger." },
-    jiggle:  { name: "Edit mode",           icon: "pencil",    r: .26, z: 1,   styles: ["Jiggle", "Sway", "Breathe", "Float", "Shiver", "Still"], loop: true, note: "How icons move while you rearrange them." },
+    editfx:  { name: "Edit mode",           icon: "pencil",    r: .26, z: 1,   styles: ["Breathe", "Float", "Glow", "Raise", "Tilt back", "Still"], loop: true, note: "How icons show they are ready to move." },
     reorder: { name: "Moving icons",        icon: "grip-vertical", r: .40, z: .82, styles: ["Slide", "Ripple", "Hop", "Fade"], note: "Icons making room for the one you drag." },
     drag:    { name: "Picking up",          icon: "mouse-pointer-2", r: .28, z: .70, styles: ["Lift", "Lift and tilt", "Swing", "Flat"], note: "The icon you are holding." },
     arrive:  { name: "Unlocking",           icon: "lock-open", r: .62, z: .80, styles: ["Fly in", "Rise", "Fade", "Wave", "Rain", "Spin in", "Zoom out", "Shuffle"], stagger: 22, order: true, note: "Icons arriving after you unlock." },
@@ -24,18 +24,18 @@
     badge:   { name: "Badges",              icon: "bell",      r: .34, z: .55, styles: ["Pop", "Pulse", "Drop", "Shake", "None"], note: "A new notification on an icon." },
     wall:    { name: "Wallpaper",           icon: "image",     r: .60, z: .95, styles: ["Zoom", "Slide with pages", "Drift", "Tilt with phone", "Still"], note: "How the wallpaper reacts to everything else." },
     remove:  { name: "Adding and removing", icon: "trash-2",   r: .36, z: .80, styles: ["Shrink", "Blur away", "Fall", "Spin", "Burst"], note: "Icons and widgets coming and going." },
-    sheet:   { name: "Panels and sheets",   icon: "app-window", r: .44, z: .92, styles: ["Slide up", "Fade", "Zoom", "Drop"], note: "Widget gallery, Customize and Quick panel." },
+    sheet:   { name: "Panels and sheets",   icon: "app-window", r: .44, z: .92, styles: ["Slide up", "Fade", "Zoom", "Drop"], note: "Widget picker, page overview and Quick panel." },
     nav:     { name: "Settings screens",    icon: "settings",  r: .42, z: 1,   styles: ["Push", "Fade", "Slide up", "Zoom"], note: "Moving between settings pages." },
   };
   const PRESETS = {
-    "iPhone-like": { speed: 100, bounce: 0, size: 100 },
+    "Fluid": { speed: 100, bounce: 0, size: 100 },
     "Snappy":      { speed: 155, bounce: -10, size: 90 },
     "Gentle":      { speed: 70, bounce: -15, size: 85 },
     "Bouncy":      { speed: 95, bounce: 32, size: 125 },
     "Cinematic":   { speed: 48, bounce: -8, size: 130, styles: { page: "Cube", arrive: "Fly in", wall: "Drift", folder: "Unfold" } },
-    "Playful":     { speed: 100, bounce: 26, size: 130, styles: { page: "Carousel", press: "Bounce", jiggle: "Sway", arrive: "Wave", dock: "Hop on open", dots: "Worm", remove: "Burst", reorder: "Hop", folder: "Fan out" } },
-    "Pixel-like":  { speed: 125, bounce: -10, size: 100, styles: { open: "Zoom from icon", library: "Slide up", folder: "Popup window", press: "Shrink", dots: "Stretch", arrive: "Rise" } },
-    "Calm":        { speed: 110, bounce: -30, size: 40, styles: { open: "Fade", close: "Fade", page: "Slide", folder: "Fade", search: "Fade", arrive: "Fade", jiggle: "Still", wall: "Still", menu: "Fade" } },
+    "Playful":     { speed: 100, bounce: 26, size: 130, styles: { page: "Carousel", press: "Bounce", editfx: "Float", arrive: "Wave", dock: "Hop on open", dots: "Worm", remove: "Burst", reorder: "Hop", folder: "Fan out" } },
+    "Crisp": { speed: 125, bounce: -10, size: 100, styles: { open: "Zoom from icon", library: "Slide up", folder: "Popup window", press: "Shrink", dots: "Stretch", arrive: "Rise" } },
+    "Calm":        { speed: 110, bounce: -30, size: 40, styles: { open: "Fade", close: "Fade", page: "Slide", folder: "Fade", search: "Fade", arrive: "Fade", editfx: "Still", wall: "Still", menu: "Fade" } },
   };
   const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
   let S = null, slow = 1;                       // settings, and the reviewer's slow-motion switch
@@ -48,9 +48,10 @@
     const quick = S.motion === "Quick" ? 1.8 : 1;
     const speed = (S.speed / 100) * ((o.speed || 100) / 100) * quick / slow;
     const z = clamp(c.z - S.bounce / 100 * .6 - (o.bounce || 0) / 100 * .6, .18, 1.4);
+    if (o.exact) return { r: (o.ms || c.r * 1000) / 1000 / speed, z: (o.damp || c.z * 100) / 100, delay: (o.delay || 0) / 1000 / speed, curve: null, speed };
     return { r: c.r / speed, z, delay: (o.delay || 0) / 1000 / speed, curve: o.curve ? o.curve : null, speed };
   }
-  const style = (cat) => { const o = own(cat); if (o.on === false || reduced()) return cat === "jiggle" ? "Still" : cat === "press" || cat === "badge" ? "None" : cat === "wall" || cat === "dock" ? "Still" : cat === "page" ? "Slide" : cat === "drag" ? "Flat" : "Fade"; return o.style || CATS[cat].styles[0]; };
+  const style = (cat) => { const o = own(cat); if (o.on === false || reduced()) return cat === "editfx" ? "Still" : cat === "press" || cat === "badge" ? "None" : cat === "wall" || cat === "dock" ? "Still" : cat === "page" ? "Slide" : cat === "drag" ? "Flat" : "Fade"; return o.style || CATS[cat].styles[0]; };
   const size = (cat) => (S.size / 100) * ((own(cat).size || 100) / 100);
 
   // Cubic bezier: y at time t.
@@ -114,7 +115,7 @@
     const c = css(cat);
     return el.animate(frames, { duration: c.d * (opt.long || 1), easing: c.e, delay: c.delay + (opt.delay || 0) * slow / (S.speed / 100), fill: opt.fill || "backwards", composite: opt.composite || "replace" });
   }
-  // iOS-style resistance past an edge.
+  // Resistance past an edge.
   const rubber = (x, dim, c = .55) => (1 - 1 / (Math.abs(x) * c / dim + 1)) * dim * Math.sign(x);
 
   window.Motion = { CATS, PRESETS, Value, cfg, css, vars, play, style, size, step, settle, bez, rubber, clamp, reduced, use(s) { S = s; }, set slow(n) { slow = n; }, get slow() { return slow; } };
