@@ -7,5 +7,5 @@
   "approved_commit": null,
   "stands_for": [],
   "superseded_by": null,
-  "notes": "Draft 3: swipe up for all apps with search next to the last page, icon pack list with own packs, automatic fitting of icons not made for the icon options, badge previews. The maintainer likes the look; waiting for approval and an icon choice."
+  "notes": "Draft 4: app locks (PIN or fingerprint, per app, home screen, settings, hidden apps) and decoy mode (a second PIN opens an ordinary home screen of its own). The maintainer likes the look; waiting for approval and an icon choice."
 }

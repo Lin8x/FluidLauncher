@@ -18,7 +18,7 @@
     <div class="home"><div class="pager"></div><button class="dots" aria-label="Page marker"></button><div class="dock"><div class="dk-bg"></div><div class="dk-in"></div></div></div>
     <div class="drawer lay"></div><div class="fold lay"></div><div class="spot lay"></div>
     <div class="ebar"><button data-e="menu">Edit</button><button data-e="done">Done</button><b class="nope">Drop here to cancel</b></div>
-    <div class="appl"></div><div class="menul lay"></div><div class="sheetl lay"></div><div class="dragl"></div><div class="lock"></div><div class="alert lay"></div>
+    <div class="appl"></div><div class="menul lay"></div><div class="sheetl lay"></div><div class="dragl"></div><div class="lock"></div><div class="padl lay"></div><div class="alert lay"></div>
     <div class="status"><span class="tm"></span><i class="cam"></i><span class="si">${gl("wifi")}<b class="bat"><i></i></b></span></div>
     <div class="hint-b" role="status"></div><div class="ind" role="button" aria-label="Go home" tabindex="-1"><i></i></div><div class="toast" role="status"></div><div class="finger"></div>`;
   const E = Object.fromEntries(["wall", "home", "pager", "dots", "dock", "drawer", "fold", "spot", "ebar", "appl", "menul", "sheetl", "dragl", "lock", "alert", "status", "ind", "toast", "finger"].map((k) => [k, $("." + k, dev)])); E.hint = $(".hint-b", dev);
@@ -27,12 +27,13 @@
   dev.addEventListener("scroll", (e) => { if (e.target === dev || e.target.matches?.(".appl,.set,.sl-d,.home,.pager,.lay")) e.target.scrollLeft = e.target.scrollTop = 0; }, true);
   const appOf = (id) => Data.by[id];
   const nameOf = (id) => (R.custom[id] && R.custom[id].name) || appOf(id).name;
-  const visible = () => Data.apps(R.size).filter((a) => !R.hidden.has(a.id) && !R.gone.has(a.id));
+  const visible = () => Data.apps(R.size).filter((a) => !R.hidden.has(a.id) && !R.gone.has(a.id) && Locks.sees(a.id));
   const haptic = (ms) => { if (S.haptics && navigator.vibrate) try { navigator.vibrate(ms * S.hapticStrength / 100); } catch (e) {} };
   const accent = () => `hsl(${S.accentAuto ? Art.hue : S.accentHue} ${S.accentSat}% ${isDark() ? 62 : 46}%)`;
   const isDark = () => S.theme === "Dark" || S.theme === "True black" || (S.theme === "System" && matchMedia("(prefers-color-scheme: dark)").matches);
 
-  function iconSvg(id) {
+  function iconSvg(id, plain) { const s = appSvg(id), m = plain ? "" : Locks.mark(id); return m ? s.replace(/<\/svg>$/, m + "</svg>") : s; }
+  function appSvg(id) {
     const c = R.custom[id] || {}, a = appOf(id), g = {}; Settings.IKEYS.forEach((k) => g[k] = c[k] != null ? c[k] : S[k]); let look = c.look || S.look; if (look === "Automatic") look = isDark() ? "Dark" : "Default"; const hue = S.accentAuto ? Art.hue : S.accentHue;
     const tint = look === "Themed" ? (isDark() ? `hsl(${hue} 80% 82%)` : `hsl(${hue} 65% 32%)`) : `hsl(${S.tintHue} ${S.tintSat}% 68%)`;
     const pk = c.pack || S.pack, own = c.glyph || c.photo;
@@ -76,7 +77,7 @@
 
   // ---------- rendering the home screen ----------
   const els = new Map(); let V = [], pagesEl = [], n = 1;
-  const artKey = () => [...Settings.IKEYS.map((k) => S[k]), S.look, S.pack, S.tintHue, S.tintSat, accent(), isDark(), S.badges, S.badgeFolders, S.folderLook, S.folderShape, S.glance, S.glanceAlign, S.clock24, Concepts.chosen, Concepts.variant, S.badgeMax, Packs.version].join();
+  const artKey = () => [...Settings.IKEYS.map((k) => S[k]), S.look, S.pack, S.tintHue, S.tintSat, accent(), isDark(), S.badges, S.badgeFolders, S.folderLook, S.folderShape, S.glance, S.glanceAlign, S.clock24, Concepts.chosen, Concepts.variant, S.badgeMax, Packs.version, Locks.version, S.lockMark, S.lockCount].join();
   function build(it) {
     const el = h(`<div class="it ${it.k}" role="button" tabindex="0" data-id="${esc(it.id)}"><div class="in"><div class="ico"></div><span class="lb"></span><i class="bd"></i><button class="rm" aria-label="Remove" tabindex="-1">${gl("x")}</button>${it.k === "widget" ? `<i class="rs" title="Drag to resize"></i>` : ""}</div></div>`); el._it = it; return el;
   }
@@ -89,7 +90,7 @@
     else { ico.innerHTML = widgetHtml(it); label = Data.WID[it.w[it.at]].name; }
     lb.textContent = label; el.setAttribute("aria-label", label + (it.k === "folder" ? `, folder, ${it.items.length} apps` : it.k === "widget" ? ", widget" : ""));
     const b = it.k === "app" ? (R.custom[it.app] || {}).noBadge ? 0 : R.badges[it.app] || 0 : it.k === "folder" && S.badgeFolders ? it.items.reduce((a, x) => a + (R.badges[x.app] || 0), 0) : 0, bd = $(".bd", el);
-    bd.textContent = b && S.badges === "Numbers" ? (b > +S.badgeMax ? S.badgeMax + "+" : b) : ""; bd.className = "bd " + (b && S.badges !== "Off" ? (S.badges === "Dots" ? "dot" : "num") : "no");
+    bd.textContent = b && S.badges === "Numbers" ? (b > +S.badgeMax ? S.badgeMax + "+" : b) : ""; const dot = S.badges === "Dots" || it.k === "app" && Locks.quiet(it.app); if (dot) bd.textContent = ""; bd.className = "bd " + (b && S.badges !== "Off" ? (dot ? "dot" : "num") : "no");
   }
   // Sample badges for the settings page, so they show even when nothing is waiting.
   function badgeHtml(mode) { const it = (id, n, ico) => `<div class="it app"><div class="in"><div class="ico">${ico || iconSvg(id)}</div><i class="bd ${mode === "Off" ? "no" : mode === "Dots" ? "dot" : "num"}">${mode === "Numbers" ? n > +S.badgeMax ? S.badgeMax + "+" : n : ""}</i></div></div>`; const f = { items: ["FluidCamera", "FluidMusic", "FluidGallery", "FluidMessages"].map((app) => ({ app })) }; return it("messages", 3) + it("mail", 12) + it("store", 128) + (S.badgeFolders ? it("", 7, folderArt(f)) : it("", 7, folderArt(f)).replace(/bd (num|dot)/, "bd no")); }
@@ -219,13 +220,13 @@
       this.live = true; this.el.classList.remove("out"); dev.classList.add("in-app"); dev.classList.toggle("app-light", !isDark());
     }
     close(vx = 0, vy = 0) {
-      this.closing = true; const st = Motion.style("close"); this.el.classList.add("out"); const top = R.apps.every((a) => a.closing); if (top) dev.classList.remove("in-app"); this.r = this.rect();
+      this.closing = true; Locks.left(this.id); const st = Motion.style("close"); this.el.classList.add("out"); const top = R.apps.every((a) => a.closing); if (top) dev.classList.remove("in-app"); this.r = this.rect();
       const end = () => this.end();
       if (st === "Back into icon") { if (this.src && this.src.isConnected) this.src.style.visibility = "hidden"; this.p.go(0, "close", { v: Math.min(0, vy / G.H * .5), done: end }); this.x.go(this.r.x + this.r.w / 2, "close", { v: vx }); this.y.go(this.r.y + this.r.h / 2, "close", { v: vy }); if (this.mod && this.mx < 1) this.m.go(1, "close"); }
       else { this.show(); this.mod = "c:" + st; this.m.set(1); this.m.go(0, Object.assign(Motion.cfg("close"), { z: Math.max(1, Motion.cfg("close").z) }), { done: end }); }
     }
     show() { if (this.src) this.src.style.visibility = ""; }
-    end() { this.show(); this.el.remove(); R.apps = R.apps.filter((a) => a !== this); [this.p, this.x, this.y, this.m].forEach((v) => v.set(v.x)); this.dead = true; look(); }
+    end() { if (!this.closing) Locks.left(this.id); this.show(); this.el.remove(); R.apps = R.apps.filter((a) => a !== this); [this.p, this.x, this.y, this.m].forEach((v) => v.set(v.x)); this.dead = true; look(); }
     draw() {
       if (this.dead || this.xx == null || this.yx == null || !this.r) return; const { W, H: HH } = G, r = this.r, p = this.px, m = this.mx == null ? 1 : this.mx, S0 = this.el.style;
       const w = Math.max(4, lerp(r.w, W, p)), hh = Math.max(4, lerp(r.h, HH, p)), s = w / W, rad = lerp(r.w * .24, R.radius, clamp(p, 0, 1));
@@ -249,7 +250,7 @@
     const old = R.apps.find((a) => a.id === id); R.recent = [id, ...R.recent.filter((x) => x !== id)].slice(0, 12); appOf(id).used += 1;
     if (R.badges[id]) { delete R.badges[id]; setTimeout(() => render(), 500); } haptic(5);
     if (Motion.style("dock") === "Hop on open" && src && src.closest(".dock")) { Motion.play(src.closest(".in"), [{ translate: "0 0" }, { translate: `0 ${-26 * Motion.size("dock")}px`, offset: .4 }, { translate: "0 0" }], "dock"); }
-    if (old) { if (src) { old.show(); old.src = src; } return old.open(); } const a = new App(id, src); R.apps.push(a); a.open(); return a;
+    if (old) { if (src) { old.show(); old.src = src; } Locks.guard(old); return old.open(); } const a = new App(id, src); R.apps.push(a); Locks.guard(a); a.open(); return a;
   }
   function goHome(vx, vy) { const a = topApp(); if (a) { a.close(vx, vy); return true; } }
 
@@ -286,13 +287,13 @@
   function score(q, s) { s = s.toLowerCase(); if (s.startsWith(q)) return 5; if (s.split(/\s/).some((w) => w.startsWith(q))) return 4; if (s.includes(q)) return 3; if (q.length > 2 && S.sFuzzy) { const w = s.slice(0, q.length + 1); let d = Array.from({ length: q.length + 1 }, (_, i) => i); for (let i = 1; i <= w.length; i++) { let p = d.slice(); d[0] = i; for (let j = 1; j <= q.length; j++) d[j] = Math.min(p[j] + 1, d[j - 1] + 1, p[j - 1] + (w[i - 1] === q[j - 1] ? 0 : 1)); } if (d[q.length] <= (q.length > 5 ? 2 : 1)) return 1; } return 0; }
   const iconBtn = (id) => `<button class="sa" data-go="${id}"><span class="ico">${iconSvg(id)}</span><span class="lb">${esc(nameOf(id))}</span></button>`;
   function results(q = "") {
-    const out = $(".sres", E.spot), ql = q.trim().toLowerCase(); let html = "";
+    if (Locks.typed(q.trim())) return; const out = $(".sres", E.spot), ql = q.trim().toLowerCase(); let html = "";
     if (!ql) { const sug = [...new Set([...R.recent, ...visible().slice().sort((a, b) => b.used - a.used).map((a) => a.id)])].filter((i) => visible().some((a) => a.id === i)).slice(0, S.sCount); html = (S.sSuggest && sug.length ? `<section><h3>Suggestions</h3><div class="sg">${sug.map(iconBtn).join("")}</div></section>` : "") + (S.sShort ? `<section><h3>Shortcuts</h3><div class="sl">${SHORT.slice(0, 4).map((s, i) => `<button data-sh="${i}">${gl(s[1])}<span>${s[0]}</span></button>`).join("")}</div></section>` : ""); }
     else {
       if (S.sApps) { const l = visible().concat(S.sHidden ? [...R.hidden].map(appOf).filter((a) => nameOf(a.id).toLowerCase() === ql) : []).map((a) => [score(ql, nameOf(a.id)), a]).filter((x) => x[0]).sort((a, b) => b[0] - a[0] || b[1].used - a[1].used); if (l.length) html += `<section><h3>Apps${l.length > 8 ? ` <small>${l.length} found</small>` : ""}</h3><div class="sg">${l.slice(0, G.W > 600 ? 12 : 8).map((x) => iconBtn(x[1].id)).join("")}</div></section>`; }
       if (S.sCalc && /^[\d\s+\-*/().,%x×÷]+$/.test(q) && /\d\s*[+\-*/x×÷]\s*\d/.test(q)) { const v = calc(q.replace(/[x×]/g, "*").replace(/÷/g, "/").replace(/,/g, ".")); if (v != null) html += `<section><h3>Calculator</h3><div class="sl"><button data-go="calculator">${gl("calculator")}<span>${esc(q)}</span><b>${+v.toFixed(6)}</b></button></div></section>`; }
       const list = (t, a) => a.length ? `<section><h3>${t}</h3><div class="sl">${a.join("")}</div></section>` : "";
-      if (S.sPeople) html += list("People", CONTACTS.map((c, i) => [score(ql, c), c, i]).filter((x) => x[0]).map(([, c]) => `<button data-go="contacts"><em>${c[0]}</em><span>${c}</span>${gl("phone")}</button>`));
+      if (S.sPeople && !Locks.decoy) html += list("People", CONTACTS.map((c, i) => [score(ql, c), c, i]).filter((x) => x[0]).map(([, c]) => `<button data-go="contacts"><em>${c[0]}</em><span>${c}</span>${gl("phone")}</button>`));
       if (S.sSettings) html += list("Settings", Settings.find(ql).slice(0, 5).map((r) => `<button data-set="${r.sec}" data-row="${r.id || ""}">${gl(r.icon)}<span>${esc(r.label)}<small>${esc(r.where)}</small></span></button>`));
       html += list("Shortcuts", SHORT.map((s, i) => [score(ql, s[0]), s, i]).filter((x) => x[0]).map(([, s, i]) => `<button data-sh="${i}">${gl(s[1])}<span>${s[0]}</span></button>`));
       if (S.sWeb) html += list("Web", [`<button data-go="browser">${gl("globe")}<span>Search the web for “${esc(q)}”</span></button>`]);
@@ -341,7 +342,7 @@
   }
   function buildSides() {
     side.lib._built = true; libHtml(side.lib);
-    const t = new Date(); side.today.innerHTML = R.size === "None" ? `<div class="td"><h2>Today</h2><p class="none">No widgets here yet. Touch and hold the home screen, then Edit, Add a widget.</p></div>` : `<div class="td"><h2>${t.toLocaleDateString("en-US", { weekday: "long" })}<small>${t.toLocaleDateString("en-US", { month: "long", day: "numeric" })}</small></h2><div class="tg">${[["calendar", "M"], ["weather", "S"], ["rings", "S"], ["battery", "M"], ["notes", "M"], ["music", "M"]].map(([w, s]) => `<div class="tw s${s}"><div class="wg ${Data.WID[w].cls}">${Data.WID[w].html(s)}</div></div>`).join("")}</div></div>`;
+    const t = new Date(); side.today.innerHTML = R.size === "None" ? `<div class="td"><h2>Today</h2><p class="none">No widgets here yet. Touch and hold the home screen, then Edit, Add a widget.</p></div>` : `<div class="td"><h2>${t.toLocaleDateString("en-US", { weekday: "long" })}<small>${t.toLocaleDateString("en-US", { month: "long", day: "numeric" })}</small></h2><div class="tg">${(Locks.decoy ? [["weather", "M"], ["clock", "S"], ["battery", "S"], ["music", "M"]] : [["calendar", "M"], ["weather", "S"], ["rings", "S"], ["battery", "M"], ["notes", "M"], ["music", "M"]]).map(([w, s]) => `<div class="tw s${s}"><div class="wg ${Data.WID[w].cls}">${Data.WID[w].html(s)}</div></div>`).join("")}</div></div>`;
   }
   const dP = new Value(0, (p) => { const st = Motion.style("library"), q = 1 - p, k = Motion.size("library"); E.drawer.style.transform = st === "Fade" ? "" : st === "Zoom" ? `scale(${1 - q * .3 * k})` : `translateY(${q * (st === "Blur in" ? .35 : 1) * G.H}px)`; E.drawer.style.opacity = st === "Slide up" ? clamp(p * 6, 0, 1) : smooth(p * 1.3); E.drawer.style.visibility = p < .005 ? "hidden" : "visible"; blur("drawer", p); behind("drawer", 1 - p * .08, 1 - smooth(p * 1.6)); });
   function openDrawer(v = 0) { if (!R.drawer) { libHtml(E.drawer, true); const c = h(`<button class="grab" aria-label="Close"></button>`); E.drawer.prepend(c); c.onclick = closeDrawer; if (Motion.style("library") === "Cascade") $$(".la", E.drawer).slice(0, 40).forEach((e, i) => Motion.play(e, [{ translate: "0 60px", opacity: 0 }, { translate: "0 0", opacity: 1 }], "library", { delay: i * 14 })); } R.drawer = true; E.drawer.classList.add("on"); dP.go(1, "library", { v }); if (S.libKeyboard) setTimeout(() => $(".lbar input", E.drawer)?.focus({ preventScroll: true }), 80); }
@@ -350,10 +351,11 @@
   // ---------- long-press menu ----------
   function openMenu(it, src, held) {
     closeMenu(true); haptic(14); const r = rectOf(src), isF = it.k === "folder", isW = it.k === "widget", lib = it.id === "lib"; const A = [];
-    if (it.k === "app") { const q = { messages: ["New message", "pencil"], camera: ["Take a photo", "camera"], phone: ["Call Maya", "phone"], notes: ["New note", "notebook-pen"], maps: ["Directions home", "map-pin"], calendar: ["New event", "plus"], settings: ["Animations", "sparkles", () => openSettings("animations")] }[it.app] || ["Open", "external-link"]; A.push([q[0], q[1], q[2] || (() => openApp(it.app, src))]); A.push(["App info", "info", () => toast("Opens the phone's own App info page")]); }
+    if (it.k === "app") { const q = { messages: ["New message", "pencil"], camera: ["Take a photo", "camera"], ...(Locks.decoy ? {} : { phone: ["Call Maya", "phone"] }), notes: ["New note", "notebook-pen"], maps: ["Directions home", "map-pin"], calendar: ["New event", "plus"], settings: ["Animations", "sparkles", () => openSettings("animations")] }[it.app] || ["Open", "external-link"]; A.push([q[0], q[1], q[2] || (() => openApp(it.app, src))]); A.push(["App info", "info", () => toast("Opens the phone's own App info page")]); }
     if (isF) A.push(["Rename", "pencil", () => { openFolder(it); setTimeout(() => $(".fname", E.fold)?.focus(), 420); }], [it.big ? "Normal size" : "Large folder", "layout-grid", () => { snap(); it.big = !it.big; render(); }]);
     if (isW) { if (!Data.WID[it.w[it.at]].only) A.push(["sizes"]); if (it.w.length > 1) A.push(["Next in stack", "layers", () => turn(it, 1)]); A.push(["Add to stack", "plus", () => gallery(it)]); }
-    A.push(0); if (!lib) A.push(["Edit home screen", "smartphone", () => setEdit(true)]); if (it.k === "app") { A.push(["Edit icon", "palette", () => openSettings("app:" + it.app)]); if (lib) A.push(["Add to home screen", "plus", () => { snap(); const x = { id: "h-" + it.app + Date.now(), k: "app", app: it.app }; H.pages[H.pages.length - 1].push(x); render(); enter(x.id); toast(`${nameOf(it.app)} added to the last page`, true); }]); A.push(["Hide app", "eye-off", () => { snap(); R.hidden.add(it.app); each((l) => l.filter((x) => !(x.k === "app" && x.app === it.app))); render(); buildSides(); toast(`${nameOf(it.app)} is hidden. Find it in Settings, Privacy and hidden apps.`, true); }]); }
+    A.push(0); if (!lib) A.push(["Edit home screen", "smartphone", () => setEdit(true)]); if (it.k === "app") { A.push(["Edit icon", "palette", () => openSettings("app:" + it.app)]); if (lib) A.push(["Add to home screen", "plus", () => { snap(); const x = { id: "h-" + it.app + Date.now(), k: "app", app: it.app }; H.pages[H.pages.length - 1].push(x); render(); enter(x.id); toast(`${nameOf(it.app)} added to the last page`, true); }]); if (it.app !== "settings") { const on = Locks.sec.pin && Locks.sec.locked.has(it.app), nm = nameOf(it.app); A.push([on ? "Remove lock" : "Lock app", on ? "lock-open" : "lock", () => { if (!Locks.sec.pin) return Locks.choose("pin", () => { Locks.toggle(it.app); toast(`${nm} is locked`); }); const go = () => { Locks.toggle(it.app); toast(on ? `${nm} opens without a PIN` : `${nm} is locked`); }; on ? Locks.confirm(go) : go(); }]); }
+      A.push(["Hide app", "eye-off", () => { snap(); R.hidden.add(it.app); each((l) => l.filter((x) => !(x.k === "app" && x.app === it.app))); render(); buildSides(); toast(`${nameOf(it.app)} is hidden. Find it in Settings, Privacy and hidden apps.`, true); }]); }
     if (!lib) A.push([isW ? "Remove widget" : isF ? "Remove folder" : "Remove app", "trash-2", () => remove(it), "red"]);
     const el = h(`<div class="mn" role="menu">${A.map((a, i) => a === 0 ? "<hr>" : a[0] === "sizes" ? `<div class="szs">${["S", "M", "L"].map((s) => `<button class="${it.size === s ? "on" : ""}" data-s="${s}" aria-label="${{ S: "Small", M: "Medium", L: "Large" }[s]}"><i class="z${s}"></i></button>`).join("")}</div>` : `<button role="menuitem" data-i="${i}" class="${a[3] || ""}"><span>${a[0]}</span>${gl(a[1])}</button>`).join("")}</div>`);
     const cl = h(`<div class="mi"></div>`); cl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`; cl.append(src.cloneNode(true)); E.menul.innerHTML = `<div class="mscrim"></div>`; E.menul.append(cl, el); E.menul.classList.add("on"); src.style.visibility = "hidden";
@@ -466,8 +468,8 @@
 
   // ---------- lock and icon arrival ----------
   const lP = new Value(0, (p) => { E.lock.style.transform = `translateY(${-(1 - p) * 104}%)`; E.lock.style.visibility = p < .01 ? "hidden" : "visible"; });
-  function lock() { closeAll(); R.locked = true; const d = new Date(); E.lock.innerHTML = `<div class="lkw"></div><p>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p><h2>${clockText()}</h2><span>Swipe up to unlock</span>`; const w = $(".lkw", E.lock); w.style.backgroundImage = `url(${cv.toDataURL("image/jpeg", .6)})`; lP.go(1, Object.assign(Motion.cfg("sheet"), {})); dev.classList.add("locked"); }
-  function unlock(v = 0) { if (!R.locked) return; R.locked = false; dev.classList.remove("locked"); lP.go(0, Object.assign(Motion.cfg("arrive"), { z: 1 }), { v }); haptic(10); arrive(120); }
+  function lock() { closeAll(); Locks.hide(); Locks.screenOff(); R.locked = true; const d = new Date(); E.lock.innerHTML = `<div class="lkw"></div><p>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p><h2>${clockText()}</h2><span>Swipe up to unlock</span>`; const w = $(".lkw", E.lock); w.style.backgroundImage = `url(${cv.toDataURL("image/jpeg", .6)})`; lP.go(1, Object.assign(Motion.cfg("sheet"), {})); dev.classList.add("locked"); }
+  function unlock(v = 0) { if (!R.locked) return; R.locked = false; dev.classList.remove("locked"); lP.go(0, Object.assign(Motion.cfg("arrive"), { z: 1 }), { v }); haptic(10); if (Locks.home) Locks.askHome(() => arrive(0)); else arrive(120); }
   function arrive(wait0 = 0) {
     const st = Motion.style("arrive"), k = Motion.size("arrive"), o = S.anim.arrive || {}, stag = o.stagger == null ? 22 : o.stagger, order = o.order || "From the middle"; const l = [...$$(".it", pagesEl[clamp(near(), 0, n - 1)] || E.pager), ...$$(".it", E.dock)];
     l.forEach((el, i) => { const r = rectOf(el), x = r.x + r.w / 2 - G.W / 2, y = r.y + r.h / 2 - G.H / 2, D0 = Math.hypot(x, y) / 100; const dl = { "From the middle": D0, "From the edges": Math.max(0, 5 - D0), "Top to bottom": (y + G.H / 2) / 100, "Bottom to top": (G.H / 2 - y) / 100, "All at once": 0, "Random": (i * 37 % 11) / 1.5 }[order] * stag * 1.4;
@@ -477,12 +479,12 @@
   function badge(id = "messages") { R.badges[id] = (R.badges[id] || 0) + 1; render(); const st = Motion.style("badge"), k = Motion.size("badge"), F = { "Pop": [{ scale: 0 }, { scale: 1 }], "Pulse": [{ scale: 1 + .7 * k }, { scale: 1 }], "Drop": [{ translate: `0 ${-50 * k}px`, opacity: 0 }, { translate: "0 0", opacity: 1 }], "Fade": [{ opacity: 0 }, { opacity: 1 }] }[st]; els.forEach((el) => { if (el._it.app !== id) return; if (F) Motion.play($(".bd", el), F, "badge"); if (st === "Shake") Motion.play($(".in", el), [{ rotate: `${18 * k}deg` }, { rotate: "0deg" }], Object.assign("badge")); }); }
 
   // ---------- gestures ----------
-  const ACTIONS = { "Nothing": () => {}, "Search": () => openSearch(), "All apps": () => S.library === "Last page" && !S.loop ? goPage(hi()) : openDrawer(), "Quick panel": () => quickPanel(), "Edit home screen": () => setEdit(true), "Launcher settings": () => openSettings(), "Lock the phone": () => lock(), "First page": () => goPage(0), "Next page": () => goPage((near() + 1) % n), "Widgets page": () => S.today ? goPage(-1) : toast("The widgets page is off. Turn it on in Settings, Home screen."), "Page overview": () => pagesSheet(), "Add a widget": () => { setEdit(true); gallery(); }, "Last app": () => openApp(R.recent[0]), "Next wallpaper": () => { const l = Object.keys(Art.WALLS); set("wallpaper", l[(l.indexOf(S.wallpaper) + 1) % l.length]); }, "Light or dark theme": () => set("theme", isDark() ? "Light" : "Dark"), "Hide or show all icons": () => dev.classList.toggle("bare"), "Notifications": () => toast("Opens the phone's notification panel") };
+  const ACTIONS = { "Nothing": () => {}, "Search": () => openSearch(), "All apps": () => S.library === "Last page" && !S.loop ? goPage(hi()) : openDrawer(), "Quick panel": () => quickPanel(), "Edit home screen": () => setEdit(true), "Launcher settings": () => openSettings(), "Lock the phone": () => lock(), "First page": () => goPage(0), "Next page": () => goPage((near() + 1) % n), "Widgets page": () => S.today ? goPage(-1) : toast("The widgets page is off. Turn it on in Settings, Home screen."), "Page overview": () => pagesSheet(), "Add a widget": () => { setEdit(true); gallery(); }, "Last app": () => openApp(R.recent[0]), "Next wallpaper": () => { const l = Object.keys(Art.WALLS); set("wallpaper", l[(l.indexOf(S.wallpaper) + 1) % l.length]); }, "Light or dark theme": () => set("theme", isDark() ? "Light" : "Dark"), "Hide or show all icons": () => dev.classList.toggle("bare"), "Decoy mode": () => Locks.enter(), "Notifications": () => toast("Opens the phone's notification panel") };
   const act = (a) => { const f = ACTIONS[a] || (a.startsWith("Open ") && (() => { const x = Data.all.find((y) => "Open " + y.name === a); x && openApp(x.id); })); if (f) { if (a !== "Nothing") haptic(8); f(); } };
   const P = new Map(); let T = null, lastTap = 0;
   const pressOn = (el) => { const i = $(".in", el); el.classList.add("down"); el.dataset.p = Motion.style("press"); i.style.setProperty("--pk", Motion.size("press")); }, pressOff = (el) => { if (!el) return; el.classList.remove("down"); if (Motion.style("press") === "Bounce") Motion.play($(".in", el), [{ scale: .8 }, { scale: 1 }], "press"); };
   dev.addEventListener("pointerdown", (e) => {
-    if (e.button > 0 || R.sheet || E.alert.classList.contains("on")) return; const p = pt(e); P.set(e.pointerId, { ...p, x0: p.x, y0: p.y }); const t = e.target;
+    if (e.button > 0 || R.sheet || E.alert.classList.contains("on") || e.target.closest(".padl")) return; const p = pt(e); P.set(e.pointerId, { ...p, x0: p.x, y0: p.y }); const t = e.target;
     if (P.size === 2 && T && !T.app) { cancelT(); const [a, b] = [...P.values()]; T = { kind: "two", a0: Math.atan2(b.y - a.y, b.x - a.x), d0: Math.hypot(a.x - b.x, a.y - b.y), y0: (a.y + b.y) / 2 }; return; } if (P.size > 1) return;
     const base = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, t: e.timeStamp, t0: e.timeStamp, vx: 0, vy: 0, target: t, mouse: e.pointerType === "mouse" };
     if (R.locked) { T = { ...base, kind: "lock" }; return; }
@@ -547,7 +549,7 @@
   E.dock.addEventListener("pointerleave", () => $$(".in", E.dock).forEach((i) => { i.style.scale = ""; i.style.translate = ""; }));
 
   // ---------- keyboard ----------
-  function back() { if (E.alert.classList.contains("on")) { $(".ab button:last-child", E.alert).click(); return; } if (R.menu) return closeMenu(); if (R.sheet) return closeSheet(); const a = topApp(); if (a) { if (a.id === "settings" && Settings.back()) return; return a.close(); } if (R.search) return closeSearch(); if (R.cat) return R.cat(); if (R.drawer) return closeDrawer(); if (R.folder) return closeFolder(); if (R.place) return unplace(); if (R.edit) return setEdit(false); if (near() !== 0) goPage(0); }
+  function back() { if ($(".padl.on", dev)) { const c = $(".padl [data-f=no]", dev); return c && c.click(); } if (E.alert.classList.contains("on")) { $(".ab button:last-child", E.alert).click(); return; } if (R.menu) return closeMenu(); if (R.sheet) return closeSheet(); const a = topApp(); if (a) { if (a.id === "settings" && Settings.back()) return; return a.close(); } if (R.search) return closeSearch(); if (R.cat) return R.cat(); if (R.drawer) return closeDrawer(); if (R.folder) return closeFolder(); if (R.place) return unplace(); if (R.edit) return setEdit(false); if (near() !== 0) goPage(0); }
   window.addEventListener("keydown", (e) => {
     if (document.body.dataset.tab !== "launcher") return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName), cmd = e.ctrlKey || e.metaKey; if (cmd && e.key.toLowerCase() === "k") { e.preventDefault(); goHome(); openSearch(); setTimeout(() => $("#spot-in").focus(), 80); return; } if (cmd && e.key === ",") { e.preventDefault(); return openSettings(); } if (typing && document.activeElement.type !== "range") return; if (cmd && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(); }
     if (e.key === "Escape") { e.preventDefault(); return back(); } if (topApp() || document.activeElement.type === "range") return; const it = document.activeElement.closest && document.activeElement.closest(".it");
@@ -590,8 +592,10 @@
   function closeAll() { closeMenu(true); closeSheet(true); closeSearch(true); if (R.place) unplace(); dev.classList.remove("bare"); if (R.drawer) { R.drawer = false; dP.set(0); E.drawer.classList.remove("on"); } R.apps.slice().forEach((a) => a.end()); dev.classList.remove("in-app"); if (R.folder) { fP.set(0); R.folder = null; E.fold.className = "fold lay"; E.fold.innerHTML = ""; blur("folder", 0); behind("folder"); } if (R.edit) setEdit(false); E.alert.classList.remove("on"); $$(".ico", dev).forEach((i) => i.style.visibility = ""); }
   // Resizing keeps everything open: pages, folder, app, typed text.
   function resize(W, HH, scale, radius, framed) { const ch = W !== R.W || HH !== R.H; Object.assign(R, { W, H: HH, scale, radius, framed }); dev.style.width = W + "px"; dev.style.height = HH + "px"; if (!ch && G.W) return; const f = R.folder && R.folder.it, a = near(); applyNow(); pos.set(clamp(a, lo(), hi())); if (f) { R.folder = null; E.fold.innerHTML = ""; openFolder(f); fP.set(1); } R.apps.forEach((x) => { if (x.closing) return x.end(); x.r = x.rect(); x.p.set(1); x.x.set(W / 2); x.y.set(HH / 2); x.m.set(1); }); Settings.resize && Settings.resize(); }
-  function load(size) { closeAll(); R.size = size; H = Data.home(size); R.undo = []; R.hidden.clear(); R.gone.clear(); R.custom = {}; els.forEach((e) => e.remove()); els.clear(); side.lib._built = false; render({ still: true }); pos.set(0); if (R.off) buildSides(); }
+  // Trades the whole home screen (pages, hidden apps, badges, history) for another one and hands back the old one.
+  function world(w) { const old = { H, hidden: R.hidden, gone: R.gone, custom: R.custom, badges: R.badges, recent: R.recent, undo: R.undo }; H = w.H; ["hidden", "gone", "custom", "badges", "recent", "undo"].forEach((k) => R[k] = w[k]); els.forEach((e) => e.remove()); els.clear(); side.lib._built = false; pos.set(0); if (R.off) buildSides(); return old; }
+  function load(size) { Locks.drop(); Locks.hide(); closeAll(); R.size = size; H = Data.home(size); R.undo = []; R.hidden.clear(); R.gone.clear(); R.custom = {}; els.forEach((e) => e.remove()); els.clear(); side.lib._built = false; render({ still: true }); pos.set(0); if (R.off) buildSides(); }
 
   document.body.append(h(`<div style="position:absolute;width:0;height:0;overflow:hidden">${Art.defs()}</div>`));
-  window.L = { refit, badgeHtml, S, R, E, dev, $, $$, h, esc, gl, set, applyNow, resize, load, lock, unlock, arrive, badge, openApp, goHome, openFolder, closeFolder, openSearch, closeSearch, openDrawer, closeDrawer, goPage, near, setEdit, gallery, setApp, preview, wallInto, clock: clockText, putFree, pagesSheet, quickPanel, openSettings, toast, undo, turn, tick, back, closeAll, iconSvg, ACTIONS, els, visible, nameOf, rectOf, ask, topApp, closeSheet, render, get H() { return H; }, get G() { return G; }, get n() { return n; }, unhide(id) { R.hidden.delete(id); side.lib._built = false; } };
+  window.L = { world, refit, badgeHtml, S, R, E, dev, $, $$, h, esc, gl, set, applyNow, resize, load, lock, unlock, arrive, badge, openApp, goHome, openFolder, closeFolder, openSearch, closeSearch, openDrawer, closeDrawer, goPage, near, setEdit, gallery, setApp, preview, wallInto, clock: clockText, putFree, pagesSheet, quickPanel, openSettings, toast, undo, turn, tick, back, closeAll, iconSvg, ACTIONS, els, visible, nameOf, rectOf, ask, topApp, closeSheet, render, get H() { return H; }, get G() { return G; }, get n() { return n; }, unhide(id) { R.hidden.delete(id); side.lib._built = false; } };
 })();

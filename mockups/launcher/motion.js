@@ -18,6 +18,7 @@
     reorder: { name: "Moving icons",        icon: "grip-vertical", r: .40, z: .82, styles: ["Slide", "Ripple", "Hop", "Fade"], note: "Icons making room for the one you drag." },
     drag:    { name: "Picking up",          icon: "mouse-pointer-2", r: .28, z: .70, styles: ["Lift", "Lift and tilt", "Swing", "Flat"], note: "The icon you are holding." },
     arrive:  { name: "Unlocking",           icon: "lock-open", r: .62, z: .80, styles: ["Fly in", "Rise", "Fade", "Wave", "Rain", "Spin in", "Zoom out", "Shuffle"], stagger: 22, order: true, note: "Icons arriving after you unlock." },
+    applock: { name: "Opening a locked app", icon: "lock",     r: .44, z: .95, styles: ["Lift away", "Fade", "Zoom through", "Iris", "Slide aside"], note: "The PIN pad leaving after the right PIN." },
     widget:  { name: "Widgets",             icon: "blocks",    r: .44, z: .84, styles: ["Slide", "Flip", "Fade", "Zoom", "Cube"], note: "Turning through a stack of widgets." },
     dock:    { name: "Dock",                icon: "smartphone", r: .30, z: .72, styles: ["Still", "Magnify", "Hop on open", "Lift"], note: "The bar at the bottom." },
     dots:    { name: "Page dots",           icon: "ellipsis",  r: .30, z: .86, styles: ["Fade", "Stretch", "Worm", "Grow", "Jump"], note: "The dots that show which page you are on." },
