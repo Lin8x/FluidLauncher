@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidLauncher mockup</title>
+<meta name="claude:search" content="Clickable mockup of FluidLauncher, an Android home screen that feels like an iPhone out of the box and can be changed almost completely. Swipe pages, open apps, folders, search and the App Library, rearrange icons, and tune the speed, bounce and style of every animation. Controls around the phone switch screen size, number of apps and slow motion, and a second tab holds twelve app icon concepts. All apps and people are made up.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300..800&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-tab="launcher">
+<header id="bar">
+  <h1>FluidLauncher <span>draft 1</span></h1>
+  <nav class="tabs" role="tablist"><button role="tab" data-tab="launcher">Launcher</button><button role="tab" data-tab="icons">Icon concepts</button></nav>
+  <div class="ctl" id="ctl">
+    <select id="size" aria-label="Screen size"></select><button id="rot" class="b">Rotate</button>
+    <div class="sg" id="data" role="group" aria-label="Number of apps"><button>None</button><button>A few</button><button>Lots</button></div>
+    <div class="sg" id="slow" role="group" aria-label="Playback speed"><button data-n="1">Normal</button><button data-n="4">Slow motion</button></div>
+  </div>
+  <button id="more" class="b">Things to try</button>
+</header>
+<main id="stage"><div id="bezel"><div id="dev" tabindex="-1" aria-label="FluidLauncher home screen"></div><i id="grip" title="Drag to resize"></i></div></main>
+<aside id="side"></aside>
+<section id="icons"></section>
+<script src="glyphs.js"></script>
+<script src="motion.js"></script>
+<script src="concepts.js"></script>
+<script src="art.js"></script>
+<script src="data.js"></script>
+<script src="settings.js"></script>
+<script src="app.js"></script>
+<script src="screens.js"></script>
+<script src="shell.js"></script>
+</body>
+</html>

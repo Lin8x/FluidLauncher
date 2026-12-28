@@ -1,0 +1,538 @@
+// FluidLauncher mockup: the launcher itself. Home pages, dock, folders, search, App Library, edit mode, gestures.
+// Settings live in settings.js, the reviewer's controls around the phone in shell.js.
+(function () {
+  "use strict";
+  const { Value, clamp, rubber } = Motion;
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const h = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const gl = (n, c = "") => `<svg viewBox="0 0 24 24" class="gl ${c}" aria-hidden="true">${GLYPHS[n] || ""}</svg>`;
+  const lerp = (a, b, t) => a + (b - a) * t, smooth = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+  // ---------- state ----------
+  const S = Settings.load(); Motion.use(S);
+  let H = Data.home("A few");
+  const R = { size: "A few", edit: false, W: 390, H: 844, scale: 1, folder: null, apps: [], menu: null, sheet: null, locked: false, badges: { messages: 3, mail: 12, store: 5, phone: 1, reminders: 2 }, custom: {}, hidden: new Set(), recent: ["maps", "music", "notes"], undo: [], gone: new Set() };
+  const dev = $("#dev");
+  dev.innerHTML = `<div class="wall"><canvas></canvas><canvas class="bl"></canvas><div class="dim"></div></div>
+    <div class="home"><div class="pager"></div><button class="dots" aria-label="Search"></button><div class="dock"><div class="dk-bg"></div><div class="dk-in"></div></div></div>
+    <div class="drawer lay"></div><div class="fold lay"></div><div class="spot lay"></div>
+    <div class="ebar"><button data-e="menu">Edit</button><button data-e="done">Done</button></div>
+    <div class="appl"></div><div class="menul lay"></div><div class="sheetl lay"></div><div class="dragl"></div><div class="lock"></div><div class="alert lay"></div>
+    <div class="status"><span class="tm"></span><i class="cam"></i><span class="si">${gl("wifi")}<b class="bat"><i></i></b></span></div>
+    <div class="ind" role="button" aria-label="Go home" tabindex="-1"><i></i></div><div class="toast" role="status"></div><div class="finger"></div>`;
+  const E = Object.fromEntries(["wall", "home", "pager", "dots", "dock", "drawer", "fold", "spot", "ebar", "appl", "menul", "sheetl", "dragl", "lock", "alert", "status", "ind", "toast", "finger"].map((k) => [k, $("." + k, dev)]));
+  const [cv, bl] = $$("canvas", E.wall);
+  const appOf = (id) => Data.by[id];
+  const nameOf = (id) => (R.custom[id] && R.custom[id].name) || appOf(id).name;
+  const visible = () => Data.apps(R.size).filter((a) => !R.hidden.has(a.id) && !R.gone.has(a.id));
+  const haptic = (ms) => { if (S.haptics && navigator.vibrate) try { navigator.vibrate(ms * S.hapticStrength / 100); } catch (e) {} };
+  const isDark = () => S.theme === "Dark" || S.theme === "True black" || (S.theme === "System" && matchMedia("(prefers-color-scheme: dark)").matches);
+
+  function iconSvg(id) {
+    const c = R.custom[id] || {}, a = appOf(id); let look = S.look; if (look === "Automatic") look = isDark() ? "Dark" : "Default";
+    const tint = look === "Themed" ? (isDark() ? `hsl(${S.accentHue} 80% 82%)` : `hsl(${S.accentHue} 65% 32%)`) : `hsl(${S.tintHue} ${S.tintSat}% 68%)`;
+    return Art.icon(a, { shape: c.shape || S.shape, look: c.look || look, pack: S.pack, rim: S.rim, tint, themeBg: isDark() ? `hsl(${S.accentHue} 25% 20%)` : `hsl(${S.accentHue} 70% 91%)` });
+  }
+
+  // ---------- geometry ----------
+  let G = {};
+  function geom() {
+    const { W, H: HH } = R, short = HH < 480, side = short && W > HH, tiny = HH < 340;
+    const big = Math.min(W, HH) >= 600, unit = clamp(Math.min(W, HH * (short ? 1.15 : 1)) / 390, .78, big ? 1.22 : 1.1);
+    let icon = 60 * unit * S.iconSize / 100 * (S.labels ? 1 : 1.12);
+    const top = tiny ? 26 : short ? 32 : 58 * clamp(HH / 844, .72, 1), base = icon;
+    const dockT = S.dockStyle === "Full width" ? icon + 34 : icon + 34 * unit, dGap = S.dockStyle === "Full width" ? 0 : 12 * unit;
+    const dock = S.dock ? dockT + dGap : 10, dots = S.pageMark === "Nothing" ? 6 : tiny ? 18 : 34 * unit;
+    const mx = (big ? W * .06 : W * .04) * S.margin / 100, aw = W - mx * 2 - (side ? dock + 8 : 0), ah = HH - top - (side ? dots : dock + dots) - (E.ind.offsetHeight ? 8 : 0);
+    const cols = S.cols || (big || side || W > 560 ? clamp(Math.floor(aw / (icon * 1.62)), 4, 9) : 4);
+    const rows = S.rows || clamp(Math.floor(ah / (icon * (S.labels ? 1.56 : 1.4))), 2, big ? 6 : 7);
+    const cw = aw / cols, ch = ah / rows; icon = Math.min(icon, cw * .86, ch * (S.labels ? .7 : .86));
+    G = { W, H: HH, side, short, tiny, big, unit, icon, top, dock, dockT, dGap, dots, mx, aw, ah, cols, rows, cw, ch, dockIcon: Math.min(base, side ? HH / (S.dockMax * 1.25) : (W - 30) / (S.dockMax * 1.2)) };
+    const st = dev.style; st.setProperty("--ic", icon + "px"); st.setProperty("--dic", G.dockIcon + "px"); st.setProperty("--cw", cw + "px"); st.setProperty("--ch", ch + "px"); st.setProperty("--u", unit); st.setProperty("--W", W + "px"); st.setProperty("--H", HH + "px"); st.setProperty("--top", top + "px"); st.setProperty("--mx", mx + "px");
+    dev.classList.toggle("side", side); dev.classList.toggle("short", short); dev.classList.toggle("big", big); dev.classList.toggle("wide", W >= 700);
+  }
+  const span = (it) => { let s = it.k === "widget" ? { S: [2, 2], M: [4, 2], L: [4, 4] }[it.size] : it.big ? [2, 2] : [1, 1]; return [Math.min(s[0], G.cols), Math.min(s[1], G.rows)]; };
+  // Packs items into cells in reading order. What does not fit goes on to another page, so nothing is ever cut off.
+  function pack(items) {
+    const pages = []; let left = items;
+    do {
+      const used = new Set(), out = [], rest = [], free = (c, r, w, hh) => { if (c + w > G.cols || r + hh > G.rows) return false; for (let y = r; y < r + hh; y++) for (let x = c; x < c + w; x++) if (used.has(y * G.cols + x)) return false; return true; };
+      const put = (it, c, r, w, hh) => { for (let y = r; y < r + hh; y++) for (let x = c; x < c + w; x++) used.add(y * G.cols + x); out.push({ it, c, r, w, h: hh }); };
+      const later = []; let block = false;
+      left.forEach((it) => { if (S.free && it.cell != null && !pages.length) { const [w, hh] = span(it), c = it.cell % 100, r = it.cell / 100 | 0; if (free(c, r, w, hh)) return put(it, c, r, w, hh); } later.push(it); });
+      later.forEach((it) => { if (block) return rest.push(it); const [w, hh] = span(it); for (let r = 0; r < G.rows; r++) for (let c = 0; c < G.cols; c++) if (free(c, r, w, hh)) return put(it, c, r, w, hh); block = true; rest.push(it); });
+      pages.push(out); left = rest;
+    } while (left.length && pages.length < 60);
+    return pages;
+  }
+
+  // ---------- rendering the home screen ----------
+  const els = new Map(); let V = [], pagesEl = [], n = 1;
+  const artKey = () => [S.shape, S.look, S.pack, S.rim, S.tintHue, S.tintSat, S.accentHue, isDark(), S.badges, S.folderLook, S.folderShape, S.folderGlass, S.widgetGlass, Concepts.chosen, Concepts.variant].join();
+  function build(it) {
+    const el = h(`<div class="it ${it.k}" role="button" tabindex="0" data-id="${esc(it.id)}"><div class="in"><div class="ico"></div><span class="lb"></span><i class="bd"></i><button class="rm" aria-label="Remove" tabindex="-1">${gl("x")}</button></div></div>`); el._it = it; return el;
+  }
+  function dress(el, it, force) {
+    const key = artKey() + (it.k === "app" ? it.app + JSON.stringify(R.custom[it.app] || "") : it.k === "folder" ? it.items.map((x) => x.app) + it.name + !!it.big : it.w + it.size + it.at);
+    el._it = it; if (el._k === key && !force) return; el._k = key; const ico = $(".ico", el), lb = $(".lb", el); let label;
+    el.className = `it ${it.k}` + (it.k === "widget" ? " s" + it.size : "") + (it.big ? " bigf" : "");
+    if (it.k === "app") { ico.innerHTML = iconSvg(it.app); label = nameOf(it.app); }
+    else if (it.k === "folder") { ico.innerHTML = folderArt(it); label = it.name; }
+    else { ico.innerHTML = widgetHtml(it); label = Data.WID[it.w[it.at]].name; }
+    lb.textContent = label; el.setAttribute("aria-label", label + (it.k === "folder" ? `, folder, ${it.items.length} apps` : it.k === "widget" ? ", widget" : ""));
+    const b = it.k === "app" ? R.badges[it.app] || 0 : it.k === "folder" ? it.items.reduce((a, x) => a + (R.badges[x.app] || 0), 0) : 0, bd = $(".bd", el);
+    bd.textContent = b && S.badges === "Numbers" ? (b > 99 ? "99+" : b) : ""; bd.className = "bd " + (b && S.badges !== "Off" ? (S.badges === "Dots" ? "dot" : "num") : "no");
+  }
+  function folderArt(it) {
+    const look = S.folderLook, max = it.big ? 9 : { "Grid of 9": 9, "Grid of 4": 4, "Stack": 3, "Fan": 3, "Row": 3 }[look], cls = it.big ? "g9" : { "Grid of 9": "g9", "Grid of 4": "g4", "Stack": "stk", "Fan": "fan", "Row": "row" }[look];
+    const sh = S.folderShape === "Same as icons" ? S.shape : S.folderShape;
+    return `<div class="fb" style="clip-path:${it.big ? "none" : `url(#bb-${sh.replace(/\W/g, "")})`}"></div><div class="fm ${cls}">${it.items.slice(0, max).map((x) => iconSvg(x.app)).join("")}</div>`;
+  }
+  function widgetHtml(it) {
+    const one = (w, i) => { const d = Data.WID[w]; return `<div class="wg ${d.cls}" data-i="${i}">${d.html(it.size)}</div>`; };
+    return `<div class="wclip">${one(it.w[it.at], it.at)}</div>` + (it.w.length > 1 ? `<div class="wd">${it.w.map((_, i) => `<i class="${i === it.at ? "on" : ""}"></i>`).join("")}</div>` : "");
+  }
+  function render(opt = {}) {
+    V = []; H.pages.forEach((items, src) => { if (items.hide && !R.edit) return; pack(items).forEach((cells, over) => V.push({ src, over, cells })); });
+    if (!V.length) V.push({ src: 0, over: 0, cells: [] });
+    n = V.length; const seen = new Set();
+    while (pagesEl.length < n) { const p = h(`<div class="page"></div>`); E.pager.append(p); pagesEl.push(p); }
+    while (pagesEl.length > n) pagesEl.pop().remove();
+    V.forEach((pg, i) => pg.cells.forEach((c) => {
+      const it = c.it; seen.add(it.id); let el = els.get(it.id), fresh = !el;
+      if (!el) { el = build(it); els.set(it.id, el); }
+      dress(el, it, opt.force); const p = pagesEl[i], moved = el.parentNode !== p; if (moved) { el.style.transition = "none"; p.append(el); }
+      const x = c.c * G.cw, y = c.r * G.ch, tr = `translate(${x}px,${y}px)`;
+      if (el._tr !== tr) { if (Motion.style("reorder") !== "Slide" && el._tr && !moved && !opt.still) hop(el, c); el.style.transform = tr; el._tr = tr; }
+      el.style.width = c.w * G.cw + "px"; el.style.height = c.h * G.ch + "px"; el.style.setProperty("--c", (c.c + .5) / G.cols - .5); el.style.setProperty("--r", (c.r + .5) / G.rows - .5); el.style.setProperty("--j", (c.c * 7 + c.r * 13) % 10 / 10);
+      el._pg = i; if (moved || opt.still) { el.style.transition = "none"; el.offsetWidth; el.style.transition = ""; }
+    }));
+    // dock
+    const din = $(".dk-in", E.dock); H.dock.slice(0, S.dockMax).forEach((it, i) => { seen.add(it.id); let el = els.get(it.id); if (!el) { el = build(it); els.set(it.id, el); } dress(el, it, opt.force); if (el.parentNode !== din) { el.style.transition = "none"; din.append(el); } const cnt = Math.min(H.dock.length, S.dockMax), len = (G.side ? G.H - 24 : Math.min(G.W - G.dGap * 2, G.big ? cnt * G.dockIcon * 1.45 + 24 : 1e4)), stp = (len - 16) / Math.max(cnt, G.big ? 1 : Math.min(4, S.dockMax)), off = (len - stp * cnt) / 2, a = off + stp * i + (stp - G.dockIcon) / 2, b = (G.dockT - G.dockIcon) / 2; const tr = G.side ? `translate(${b}px,${a}px)` : `translate(${a}px,${b}px)`; el.style.transform = tr; el._tr = tr; el.style.width = el.style.height = G.dockIcon + "px"; el._pg = -9; el.offsetWidth; el.style.transition = ""; E.dock.style.setProperty("--len", len + "px"); });
+    if (!H.dock.length) E.dock.style.setProperty("--len", (G.side ? G.H - 24 : G.W - G.dGap * 2) + "px");
+    for (const [id, el] of els) if (!seen.has(id)) { els.delete(id); if (!opt.still && el.isConnected && !el._quiet) leave(el); else el.remove(); }
+    dots(); drawPager(pos.x);
+    $$(".empty", E.pager).forEach((x) => x.remove());
+    if (R.size === "None") pagesEl[0].append(h(`<div class="empty"><b>No apps on this page yet</b><span>Touch and hold anywhere to add widgets, or swipe left for the App Library.</span></div>`));
+  }
+  function hop(el, c) {
+    const st = Motion.style("reorder"), i = $(".in", el), k = Motion.size("reorder");
+    if (st === "Hop") Motion.play(i, [{ translate: "0 0" }, { translate: `0 ${-16 * k}px`, offset: .35 }, { translate: "0 0" }], "reorder");
+    if (st === "Ripple") Motion.play(i, [{ scale: 1 - .22 * k }, { scale: 1 }], "reorder", { delay: (c.c + c.r) * 25 });
+    if (st === "Fade") Motion.play(i, [{ opacity: 0 }, { opacity: 1 }], "reorder");
+  }
+  function leave(el) {
+    const st = Motion.style("remove"), i = $(".in", el), k = Motion.size("remove"); el.style.pointerEvents = "none";
+    const F = { "Shrink": { scale: 0, opacity: 0 }, "Blur away": { filter: "blur(14px)", scale: 1.3 * k, opacity: 0 }, "Fall": { translate: `0 ${260 * k}px`, rotate: "24deg", opacity: 0 }, "Spin": { rotate: `${270 * k}deg`, scale: 0 }, "Burst": { scale: 1.7 * k, opacity: 0 }, "Fade": { opacity: 0 } }[st] || { opacity: 0 };
+    if (st === "Burst") burst(el); Motion.play(i, [{}, F], "remove", { fill: "forwards" }).onfinish = () => el.remove();
+  }
+  function burst(el) { const r = rectOf($(".ico", el)); for (let a = 0; a < 10; a++) { const b = h(`<i class="bit"></i>`); b.style.cssText = `left:${r.x + r.w / 2}px;top:${r.y + r.h / 2}px;background:hsl(${a * 36} 85% 62%)`; E.dragl.append(b); Motion.play(b, [{ transform: "none" }, { transform: `translate(${Math.cos(a * .63) * 80}px,${Math.sin(a * .63) * 80}px) scale(0)` }], "remove").onfinish = () => b.remove(); } }
+  function enter(id) { const el = els.get(id); if (el) Motion.play($(".in", el), [{ scale: 0, opacity: 0 }, { scale: 1, opacity: 1 }], "remove"); }
+
+  // ---------- pager ----------
+  const lo = () => S.today ? -1 : 0, hi = () => n - 1 + (S.library !== "Swipe up only" && S.library !== "Off" ? 1 : 0);
+  const side = { today: h(`<div class="sidep today sc"></div>`), lib: h(`<div class="sidep lib"></div>`) }; E.home.append(side.today, side.lib);
+  const pos = new Value(0, (x) => drawPager(x), .0006);
+  const near = () => { const N = hi() - lo() + 1; let i = Math.round(pos.to); if (S.loop) i = ((i - lo()) % N + N) % N + lo(); return clamp(i, lo(), hi()); };
+  const FX = {
+    "Slide": () => "", "Cube": (d, k) => ({ o: d < 0 ? "100% 50%" : "0% 50%", t: `perspective(${1100}px) rotateY(${clamp(d, -1, 1) * 88 * Math.min(1, k)}deg)` }),
+    "Stack": (d, k) => d < 0 ? { x: -d * G.W, t: `scale(${1 + d * .25 * k})`, a: 1 + d, z: 0 } : { z: 2 }, "Carousel": (d, k) => ({ x: -d * G.W * .12 * k, t: `perspective(900px) rotateY(${-d * 42 * k}deg) scale(${1 - Math.min(1, Math.abs(d)) * .12 * k})` }),
+    "Flip": (d) => ({ x: -d * G.W, t: `perspective(1200px) rotateY(${d * 180}deg)`, a: Math.abs(d) < .5 ? 1 : 0 }), "Zoom": (d, k) => ({ x: -d * G.W * .55, t: `scale(${1 - Math.min(1, Math.abs(d)) * .55 * k})`, a: 1 - Math.abs(d) }),
+    "Windmill": (d, k) => ({ x: -d * G.W, o: "50% 150%", t: `rotate(${d * 62 * Math.max(.6, k)}deg)` }), "Tilt": (d, k) => ({ t: `rotate(${d * 14 * k}deg) translateY(${Math.abs(d) * 40 * k}px)` }), "Accordion": (d) => ({ x: d < 0 ? -d * 0 : 0, o: d < 0 ? "100% 50%" : "0% 50%", t: `scaleX(${Math.max(.001, 1 - Math.abs(d))})` }),
+    "Fade": (d) => ({ x: -d * G.W, a: 1 - Math.abs(d) }), "Wave": () => ({ c: "wave" }), "Tornado": (d) => ({ x: -d * G.W * .8, c: "tornado", a: 1 - Math.abs(d) * .9 }),
+  };
+  function drawPager(x) {
+    const st = Motion.style("page"), k = Motion.size("page"), a = lo(), b = hi(), N = b - a + 1, W = G.W; if (!W) return;
+    const wrap = (d) => S.loop ? d - Math.round(d / N) * N : d;
+    pagesEl.forEach((p, i) => {
+      const d = wrap(i - x); if (Math.abs(d) >= 1.02) { if (p._on !== false) { p._on = false; p.style.visibility = "hidden"; } return; }
+      if (p._on === false || p._on == null) { p._on = true; p.style.visibility = ""; }
+      const f = FX[st](d, k) || {}; p.style.transform = `translate3d(${d * W + (f.x || 0)}px,0,0) ${f.t || ""}`; p.style.transformOrigin = f.o || "50% 50%"; p.style.opacity = f.a == null ? 1 : clamp(f.a, 0, 1); p.style.zIndex = f.z || (Math.abs(d) < .5 ? 1 : 0);
+      if (p._c !== (f.c || "")) { p.classList.remove("wave", "tornado"); if (f.c) p.classList.add(f.c); p._c = f.c || ""; } if (f.c) { p.style.setProperty("--d", d * k); p.style.setProperty("--ad", Math.min(1, Math.abs(d))); }
+    });
+    let off = 0; [[side.today, -1, S.today], [side.lib, n, b >= n]].forEach(([el, i, on]) => { const d = on ? wrap(i - x) : 9; el.style.visibility = Math.abs(d) < 1.02 ? "visible" : "hidden"; el.style.transform = `translate3d(${d * W}px,0,0)`; if (on) off = Math.max(off, 1 - Math.min(1, Math.abs(d))); });
+    if (off && !side.lib._built) buildSides();
+    blur("side", off); const ds = E.dock.style, o = 1 - smooth(off * 1.6); ds.opacity = E.dots.style.opacity = o; ds.transform = G.side ? `translateX(${off * 60}px)` : `translateY(${off * 60}px)`; ds.pointerEvents = E.dots.style.pointerEvents = o < .5 ? "none" : "";
+    R.off = off; moveDots(x); wallMove();
+  }
+  function goPage(i, v = 0) { i = S.loop ? i : clamp(i, lo(), hi()); if (Math.round(pos.to) !== i) haptic(4); pos.go(i, "page", { v }); showDots(); }
+
+  // ---------- page dots and search button ----------
+  let dotT;
+  function dots() {
+    const m = S.pageMark, few = n <= 12; E.dots.className = "dots m-" + { "Search button": "pill", "Dots": "dot", "Line": "line", "Numbers": "numb", "Nothing": "none" }[m] + (R.edit ? " on" : "") + " d-" + Motion.style("dots").toLowerCase();
+    E.dots.innerHTML = `<span class="pl">${gl("search")}Search</span><span class="ds">${m === "Numbers" || !few ? `<b class="nm"></b>` : m === "Line" ? `<i class="ln"><i></i></i>` : Array.from({ length: n }, () => "<i></i>").join("") + `<u></u>`}</span>`;
+  }
+  function moveDots(x) {
+    const ds = E.dots.lastElementChild; if (!ds) return; const nm = $(".nm", ds), ln = $(".ln i", ds), st = Motion.style("dots"); x = clamp(x, 0, n - 1);
+    if (nm) return void (nm.textContent = `${Math.round(x) + 1} of ${n}`); if (ln) return void (ln.style.cssText = `width:${100 / n}%;transform:translateX(${x * 100}%)`);
+    const l = ds.children, u = ds.lastElementChild; for (let i = 0; i < l.length - 1; i++) { const c = 1 - Math.min(1, Math.abs(i - x)); l[i].style.opacity = st === "Worm" ? .4 : .4 + c * .6; l[i].style.transform = st === "Grow" ? `scale(${1 + c * .5})` : st === "Jump" ? `translateY(${-Math.sin(c * Math.PI) * 6}px)` : ""; l[i].style.width = st === "Stretch" ? 7 + c * 13 + "px" : ""; }
+    if (st === "Worm") { const fr = x - Math.floor(x), w = 7 + (fr < .5 ? fr : 1 - fr) * 2 * 16; u.style.cssText = `display:block;width:${w}px;left:${(Math.floor(x) + Math.max(0, fr - .5) * 2) * 16}px`; } else u.style.cssText = "";
+  }
+  function showDots() { E.dots.classList.add("on"); clearTimeout(dotT); dotT = setTimeout(() => { if (!R.edit) E.dots.classList.remove("on"); }, 1100); }
+
+  // ---------- shared look of what is behind: wallpaper, blur, home scale ----------
+  const blurs = {}, fx = {};
+  function blur(k, v) { blurs[k] = v; let m = 0; for (const x in blurs) m = Math.max(m, blurs[x]); m = clamp(m, 0, 1); bl.style.opacity = m; $(".dim", E.wall).style.opacity = m * .32 + S.wallDim / 100; }
+  function behind(k, s = 1, o = 1) { fx[k] = [s, o]; let a = 1, b = 1; for (const x in fx) { a *= fx[x][0]; b *= fx[x][1]; } for (const el of [E.pager, E.dock.parentNode === E.home ? E.dots : E.dots]) { el.style.scale = a; } E.home.style.opacity = clamp(b, 0, 1); E.dock.style.scale = a; side.lib.style.scale = side.today.style.scale = a; E.home.style.visibility = b < .01 ? "hidden" : ""; }
+  let wz = 0, tiltX = 0, tiltY = 0, drift = 0;
+  function wallMove() {
+    const st = Motion.style("wall"), k = Motion.size("wall"); let s = 1, x = 0, y = 0;
+    if (st === "Zoom") s = 1.02 + wz * .16 * k; if (st === "Slide with pages") { s = 1.18; const c = hi() - lo() || 1; x = -((pos.x - lo()) / c - .5) * G.W * .16 * Math.min(1.1, k); }
+    if (st === "Drift") { s = 1.16; x = Math.sin(drift) * G.W * .06 * k; y = Math.cos(drift * .7) * G.H * .04 * k; } if (st === "Tilt with phone") { s = 1.12; x = tiltX * 22 * k; y = tiltY * 22 * k; }
+    E.wall.style.transform = `translate(${x}px,${y}px) scale(${s})`;
+  }
+  let driftT = 0; function driftLoop() { cancelAnimationFrame(driftT); if (Motion.style("wall") !== "Drift") return wallMove(); const f = () => { if (!document.hidden && !R.apps.length) { drift += .0028 * S.speed / 100 / Motion.slow; wallMove(); } driftT = requestAnimationFrame(f); }; f(); }
+  dev.addEventListener("pointermove", (e) => { if (Motion.style("wall") !== "Tilt with phone") return; const p = pt(e); tiltX = p.x / G.W * 2 - 1; tiltY = p.y / G.H * 2 - 1; wallMove(); });
+
+  // ---------- opening and closing apps ----------
+  const pt = (e) => { const r = dev.getBoundingClientRect(); return { x: (e.clientX - r.left) / R.scale, y: (e.clientY - r.top) / R.scale }; };
+  const rectOf = (el) => { const r = el.getBoundingClientRect(), d = dev.getBoundingClientRect(); return { x: (r.left - d.left) / R.scale, y: (r.top - d.top) / R.scale, w: r.width / R.scale, h: r.height / R.scale }; };
+  // Where the icon really sits once the home screen behind it is back at full size.
+  function restRect(el) { const k = [E.pager, E.dock, side.lib, side.today], o = k.map((x) => x.style.scale); k.forEach((x) => x.style.scale = 1); const r = rectOf(el); k.forEach((x, i) => x.style.scale = o[i]); return r; }
+  class App {
+    constructor(id, src) {
+      this.id = id; this.src = src; const full = id === "settings";
+      this.el = h(`<div class="ap"><div class="apc"></div><div class="api"></div></div>`); this.c = this.el.firstElementChild; this.i = this.el.lastElementChild; E.appl.append(this.el);
+      if (full) Settings.mount(this.c); else this.c.innerHTML = AppScreens(id);
+      this.i.innerHTML = src && src.closest && src.closest(".widget") ? "" : iconSvg(id);
+      this.q = 1; this.mod = ""; const dr = (k) => (x) => { this[k + "x"] = x; this.draw(); };
+      this.p = new Value(0, dr("p")); this.x = new Value(0, dr("x"), .05); this.y = new Value(0, dr("y"), .05); this.m = new Value(1, dr("m"));
+    }
+    rect() { const e = this.src && this.src.isConnected ? this.src : null; if (!e) return { x: G.W / 2 - 30, y: G.H * .45, w: 60, h: 60 }; const r = restRect(e); return r.w && r.x > -r.w && r.x < G.W ? r : { x: G.W / 2 - 30, y: G.H * .45, w: 60, h: 60 }; }
+    open(v = 0) {
+      this.closing = false; const st = this.style = Motion.style("open"), o = R.custom[this.id] && R.custom[this.id].anim, s = o || st; this.r = this.rect(); if (this.src && this.src.isConnected && s === "Zoom from icon") this.src.style.visibility = "hidden";
+      if (s === "Zoom from icon") { if (!this.live) { this.mod = ""; this.mx = 1; this.p.set(0); this.x.set(this.r.x + this.r.w / 2); this.y.set(this.r.y + this.r.h / 2); } this.p.go(1, "open", { v }); this.x.go(G.W / 2, "open"); this.y.go(G.H / 2, "open"); if (this.mod) this.m.go(1, "open"); }
+      else { if (!this.live) { this.mod = s; this.p.set(1); this.x.set(G.W / 2); this.y.set(G.H / 2); this.m.set(0); } else { this.p.go(1, "open"); this.x.go(G.W / 2, "open"); this.y.go(G.H / 2, "open"); } this.m.go(1, "open"); }
+      this.live = true; this.el.classList.remove("out"); dev.classList.add("in-app"); dev.classList.toggle("app-light", !isDark());
+    }
+    close(vx = 0, vy = 0) {
+      this.closing = true; const st = Motion.style("close"); this.el.classList.add("out"); const top = R.apps.every((a) => a.closing); if (top) dev.classList.remove("in-app"); this.r = this.rect();
+      const end = () => this.end();
+      if (st === "Back into icon") { if (this.src && this.src.isConnected) this.src.style.visibility = "hidden"; this.p.go(0, "close", { v: Math.min(0, vy / G.H * .5), done: end }); this.x.go(this.r.x + this.r.w / 2, "close", { v: vx }); this.y.go(this.r.y + this.r.h / 2, "close", { v: vy }); if (this.mod && this.mx < 1) this.m.go(1, "close"); }
+      else { this.show(); this.mod = "c:" + st; this.m.set(1); this.m.go(0, Object.assign(Motion.cfg("close"), { z: Math.max(1, Motion.cfg("close").z) }), { done: end }); }
+    }
+    show() { if (this.src) this.src.style.visibility = ""; }
+    end() { this.show(); this.el.remove(); R.apps = R.apps.filter((a) => a !== this); [this.p, this.x, this.y, this.m].forEach((v) => v.set(v.x)); this.dead = true; look(); }
+    draw() {
+      if (this.dead || this.xx == null || this.yx == null || !this.r) return; const { W, H: HH } = G, r = this.r, p = this.px, m = this.mx == null ? 1 : this.mx, S0 = this.el.style;
+      const w = Math.max(4, lerp(r.w, W, p)), hh = Math.max(4, lerp(r.h, HH, p)), s = w / W, rad = lerp(r.w * .24, R.radius, clamp(p, 0, 1));
+      let t = `translate3d(${this.xx - w / 2}px,${this.yx - hh / 2}px,0) scale(${s})`, op = 1, clip = `inset(0 0 ${Math.max(0, HH - hh / s)}px 0 round ${p > .995 && !this.held ? 0 : rad / s}px)`, k = Motion.size(this.closing ? "close" : "open");
+      const q = 1 - m; switch (this.mod) {
+        case "Slide up": case "c:Slide down": t = `translateY(${q * HH}px) ` + t; break; case "Drop in": t = `translateY(${-q * HH}px) ` + t; break; case "Slide from right": t = `translateX(${q * W}px) ` + t; break;
+        case "Fade": t = this.about(1 - q * .07 * k) + t; op = clamp(m, 0, 1); break; case "c:Fade": op = clamp(m, 0, 1); break; case "Pop": t = this.about(1 - q * .5 * k) + t; op = clamp(m * 1.6, 0, 1); break; case "c:Shrink away": t = this.about(Math.max(0, 1 - q)) + t; op = clamp(m * 2, 0, 1); break;
+        case "Flip": case "c:Flip": t = `translate(${W / 2}px,${HH / 2}px) perspective(1100px) rotateY(${q * 90}deg) scale(${1 - q * .3}) translate(${-W / 2}px,${-HH / 2}px) ` + t; op = m > .02 ? 1 : 0; break;
+        case "c:Fall": t = `translateY(${q * q * HH * 1.3}px) rotate(${q * 16 * k}deg) ` + t; break;
+        case "Circle reveal": clip = `circle(${Math.max(0, m) * Math.hypot(W, HH)}px at ${r.x + r.w / 2}px ${r.y + r.h / 2}px)`; break;
+      }
+      S0.transform = t; S0.clipPath = clip; S0.opacity = op; const zoom = !this.mod || (this.closing && !this.mod.startsWith("c:")); this.i.style.opacity = zoom ? 1 - smooth((p - .04) / .34) : 0; this.c.style.opacity = zoom ? smooth(p / .1) : 1;
+      this.amt = clamp(Math.min(p, m), 0, 1); look();
+    }
+    about(s) { const { W, H: HH } = G; return `translate(${W / 2}px,${HH / 2}px) scale(${s}) translate(${-W / 2}px,${-HH / 2}px) `; }
+  }
+  function look() { let a = 0; R.apps.forEach((x) => a = Math.max(a, x.amt || 0)); wz = a; blur("app", a); behind("app", 1 - a * .12 * Motion.size("open"), 1); wallMove(); E.home.style.pointerEvents = R.apps.some((x) => !x.closing) ? "none" : ""; }
+  const topApp = () => [...R.apps].reverse().find((a) => !a.closing);
+  function openApp(id, src) {
+    if (id === "settings" && R.apps.some((a) => a.id === "settings" && !a.closing)) return;
+    const old = R.apps.find((a) => a.id === id); R.recent = [id, ...R.recent.filter((x) => x !== id)].slice(0, 12); appOf(id).used += 1;
+    if (R.badges[id]) { delete R.badges[id]; setTimeout(() => render(), 500); } haptic(5);
+    if (Motion.style("dock") === "Hop on open" && src && src.closest(".dock")) { Motion.play(src.closest(".in"), [{ translate: "0 0" }, { translate: `0 ${-26 * Motion.size("dock")}px`, offset: .4 }, { translate: "0 0" }], "dock"); }
+    if (old) { if (src) { old.show(); old.src = src; } return old.open(); } const a = new App(id, src); R.apps.push(a); a.open(); return a;
+  }
+  function goHome(vx, vy) { const a = topApp(); if (a) { a.close(vx, vy); return true; } }
+
+  // ---------- folders ----------
+  const fP = new Value(0, drawFolder);
+  function openFolder(it) {
+    if (R.folder && R.folder.it === it) return; closeMenu(); const el = els.get(it.id), src = $(".ico", el), r = restRect(src), pop = Motion.style("folder") === "Popup window"; haptic(6);
+    const c = S.folderCols, rows = Math.min(G.short ? 2 : pop ? 3 : c, Math.max(1, Math.ceil(it.items.length / c))), per = c * (G.short ? 2 : c === 4 ? 4 : 3), cell = Math.min(G.icon * 1.55, (G.W - 60) / c, (G.H * (G.short ? .62 : .6)) / Math.max(rows, 2)), w = cell * c + 26, hh = cell * Math.max(rows, pop ? 1 : Math.min(c, G.short ? 2 : 3)) + 30;
+    const pages = Math.ceil(it.items.length / per); E.fold.innerHTML = `<div class="fscrim"></div><input class="fname" value="${esc(it.name)}" aria-label="Folder name" maxlength="24"><div class="fpan" style="width:${w}px;height:${hh}px;--cell:${cell}px;--fc:${c}"><div class="fgrid">${Array.from({ length: pages }, () => `<div class="fpg"></div>`).join("")}</div>${pages > 1 ? `<div class="fdots">${"<i></i>".repeat(pages)}</div>` : ""}</div>`;
+    const pan = $(".fpan", E.fold); let x = (G.W - w) / 2, y = Math.max(G.short ? 44 : 110, (G.H - hh) / 2); if (pop) { x = clamp(r.x + r.w / 2 - w / 2, 10, G.W - w - 10); y = clamp(r.y + r.h / 2 - hh / 2, 60, G.H - hh - 30); } pan.style.left = x + "px"; pan.style.top = y + "px";
+    const nm = $(".fname", E.fold); nm.style.top = (pop ? y - 44 : G.short ? 6 : Math.max(54, y - 66)) + "px"; nm.onchange = () => { it.name = nm.value.trim() || "Folder"; render(); }; nm.onkeydown = (e) => { if (e.key === "Enter") nm.blur(); e.stopPropagation(); };
+    R.folder = { it, el, src, r, box: { x, y, w, h: hh }, per, pop, items: new Map() }; fillFolder(); const gr = $(".fgrid", E.fold); gr.onscroll = () => $$(".fdots i", E.fold).forEach((d, i) => d.classList.toggle("on", i === Math.round(gr.scrollLeft / gr.clientWidth))); gr.onscroll();
+    E.fold.classList.add("on"); E.fold.dataset.st = Motion.style("folder"); if (!pop) src.style.visibility = "hidden"; if (Motion.style("folder") === "Fan out") $$(".fpan .it", E.fold).forEach((e, i) => Motion.play($(".in", e), [{ translate: `${r.x + r.w / 2 - (x + w / 2)}px ${r.y + r.h / 2 - (y + hh / 2)}px`, scale: .2, rotate: "-60deg" }, { translate: "0 0", scale: 1, rotate: "0deg" }], "folder", { delay: i * 28 }));
+    fP.go(1, "folder");
+  }
+  function fillFolder() { const F = R.folder; if (!F) return; const pg = $$(".fpg", E.fold); const seen = new Set(); F.it.items.forEach((it, i) => { let el = F.items.get(it.id); if (!el) { el = build(it); el._f = true; F.items.set(it.id, el); } dress(el, it); el.style.cssText = `width:var(--cell);height:var(--cell);--j:${i * 3 % 10 / 10}`; const p = pg[Math.min(pg.length - 1, i / F.per | 0)]; p.append(el); seen.add(it.id); }); for (const [k, e] of F.items) if (!seen.has(k)) { e.remove(); F.items.delete(k); } }
+  function drawFolder(p) {
+    const F = R.folder; if (!F) return; const st = E.fold.dataset.st, pan = $(".fpan", E.fold), b = F.box, r = F.r, q = 1 - p, k = Motion.size("folder"), o = smooth(p * 1.8); let t = "", op = 1;
+    if (st === "Grow from folder" || F.pop) { t = `translate(${(r.x + r.w / 2 - b.x - b.w / 2) * q}px,${(r.y + r.h / 2 - b.y - b.h / 2) * q}px) scale(${lerp(r.w / b.w, 1, p)},${lerp(r.h / b.h, 1, p)})`; op = smooth(p * 4); }
+    else if (st === "Slide up") t = `translateY(${q * G.H}px)`; else if (st === "Unfold") { t = `perspective(900px) rotateX(${q * -100 * Math.min(1, k)}deg)`; op = smooth(p * 2); } else { op = clamp(p, 0, 1); t = `scale(${1 - q * .08 * k})`; }
+    pan.style.transform = t; pan.style.opacity = op; $(".fname", E.fold).style.opacity = smooth((p - .4) * 2); if (!F.pop) { blur("folder", p); behind("folder", 1 - p * .1 * k, 1 - o); wz = clamp(p, 0, 1) * .5; wallMove(); }
+  }
+  function closeFolder() { const F = R.folder; if (!F || F.closing) return; F.closing = true; document.activeElement === $(".fname", E.fold) && document.activeElement.blur(); E.fold.classList.add("out"); fP.go(0, Object.assign(Motion.cfg("folder"), {}), { done: () => { F.src.style.visibility = ""; const e = els.get(F.it.id); if (e) $(".ico", e).style.visibility = ""; E.fold.className = "fold lay"; E.fold.innerHTML = ""; R.folder = null; blur("folder", 0); behind("folder"); wz = 0; } }); }
+
+  // ---------- search ----------
+  const sP = new Value(0, drawSpot);
+  const CONTACTS = Data.people, SHORT = [["Edit home screen", "pencil", () => setEdit(true)], ["Animations", "sparkles", () => openSettings("animations")], ["App icons", "palette", () => openSettings("icons")], ["Wallpaper", "image", () => openSettings("appearance")], ["Add a widget", "blocks", () => { setEdit(true); gallery(); }], ["Quick panel", "sliders-horizontal", () => quickPanel()]];
+  function buildSpot() {
+    if (E.spot.firstChild) return; E.spot.innerHTML = `<div class="sbox"><label class="sfield">${gl("search")}<input type="search" id="spot-in" placeholder="Search" autocomplete="off" aria-label="Search apps, people and settings"></label><button class="scancel">Cancel</button></div><div class="sres sc"></div>`;
+    const i = $("input", E.spot); i.oninput = () => results(i.value); i.onkeydown = (e) => { if (e.key === "Enter") { const b = $(".sres [data-go]", E.spot); b && b.click(); } if (e.key === "Escape") closeSearch(); e.stopPropagation(); }; $(".scancel", E.spot).onclick = closeSearch;
+    E.spot.onclick = (e) => { if (e.target === E.spot || e.target.classList.contains("sres")) closeSearch(); };
+  }
+  function score(q, s) { s = s.toLowerCase(); if (s.startsWith(q)) return 5; if (s.split(/\s/).some((w) => w.startsWith(q))) return 4; if (s.includes(q)) return 3; if (q.length > 2) { const w = s.slice(0, q.length + 1); let d = Array.from({ length: q.length + 1 }, (_, i) => i); for (let i = 1; i <= w.length; i++) { let p = d.slice(); d[0] = i; for (let j = 1; j <= q.length; j++) d[j] = Math.min(p[j] + 1, d[j - 1] + 1, p[j - 1] + (w[i - 1] === q[j - 1] ? 0 : 1)); } if (d[q.length] <= (q.length > 5 ? 2 : 1)) return 1; } return 0; }
+  const iconBtn = (id) => `<button class="sa" data-go="${id}"><span class="ico">${iconSvg(id)}</span><span class="lb">${esc(nameOf(id))}</span></button>`;
+  function results(q = "") {
+    const out = $(".sres", E.spot), ql = q.trim().toLowerCase(); let html = "";
+    if (!ql) { const sug = [...new Set([...R.recent, ...visible().slice().sort((a, b) => b.used - a.used).map((a) => a.id)])].filter((i) => visible().some((a) => a.id === i)).slice(0, G.W > 600 ? 12 : 8); html = (S.sSuggest && sug.length ? `<section><h3>Suggestions</h3><div class="sg">${sug.map(iconBtn).join("")}</div></section>` : "") + `<section><h3>Shortcuts</h3><div class="sl">${SHORT.slice(0, 4).map((s, i) => `<button data-sh="${i}">${gl(s[1])}<span>${s[0]}</span></button>`).join("")}</div></section>`; }
+    else {
+      if (S.sApps) { const l = visible().map((a) => [score(ql, nameOf(a.id)), a]).filter((x) => x[0]).sort((a, b) => b[0] - a[0] || b[1].used - a[1].used); if (l.length) html += `<section><h3>Apps${l.length > 8 ? ` <small>${l.length} found</small>` : ""}</h3><div class="sg">${l.slice(0, G.W > 600 ? 12 : 8).map((x) => iconBtn(x[1].id)).join("")}</div></section>`; }
+      if (S.sCalc && /^[\d\s+\-*/().,%x×÷]+$/.test(q) && /\d\s*[+\-*/x×÷]\s*\d/.test(q)) { const v = calc(q.replace(/[x×]/g, "*").replace(/÷/g, "/").replace(/,/g, ".")); if (v != null) html += `<section><h3>Calculator</h3><div class="sl"><button data-go="calculator">${gl("calculator")}<span>${esc(q)}</span><b>${+v.toFixed(6)}</b></button></div></section>`; }
+      const list = (t, a) => a.length ? `<section><h3>${t}</h3><div class="sl">${a.join("")}</div></section>` : "";
+      if (S.sPeople) html += list("People", CONTACTS.map((c, i) => [score(ql, c), c, i]).filter((x) => x[0]).map(([, c]) => `<button data-go="contacts"><em>${c[0]}</em><span>${c}</span>${gl("phone")}</button>`));
+      if (S.sSettings) html += list("Settings", Settings.find(ql).slice(0, 5).map((r) => `<button data-set="${r.sec}" data-row="${r.id || ""}">${gl(r.icon)}<span>${esc(r.label)}<small>${esc(r.where)}</small></span></button>`));
+      html += list("Shortcuts", SHORT.map((s, i) => [score(ql, s[0]), s, i]).filter((x) => x[0]).map(([, s, i]) => `<button data-sh="${i}">${gl(s[1])}<span>${s[0]}</span></button>`));
+      if (S.sWeb) html += list("Web", [`<button data-go="browser">${gl("globe")}<span>Search the web for “${esc(q)}”</span></button>`]);
+      if (!html) html = `<p class="none">Nothing matches “${esc(q)}”. Turn on more places to look in Settings, Search.</p>`;
+    }
+    out.innerHTML = html;
+    $$("[data-go]", out).forEach((b) => b.onclick = () => { openApp(b.dataset.go, $(".ico", b)); setTimeout(() => closeSearch(true), 420 * Motion.slow); }); $$("[data-sh]", out).forEach((b) => b.onclick = () => { closeSearch(); SHORT[b.dataset.sh][2](); }); $$("[data-set]", out).forEach((b) => b.onclick = () => { closeSearch(); openSettings(b.dataset.set, b.dataset.row); });
+  }
+  // Small and safe: numbers and + - * / ( ) only, no eval.
+  function calc(s) { let i = 0; s = s.replace(/\s/g, ""); const num = () => { if (s[i] === "(") { i++; const v = sum(); i++; return v; } if (s[i] === "-") { i++; return -num(); } const m = /^\d*\.?\d+/.exec(s.slice(i)); if (!m) throw 0; i += m[0].length; let v = +m[0]; if (s[i] === "%") { i++; v /= 100; } return v; }, mul = () => { let v = num(); while (s[i] === "*" || s[i] === "/") v = s[i++] === "*" ? v * num() : v / num(); return v; }, sum = () => { let v = mul(); while (s[i] === "+" || s[i] === "-") v = s[i++] === "+" ? v + mul() : v - mul(); return v; }; try { const v = sum(); return i >= s.length && isFinite(v) ? v : null; } catch (e) { return null; } }
+  function drawSpot(p) { const st = Motion.style("search"), q = 1 - p, k = Motion.size("search"), y = { "Pull down": -q * 90 * k, "Rise up": q * 160 * k, "Drop": -q * G.H * .6 }[st] || 0; E.spot.style.transform = `translateY(${y}px) scale(${st === "Zoom" ? 1 + q * .25 * k : 1})`; E.spot.style.opacity = clamp(p * 1.2, 0, 1); E.spot.style.visibility = p < .005 ? "hidden" : "visible"; blur("spot", p); behind("spot", 1 - clamp(p, 0, 1.2) * .06 * k, 1 - smooth(p * 1.5)); }
+  function openSearch(v = 0, q = "") { buildSpot(); if (!R.search) { results(q); $("input", E.spot).value = q; } R.search = true; E.spot.classList.add("on"); sP.go(1, "search", { v }); if (S.sKeyboard && !coarse()) setTimeout(() => R.search && $("input", E.spot).focus({ preventScroll: true }), 60); }
+  function closeSearch(now) { if (!R.search && !sP.x) return; R.search = false; const i = $("input", E.spot); i && i.blur(); E.spot.classList.remove("on"); if (now === true) sP.set(0); else sP.go(0, Object.assign(Motion.cfg("search"), { z: 1.05 })); }
+  const coarse = () => matchMedia("(pointer: coarse)").matches;
+
+  // ---------- App Library and drawer ----------
+  function libHtml(root, inDrawer) {
+    const look = S.libLook, apps = visible(); root.innerHTML = `<div class="lbar"><label class="sfield">${gl("search")}<input type="search" id="${inDrawer ? "dr" : "lb"}-in" placeholder="App Library" autocomplete="off" aria-label="Search the App Library"></label></div><div class="lbody sc"></div>`;
+    const body = $(".lbody", root), inp = $("input", root); const show = (q, focus) => { body.className = "lbody sc"; body.onscroll = null; body.scrollTop = 0; if (!apps.length) return void (body.innerHTML = `<p class="none">No apps installed yet. Install one and it shows up here.</p>`); const l = q ? apps.filter((a) => score(q, nameOf(a.id))) : apps; if (q || focus || look === "A to Z list") list(body, l, q); else if (look === "Grid") grid(body, l); else groups(body, l); };
+    inp.oninput = () => show(inp.value.trim().toLowerCase(), true); inp.onfocus = () => { root.classList.add("srch"); show(inp.value.trim().toLowerCase(), true); }; inp.onblur = () => setTimeout(() => { if (!inp.value) { root.classList.remove("srch"); show(""); } }, 160); inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { inp.value = ""; inp.blur(); } if (e.key === "Enter") $(".la", body)?.click(); };
+    show("");
+  }
+  const sorted = (l) => { l = l.slice(); return S.libSort === "Most used" ? l.sort((a, b) => b.used - a.used) : S.libSort === "Newest" ? l.sort((a, b) => b.added - a.added) : l.sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id))); };
+  function groups(body, apps) {
+    const used = apps.slice().sort((a, b) => b.used - a.used), new_ = apps.slice().sort((a, b) => b.added - a.added);
+    const cats = Data.categories.map((c) => [c, c === "Suggestions" ? used.slice(0, 4) : c === "Recently added" ? new_.slice(0, 12) : used.filter((a) => a.cat === c)]).filter(([c, l]) => l.length && (S.sSuggest || c !== "Suggestions"));
+    body.innerHTML = `<div class="lgrid">${cats.map(([c, l], i) => { const four = c === "Suggestions" || l.length <= 4; return `<div class="lc"><div class="lt">${l.slice(0, four ? 4 : 3).map((a) => `<button class="la" data-go="${a.id}" aria-label="${esc(nameOf(a.id))}"><span class="ico">${iconSvg(a.id)}</span></button>`).join("")}${four ? "" : `<button class="lm" data-c="${i}" aria-label="All ${l.length} in ${c}">${l.slice(3, 7).map((a) => iconSvg(a.id)).join("")}</button>`}</div><button class="ln2" data-c="${i}">${c}${l.length > 7 ? ` <small>${l.length.toLocaleString("en-US")}</small>` : ""}</button></div>`; }).join("")}</div>`;
+    $$("[data-c]", body).forEach((b) => b.onclick = () => { const [c, l] = cats[b.dataset.c]; category(c, l, b.closest(".lc").firstElementChild); }); wire(body);
+  }
+  function wire(b) { $$("[data-go]", b).forEach((x) => { if (x._w) return; x._w = 1; x.onclick = () => { if (x._held) return void (x._held = 0); openApp(x.dataset.go, $(".ico", x)); }; let t; x.onpointerdown = (e) => { x.classList.add("down"); t = setTimeout(() => { x._held = 1; x.classList.remove("down"); openMenu({ id: "lib", k: "app", app: x.dataset.go }, $(".ico", x)); }, S.hold); }; x.onpointerup = x.onpointerleave = x.onpointercancel = () => { clearTimeout(t); x.classList.remove("down"); }; }); }
+  function category(name, l, from) { const el = h(`<div class="lcat"><div class="lch"><button aria-label="Back">${gl("chevron-left")}</button><h3>${name}</h3><span>${l.length.toLocaleString("en-US")} apps</span></div><div class="lbody sc"></div></div>`), root = from.closest(".lib,.drawer"); root.append(el); grid($(".lbody", el), l); const r = rectOf(from), b = rectOf(root), st = Motion.style("library"), o = `${(r.x + r.w / 2 - b.x)}px ${(r.y + r.h / 2 - b.y)}px`; el.style.transformOrigin = o; const fr = st === "Slide up" ? { transform: "translateY(60%)", opacity: 0 } : st === "Fade" ? { opacity: 0 } : { transform: `scale(${Math.max(.3, r.w / b.w)})`, opacity: 0 }; Motion.play(el, [fr, { transform: "none", opacity: 1 }], "library"); const close = () => { const a = Motion.play(el, [{ transform: "none", opacity: 1 }, fr], "library", { fill: "forwards", long: .7 }); a.onfinish = () => el.remove(); R.cat = null; }; $("button", el).onclick = close; R.cat = close; }
+  // Only the rows on screen exist, so 1,000 apps cost the same as 20.
+  function virtual(body, rows, rh, draw) { const box = h(`<div class="vbox" style="height:${rows * rh + 24}px"></div>`); body.innerHTML = ""; body.append(box); let a = -1, b = -1; const f = () => { const s = Math.max(0, (body.scrollTop / rh | 0) - 2), e = Math.min(rows, s + Math.ceil((body.clientHeight || G.H) / rh) + 5); if (s === a && e === b) return; a = s; b = e; box.innerHTML = ""; for (let i = s; i < e; i++) { const r = h(`<div class="vr" style="transform:translateY(${i * rh}px);height:${rh}px">${draw(i)}</div>`); box.append(r); } wire(box); }; body.onscroll = f; f(); return f; }
+  function grid(body, l) { l = sorted(l); const w = Math.min(G.W, 1100) - 24, c = S.libCols || Math.max(4, Math.floor(w / (G.icon * 1.6))), rh = G.icon * 1.62; body.classList.add("gridv"); body.style.setProperty("--lc", c); virtual(body, Math.ceil(l.length / c), rh, (i) => l.slice(i * c, i * c + c).map((a) => `<button class="la" data-go="${a.id}"><span class="ico">${iconSvg(a.id)}</span><span class="lb">${esc(nameOf(a.id))}</span></button>`).join("")); }
+  function list(body, l, q) {
+    if (!l.length) return void (body.innerHTML = `<p class="none">No app matches “${esc(q)}”.</p>`); const rowsA = []; let last = ""; const at = {}; sorted(l).forEach((a) => { const c = nameOf(a.id)[0].toUpperCase(); if (c !== last && S.libSort === "Name" && !q) { at[c] = rowsA.length; rowsA.push(c); last = c; } rowsA.push(a); }); const rh = 58;
+    virtual(body, rowsA.length, rh, (i) => typeof rowsA[i] === "string" ? `<h4>${rowsA[i]}</h4>` : `<button class="la lrow" data-go="${rowsA[i].id}"><span class="ico">${iconSvg(rowsA[i].id)}</span><span>${esc(nameOf(rowsA[i].id))}</span></button>`);
+    const root = body.parentNode; $(".az", root)?.remove(); if (Object.keys(at).length > 6) { const az = h(`<div class="az" aria-hidden="true">${"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => `<i>${c}</i>`).join("")}</div>`); root.append(az); const go = (e) => { const r = az.getBoundingClientRect(), c = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[clamp((e.clientY - r.top) / r.height * 26 | 0, 0, 25)]; const k = Object.keys(at).find((x) => x >= c); if (k) { body.scrollTop = at[k] * rh; haptic(3); } }; az.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); az.setPointerCapture(e.pointerId); go(e); az.onpointermove = go; }; az.onpointerup = () => az.onpointermove = null; }
+  }
+  function buildSides() {
+    side.lib._built = true; libHtml(side.lib);
+    const t = new Date(); side.today.innerHTML = R.size === "None" ? `<div class="td"><h2>Today</h2><p class="none">No widgets here yet. Touch and hold the home screen, then Edit, Add widget.</p></div>` : `<div class="td"><h2>${t.toLocaleDateString("en-US", { weekday: "long" })}<small>${t.toLocaleDateString("en-US", { month: "long", day: "numeric" })}</small></h2><div class="tg">${[["calendar", "M"], ["weather", "S"], ["rings", "S"], ["battery", "M"], ["notes", "M"], ["music", "M"]].map(([w, s]) => `<div class="tw s${s}"><div class="wg ${Data.WID[w].cls}">${Data.WID[w].html(s)}</div></div>`).join("")}</div></div>`;
+  }
+  const dP = new Value(0, (p) => { const st = Motion.style("library"), q = 1 - p, k = Motion.size("library"); E.drawer.style.transform = st === "Fade" ? "" : st === "Zoom" ? `scale(${1 - q * .3 * k})` : `translateY(${q * (st === "Blur in" ? .35 : 1) * G.H}px)`; E.drawer.style.opacity = st === "Slide up" ? clamp(p * 6, 0, 1) : smooth(p * 1.3); E.drawer.style.visibility = p < .005 ? "hidden" : "visible"; blur("drawer", p); behind("drawer", 1 - p * .08, 1 - smooth(p * 1.6)); });
+  function openDrawer(v = 0) { if (!R.drawer) { libHtml(E.drawer, true); const c = h(`<button class="grab" aria-label="Close"></button>`); E.drawer.prepend(c); c.onclick = closeDrawer; if (Motion.style("library") === "Cascade") $$(".la", E.drawer).slice(0, 40).forEach((e, i) => Motion.play(e, [{ translate: "0 60px", opacity: 0 }, { translate: "0 0", opacity: 1 }], "library", { delay: i * 14 })); } R.drawer = true; E.drawer.classList.add("on"); dP.go(1, "library", { v }); }
+  function closeDrawer() { if (!R.drawer) return; R.drawer = false; E.drawer.classList.remove("on"); dP.go(0, Object.assign(Motion.cfg("library"), { z: 1.05 })); }
+
+  // ---------- long-press menu ----------
+  function openMenu(it, src, held) {
+    closeMenu(true); haptic(14); const r = rectOf(src), isF = it.k === "folder", isW = it.k === "widget", lib = it.id === "lib"; const A = [];
+    if (it.k === "app") { const q = { messages: ["New message", "pencil"], camera: ["Take a photo", "camera"], phone: ["Call Maya", "phone"], notes: ["New note", "notebook-pen"], maps: ["Directions home", "map-pin"], calendar: ["New event", "plus"], settings: ["Animations", "sparkles", () => openSettings("animations")] }[it.app] || ["Open", "external-link"]; A.push([q[0], q[1], q[2] || (() => openApp(it.app, src))]); A.push(["App info", "info", () => toast("Opens Android's own App info page")]); }
+    if (isF) A.push(["Rename", "pencil", () => { openFolder(it); setTimeout(() => $(".fname", E.fold)?.focus(), 420); }], [it.big ? "Normal size" : "Large folder", "layout-grid", () => { snap(); it.big = !it.big; render(); }]);
+    if (isW) { A.push(["sizes"]); if (it.w.length > 1) A.push(["Next in stack", "layers", () => turn(it, 1)]); A.push(["Add to stack", "plus", () => gallery(it)]); }
+    A.push(0); if (!lib) A.push(["Edit home screen", "smartphone", () => setEdit(true)]); if (it.k === "app") { A.push(["Edit icon", "palette", () => editIcon(it.app)]); if (lib) A.push(["Add to home screen", "plus", () => { snap(); const x = { id: "h-" + it.app + Date.now(), k: "app", app: it.app }; H.pages[H.pages.length - 1].push(x); render(); enter(x.id); toast(`${nameOf(it.app)} added to the last page`, true); }]); A.push(["Hide app", "eye-off", () => { snap(); R.hidden.add(it.app); each((l) => l.filter((x) => !(x.k === "app" && x.app === it.app))); render(); buildSides(); toast(`${nameOf(it.app)} is hidden. Find it in Settings, Privacy.`, true); }]); }
+    if (!lib) A.push([isW ? "Remove widget" : isF ? "Remove folder" : "Remove app", "trash-2", () => remove(it), "red"]);
+    const el = h(`<div class="mn" role="menu">${A.map((a, i) => a === 0 ? "<hr>" : a[0] === "sizes" ? `<div class="szs">${["S", "M", "L"].map((s) => `<button class="${it.size === s ? "on" : ""}" data-s="${s}" aria-label="${{ S: "Small", M: "Medium", L: "Large" }[s]}"><i class="z${s}"></i></button>`).join("")}</div>` : `<button role="menuitem" data-i="${i}" class="${a[3] || ""}"><span>${a[0]}</span>${gl(a[1])}</button>`).join("")}</div>`);
+    const cl = h(`<div class="mi"></div>`); cl.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`; cl.append(src.cloneNode(true)); E.menul.innerHTML = `<div class="mscrim"></div>`; E.menul.append(cl, el); E.menul.classList.add("on"); src.style.visibility = "hidden";
+    const mw = el.offsetWidth, mh = el.offsetHeight, below = r.y + r.h + 12 + mh < G.H - 14; let x = clamp(r.x + r.w / 2 > G.W / 2 ? r.x + r.w - mw : r.x, 12, G.W - mw - 12), y = below ? r.y + r.h + 12 : r.y - mh - 12; if (y < 14) { y = clamp(r.y, 14, G.H - mh - 14); x = r.x > G.W / 2 ? Math.max(8, r.x - mw - 12) : Math.min(G.W - mw - 8, r.x + r.w + 12); } el.style.left = x + "px"; el.style.top = y + "px"; el.style.transformOrigin = `${clamp(r.x + r.w / 2 - x, 0, mw)}px ${below ? -6 : mh + 6}px`;
+    const st = Motion.style("menu"), k = Motion.size("menu"), fr = { "Grow from icon": { transform: "scale(.2)", opacity: 0 }, "Drop down": { transform: `translateY(${(below ? -30 : 30) * k}px) scaleY(.6)`, opacity: 0 }, "Fade": { opacity: 0 }, "Swing": { transform: `perspective(600px) rotateX(${below ? -80 : 80}deg)`, opacity: 0 }, "Slide": { transform: `translateX(${r.x > G.W / 2 ? 80 : -80}px)`, opacity: 0 } }[st];
+    Motion.play(el, [fr, { transform: "none", opacity: 1 }], "menu"); Motion.play(cl, [{ scale: .9 }, { scale: isW ? 1.02 : 1.12 }], "menu", { fill: "both" }); $(".mscrim", E.menul).animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 * Motion.slow, fill: "both" });
+    $$("button[data-i]", el).forEach((b) => b.onclick = () => { const f = A[b.dataset.i][2]; closeMenu(); f(); }); $$("[data-s]", el).forEach((b) => b.onclick = () => { closeMenu(); snap(); it.size = b.dataset.s; render(); }); $(".mscrim", E.menul).onpointerdown = (e) => { e.stopPropagation(); closeMenu(); };
+    R.menu = { el, src, fr, cl, it };
+  }
+  function closeMenu(now) { const m = R.menu; if (!m) return; R.menu = null; m.src.style.visibility = ""; if (now) { E.menul.className = "menul lay"; E.menul.innerHTML = ""; return; } m.cl.remove(); Motion.play(m.src, [{ scale: 1.12 }, { scale: 1 }], "menu"); m.el.animate([{ transform: "none", opacity: 1 }, m.fr], { duration: 170 * Motion.slow, easing: "ease-in", fill: "forwards" }); const s = $(".mscrim", E.menul); s.style.pointerEvents = "none"; s.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200 * Motion.slow, fill: "forwards" }).onfinish = () => { if (!R.menu) { E.menul.className = "menul lay"; E.menul.innerHTML = ""; } }; }
+
+  // ---------- changing things, with undo ----------
+  const snap = () => { R.undo.push(JSON.stringify({ H, hidden: [...R.hidden], gone: [...R.gone], custom: R.custom, hide: H.pages.map((p) => !!p.hide) })); if (R.undo.length > 40) R.undo.shift(); };
+  function undo() { const s = R.undo.pop(); if (!s) return toast("Nothing to undo"); const o = JSON.parse(s); H = o.H; H.pages.forEach((p, i) => p.hide = o.hide[i]); R.hidden = new Set(o.hidden); R.gone = new Set(o.gone); R.custom = o.custom; closeFolder(); render(); side.lib._built = false; if (R.off) buildSides(); toast("Undone"); }
+  function each(f) { H.dock = f(H.dock); H.pages = H.pages.map((p) => { const q = f(p); q.hide = p.hide; q.forEach((x) => { if (x.k === "folder") x.items = f(x.items); }); return q.hide !== undefined ? q : q; }); tidy(); }
+  function tidy() { H.pages.forEach((p, i) => { const q = p.filter((x) => x.k !== "folder" || x.items.length); if (q.length !== p.length) { q.hide = p.hide; H.pages[i] = q; } }); }
+  function where(id) { let r = null; H.dock.forEach((x, i) => x.id === id && (r = { list: H.dock, i, dock: true })); H.pages.forEach((p, k) => p.forEach((x, i) => { if (x.id === id) r = { list: p, i, page: k }; if (x.k === "folder") x.items.forEach((y, j) => y.id === id && (r = { list: x.items, i: j, folder: x })); })); return r; }
+  function take(id) { const w = where(id); return w ? w.list.splice(w.i, 1)[0] : null; }
+  function remove(it) {
+    const go = () => { snap(); take(it.id); tidy(); if (R.folder) { fillFolder(); if (!R.folder.it.items.length) closeFolder(); } render(); haptic(8); toast(`${it.k === "app" ? nameOf(it.app) : it.k === "folder" ? it.name : "Widget"} removed`, true); };
+    if (it.k !== "app") return it.k === "folder" ? ask(`Remove “${esc(it.name)}”?`, `Its ${it.items.length} apps stay in the App Library.`, [["Remove folder", go, "red"], ["Cancel"]]) : go();
+    ask(`Remove “${esc(nameOf(it.app))}”?`, "Taking it off the home screen keeps it in the App Library.", [["Uninstall app", () => { snap(); R.gone.add(it.app); each((l) => l.filter((x) => x.app !== it.app)); if (R.folder) closeFolder(); render(); side.lib._built = false; toast(`${nameOf(it.app)} uninstalled`, true); }, "red"], ["Remove from home screen", go], ["Cancel"]]);
+  }
+  function ask(t, d, btns) { E.alert.innerHTML = `<div class="ab" role="alertdialog"><h3>${t}</h3><p>${d}</p>${btns.map((b, i) => `<button data-i="${i}" class="${b[2] || ""}">${b[0]}</button>`).join("")}</div>`; E.alert.classList.add("on"); const b = $(".ab", E.alert); Motion.play(b, [{ scale: 1.16, opacity: 0 }, { scale: 1, opacity: 1 }], "sheet"); $$("button", b).forEach((x) => x.onclick = () => { E.alert.classList.remove("on"); E.alert.innerHTML = ""; const f = btns[x.dataset.i][1]; f && f(); }); $("button:last-child", b).focus(); }
+  let toastT; function toast(t, un) { E.toast.innerHTML = `<span>${esc(t)}</span>${un ? "<button>Undo</button>" : ""}`; E.toast.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => E.toast.classList.remove("on"), un ? 6000 : 2600); if (un) $("button", E.toast).onclick = () => { E.toast.classList.remove("on"); undo(); }; }
+
+  // ---------- edit mode and dragging ----------
+  function setEdit(on) {
+    if (R.edit === on) return; if (on && S.lockLayout) return toast("The layout is locked. Unlock it in Settings, Home screen."); R.edit = on; dev.classList.toggle("editing", on); dev.dataset.jig = Motion.style("jiggle"); haptic(on ? 14 : 5); closeMenu();
+    if (on) { if (S.free) freeze(); H.pages.push([]); } else { const cur = near(), keep = V[cur] && H.pages[V[cur].src]; const l = H.pages.filter((p) => p.length); H.pages = l.length ? l : [[]]; render(); const k = V.findIndex((v) => H.pages[v.src] === keep); if (cur >= 0 && cur < 99 && R.off < .5) pos.set(clamp(k < 0 ? n - 1 : k, 0, n - 1)); if (R.sheet) closeSheet(); return showDots(); }
+    render(); E.dots.classList.add("on");
+  }
+  function freeze() { V.forEach((v) => v.cells.forEach((c) => c.it.cell = c.r * 100 + c.c)); }
+  let D = null;
+  function startDrag(el, p) {
+    const it = el._it; if (!R.edit) setEdit(true); if (!where(it.id)) return; snap(); closeMenu(true); const ico = $(".ico", el), r = rectOf(ico), st = Motion.style("drag"), k = Motion.size("drag"), c = h(`<div class="dg"></div>`); c.append(ico.cloneNode(true)); $(".ico", c).style.visibility = ""; c.style.cssText = `width:${r.w}px;height:${r.h}px;--ic:${r.w}px`; E.dragl.append(c);
+    D = { it, c, ox: p.x - r.x, oy: p.y - r.y, x: p.x, y: p.y, w: r.w, h: r.h, tilt: 0, lift: new Value(0, () => place()), t: 0 }; el.classList.add("ghost"); D.ghost = el; D.lift.go(1, "drag"); dev.classList.add("dragging"); haptic(10);
+    function place() { if (!D) return; const l = D.lift.x, s = 1 + (st === "Flat" ? 0 : .14 * k) * l; c.style.transform = `translate3d(${D.x - D.ox}px,${D.y - D.oy}px,0) scale(${s}) rotate(${st === "Lift and tilt" ? 5 * l * k : st === "Swing" ? D.tilt : 0}deg)`; } D.place = place; place();
+  }
+  function moveDrag(p, vx) {
+    if (!D) return; D.x = p.x; D.y = p.y; D.tilt = lerp(D.tilt, clamp(vx / 60, -26, 26) * Motion.size("drag"), .25); D.place();
+    const cx = p.x - D.ox + D.w / 2, cy = p.y - D.oy + D.h / 2;
+    if (R.folder && !R.folder.closing) { const b = R.folder.box, inside = p.x > b.x - 10 && p.x < b.x + b.w + 10 && p.y > b.y - 30 && p.y < b.y + b.h + 20; if (!inside) return wait("out", 260, () => { const f = R.folder.it; take(D.it.id); (H.pages[V[clamp(near(), 0, n - 1)].src]).push(D.it); closeFolder(); tidy(); render(); mark(); if (!f.items.length) render(); }); const over = [...R.folder.items.values()].find((e) => { const r = rectOf(e); return e._it !== D.it && Math.abs(r.x + r.w / 2 - cx) < r.w * .42 && Math.abs(r.y + r.h / 2 - cy) < r.h * .42; }); return over ? wait("f" + over._it.id, 170, () => { const w = where(over._it.id); if (!w) return; const i = w.i; take(D.it.id); w.list.splice(i, 0, D.it); fillFolder(); mark(); }) : wait(null); }
+    const e = 26; if (p.x < e && near() > 0) return wait("L", 420, () => { goPage(near() - 1); D.key = null; }); if (p.x > G.W - e && near() < n - 1) return wait("R", 420, () => { goPage(near() + 1); D.key = null; });
+    // over the dock
+    const dk = rectOf(E.dock); if (S.dock && D.it.k !== "widget" && cx > dk.x - 10 && cx < dk.x + dk.w + 10 && cy > dk.y - 8 && cy < dk.y + dk.h + 20) { const w = where(D.it.id), cnt = H.dock.length + (w.dock ? 0 : 1); if (cnt > S.dockMax) { return wait(null); } const f = G.side ? (cy - dk.y) / dk.h : (cx - dk.x) / dk.w, i = clamp(Math.floor(f * cnt), 0, cnt - 1); if (w.dock && w.i === i) return wait(null); return wait("d" + i, 120, () => { take(D.it.id); H.dock.splice(i, 0, D.it); render(); mark(); }); }
+    const v = V[clamp(near(), 0, n - 1)], gx = (cx - G.mx) / G.cw, gy = (cy - G.top) / G.ch, col = clamp(Math.floor(gx), 0, G.cols - 1), row = clamp(Math.floor(gy), 0, G.rows - 1); const list = H.pages[v.src]; const at = v.cells.find((c) => c.it !== D.it && col >= c.c && col < c.c + c.w && row >= c.r && row < c.r + c.h);
+    if (at) { const ax = G.mx + (at.c + at.w / 2) * G.cw, ay = G.top + (at.r + at.h / 2) * G.ch - (S.labels ? 9 : 0), near_ = Math.hypot(ax - cx, ay - cy) < G.icon * .36; if (near_ && at.it.k !== "widget" && D.it.k === "app") return wait("m" + at.it.id, 330, () => { target(at.it); }, true); if (near_ && at.it.k === "widget" && D.it.k === "widget" && D.it.size === at.it.size) return wait("m" + at.it.id, 330, () => target(at.it), true); }
+    target(null); const key = at ? "c" + at.it.id + (gx - at.c > at.w / 2) : "e" + (S.free ? col + "," + row : v.src);
+    wait(key, at ? 190 : 120, () => { if (S.free) { take(D.it.id); D.it.cell = row * 100 + col; if (at) delete at.it.cell; list.push(D.it); } else { const w = where(D.it.id); let i = at ? list.indexOf(at.it) : list.length; if (w.list === list && !at && w.i === list.length - 1) return; take(D.it.id); list.splice(Math.min(i, list.length), 0, D.it); } render(); mark(); });
+  }
+  function wait(key, ms, f) { if (D.key === key) return; D.key = key; clearTimeout(D.t); if (key && key[0] !== "m") target(null); if (key) D.t = setTimeout(() => D && f(), ms * Math.min(1.6, Motion.slow)); }
+  function target(it) { if (D.tg === it) return; if (D.tg) els.get(D.tg.id)?.classList.remove("mk"); D.tg = it; if (it) { els.get(it.id)?.classList.add("mk"); haptic(8); } }
+  function mark() { if (!D) return; D.ghost && D.ghost.classList.remove("ghost"); const e = (R.folder && !R.folder.closing && R.folder.items.get(D.it.id)) || els.get(D.it.id); if (e) { e.classList.add("ghost"); D.ghost = e; } haptic(3); }
+  function endDrag() {
+    if (!D) return; const d = D, tg = d.tg; clearTimeout(d.t); D = null; dev.classList.remove("dragging"); let el, made; if (tg) { els.get(tg.id)?.classList.remove("mk"); d.ghost.classList.remove("ghost"); const g = els.get(d.it.id); if (g) g._quiet = true; take(d.it.id); if (tg.k === "folder") tg.items.push(d.it); else if (tg.k === "widget") { tg.w.push(...d.it.w); } else { const w = where(tg.id), nf = { id: "f-" + Date.now(), k: "folder", name: appOf(tg.app).cat.split(" ")[0], items: [w.list[w.i], d.it], cell: tg.cell }; w.list[w.i] = nf; els.get(tg.id)._quiet = true; made = nf; } render(); el = els.get((made || tg).id); } else el = d.ghost;
+    const r = rectOf($(".ico", el)), done = () => { d.c.remove(); el.classList.remove("ghost"); if (tg) Motion.play($(".ico", el), [{ scale: 1.18 }, { scale: 1 }], "drag"); }; haptic(6);
+    const sc = tg ? .3 : 1, x = r.x + (tg ? r.w / 2 - d.w / 2 : 0), y = r.y + (tg ? r.h / 2 - d.h / 2 : 0); Motion.play(d.c, [{ transform: d.c.style.transform }, { transform: `translate3d(${x}px,${y}px,0) scale(${sc * r.w / d.w})`, opacity: tg ? .3 : 1 }], "drag", { fill: "forwards" }).onfinish = done;
+  }
+  function turn(it, d) { if (it.w.length < 2) return; const el = els.get(it.id), clip = $(".wclip", el), old = clip.firstElementChild; it.at = (it.at + d + it.w.length) % it.w.length; const w = Data.WID[it.w[it.at]], nw = h(`<div class="wg ${w.cls}">${w.html(it.size)}</div>`); clip.append(nw); const st = Motion.style("widget"), k = Motion.size("widget"), y = d * 100; haptic(4);
+    const F = { "Slide": [{ transform: `translateY(${y}%)` }, { transform: `translateY(${-y}%)` }], "Flip": [{ transform: "perspective(600px) rotateX(-180deg)", backfaceVisibility: "hidden" }, { transform: "perspective(600px) rotateX(180deg)", backfaceVisibility: "hidden" }], "Fade": [{ opacity: 0 }, { opacity: 0 }], "Zoom": [{ transform: `scale(${1 + .4 * k})`, opacity: 0 }, { transform: `scale(${1 - .3 * k})`, opacity: 0 }], "Cube": [{ transform: `perspective(600px) translateY(${y}%) rotateX(${-d * 80}deg)`, transformOrigin: d > 0 ? "50% 0" : "50% 100%" }, { transform: `perspective(600px) translateY(${-y}%) rotateX(${d * 80}deg)`, transformOrigin: d > 0 ? "50% 100%" : "50% 0" }] }[st];
+    Motion.play(nw, [F[0], { transform: "none", opacity: 1 }], "widget"); Motion.play(old, [{ transform: "none", opacity: 1 }, F[1]], "widget", { fill: "forwards" }).onfinish = () => { old.remove(); dress(el, it, true); }; $$(".wd i", el).forEach((x, i) => x.classList.toggle("on", i === it.at)); $(".lb", el).textContent = w.name; }
+
+  // ---------- sheets: widget gallery, customize, pages, icon editor, quick panel ----------
+  const shP = new Value(0, (p) => { const s = E.sheetl.lastElementChild; if (!s) return; const st = Motion.style("sheet"), q = 1 - p, k = Motion.size("sheet"); s.style.transform = st === "Slide up" ? `translateY(${q * 105}%)` : st === "Drop" ? `translateY(${-q * G.H}px)` : st === "Zoom" ? `scale(${1 - q * .3 * k})` : ""; s.style.opacity = st === "Slide up" || st === "Drop" ? 1 : clamp(p, 0, 1); E.sheetl.firstElementChild.style.opacity = clamp(p, 0, 1); });
+  function sheet(title, body, cls = "") {
+    if (R.sheet) { closeSheet(true); } E.sheetl.innerHTML = `<div class="scrim ${cls.includes("clear") ? "cl" : ""}"></div><div class="sh ${cls}" role="dialog" aria-label="${title}"><div class="shg"><i></i></div>${title ? `<header><h3>${title}</h3><button class="shx" aria-label="Close">${gl("x")}</button></header>` : ""}<div class="shb sc"></div></div>`; $(".shb", E.sheetl).append(body); E.sheetl.classList.add("on"); R.sheet = cls || "sheet"; shP.set(0); shP.go(1, "sheet"); $(".scrim", E.sheetl).onclick = () => closeSheet(); $(".shx", E.sheetl) && ($(".shx", E.sheetl).onclick = () => closeSheet());
+    const g = $(".shg", E.sheetl), s = $(".sh", E.sheetl); g.onpointerdown = (e) => { e.stopPropagation(); const y0 = e.clientY; let y = y0, t = e.timeStamp, v = 0; try { g.setPointerCapture(e.pointerId); } catch (x) {} g.onpointermove = (m) => { v = (m.clientY - y) / Math.max(1, m.timeStamp - t); y = m.clientY; t = m.timeStamp; const d = (y - y0) / R.scale; shP.hold(1 - (d > 0 ? d : rubber(d, 300)) / s.offsetHeight / 1.05); }; g.onpointerup = () => { g.onpointermove = null; if (v > .4 || shP.x < .6) closeSheet(); else shP.go(1, "sheet"); }; };
+  }
+  function closeSheet(now) { if (!R.sheet) return; R.sheet = null; const end = () => { if (!R.sheet) { E.sheetl.className = "sheetl lay"; E.sheetl.innerHTML = ""; } }; if (now) { shP.set(0); return end(); } shP.go(0, Object.assign(Motion.cfg("sheet"), { z: 1.05 }), { done: end }); }
+  function gallery(stack) {
+    const b = h(`<div class="gal"><label class="sfield lt2">${gl("search")}<input type="search" id="gal-in" placeholder="Search widgets" aria-label="Search widgets"></label><div class="gl-l"></div></div>`), l = $(".gl-l", b);
+    const draw = (q = "") => { l.innerHTML = Object.entries(Data.WID).filter(([, w]) => w.name.toLowerCase().includes(q)).map(([k, w]) => `<section><h4>${gl(w.icon)}${w.name}</h4><div class="gr">${(stack ? [stack.size] : ["S", "M", "L"]).map((s) => `<button class="gw" data-w="${k}" data-s="${s}" aria-label="Add ${w.name}, ${{ S: "small", M: "medium", L: "large" }[s]}"><div class="gp s${s}"><div class="wg ${w.cls}">${w.html(s)}</div></div><span>${{ S: "Small", M: "Medium", L: "Large" }[s]}</span></button>`).join("")}</div></section>`).join("") + `<p class="hint">Every widget from your other Android apps shows up here too, resizable to any number of cells.</p>`; $$(".gw", l).forEach((x) => x.onclick = () => { snap(); if (stack) { stack.w.push(x.dataset.w); stack.at = stack.w.length - 1; } else { const it = { id: "w-" + Date.now(), k: "widget", w: [x.dataset.w], size: x.dataset.s, at: 0 }; H.pages[V[clamp(near(), 0, n - 1)].src].unshift(it); setTimeout(() => enter(it.id), 60); } closeSheet(); render(); toast(stack ? "Added to the stack. Swipe up or down on it." : "Widget added", true); }); };
+    $("input", b).oninput = (e) => draw(e.target.value.toLowerCase()); $("input", b).onkeydown = (e) => e.stopPropagation(); draw(); sheet(stack ? "Add to stack" : "Add a widget", b, "tall");
+  }
+  function customize() {
+    const b = h(`<div class="cus"></div>`), draw = () => { b.innerHTML = `<div class="seg">${[["Small", 1], ["Large", 0]].map(([t, v]) => `<button class="${S.labels == !!v ? "on" : ""}" data-l="${v}">${t}</button>`).join("")}</div><div class="cl">${["Default", "Dark", "Clear", "Tinted", "Themed"].map((l) => `<button class="${S.look === l ? "on" : ""}" data-k="${l}"><div>${["messages", "weather", "music", "photos"].map((a) => Art.icon(appOf(a), { shape: S.shape, look: l, pack: S.pack, rim: S.rim, tint: l === "Themed" ? "#fff" : `hsl(${S.tintHue} ${S.tintSat}% 68%)`, themeBg: `hsl(${S.accentHue} 30% 32%)` })).join("")}</div>${l}</button>`).join("")}</div>${S.look === "Tinted" ? `<label class="hue">Color<input type="range" id="cus-h" min="0" max="360" value="${S.tintHue}"></label><label class="hue s">Strength<input type="range" id="cus-s" min="0" max="100" value="${S.tintSat}"></label>` : ""}<div class="seg">${["iPhone", "Circle", "Squircle", "Teardrop", "Cookie", "Hexagon"].map((s) => `<button class="${S.shape === s ? "on" : ""} shp" data-sh="${s}" aria-label="${s}"><svg viewBox="-4 -4 108 108"><path d="${Art.SHAPES[s]}"/></svg></button>`).join("")}</div>`;
+      $$("[data-l]", b).forEach((x) => x.onclick = () => { set("labels", x.dataset.l === "1"); draw(); }); $$("[data-k]", b).forEach((x) => x.onclick = () => { set("look", x.dataset.k); draw(); }); $$("[data-sh]", b).forEach((x) => x.onclick = () => { set("shape", x.dataset.sh); draw(); }); const a = $("#cus-h", b), c = $("#cus-s", b); if (a) { a.oninput = () => set("tintHue", +a.value); c.oninput = () => set("tintSat", +c.value); } };
+    draw(); sheet("Customize", b, "clear");
+  }
+  function pagesSheet() { const b = h(`<div class="pgs"></div>`), draw = () => { b.innerHTML = H.pages.map((p, i) => p.length ? `<button class="${p.hide ? "" : "on"}" data-p="${i}" aria-pressed="${!p.hide}"><div class="pt">${pack(p)[0].map((c) => `<i style="grid-column:${c.c + 1}/span ${c.w};grid-row:${c.r + 1}/span ${c.h}">${c.it.k === "app" ? iconSvg(c.it.app) : `<b class="${c.it.k}"></b>`}</i>`).join("")}</div><span>${gl(p.hide ? "circle-x" : "circle-check")}</span></button>` : "").join("") + `<p class="hint">Turn a page off to hide it. Its apps stay where they are.</p>`; b.style.setProperty("--pc", G.cols); b.style.setProperty("--pr", G.rows); $$("[data-p]", b).forEach((x) => x.onclick = () => { const p = H.pages[x.dataset.p]; if (!p.hide && H.pages.filter((q) => q.length && !q.hide).length < 2) return toast("At least one page has to stay on"); p.hide = !p.hide; draw(); render(); }); }; draw(); sheet("Pages", b, "tall"); }
+  function editIcon(id) {
+    const b = h(`<div class="ei"></div>`), c = () => (R.custom[id] = R.custom[id] || {}); const draw = () => { const k = R.custom[id] || {}; b.innerHTML = `<div class="eip">${iconSvg(id)}<input id="ei-n" value="${esc(nameOf(id))}" maxlength="24" aria-label="App name"></div><h4>Shape</h4><div class="seg wrap"><button data-sh="" class="${k.shape ? "" : "on"}">Same as others</button>${Object.keys(Art.SHAPES).map((s) => `<button class="shp ${k.shape === s ? "on" : ""}" data-sh="${s}" aria-label="${s}"><svg viewBox="-4 -4 108 108"><path d="${Art.SHAPES[s]}"/></svg></button>`).join("")}</div><h4>Look</h4><div class="seg wrap">${["", "Default", "Dark", "Clear", "Tinted"].map((l) => `<button data-k="${l}" class="${(k.look || "") === l ? "on" : ""}">${l || "Same as others"}</button>`).join("")}</div><h4>Opens with</h4><div class="seg wrap">${["", ...Motion.CATS.open.styles].map((l) => `<button data-a="${l}" class="${(k.anim || "") === l ? "on" : ""}">${l || "Same as others"}</button>`).join("")}</div><button class="ghostb" data-r>Reset this icon</button>`;
+      const nI = $("#ei-n", b); nI.onkeydown = (e) => e.stopPropagation(); nI.oninput = () => { c().name = nI.value.trim() || undefined; render(); }; const wireB = (at, key) => $$(`[data-${at}]`, b).forEach((x) => x.onclick = () => { c()[key] = x.dataset[at] || undefined; render(); draw(); }); wireB("sh", "shape"); wireB("k", "look"); wireB("a", "anim"); $("[data-r]", b).onclick = () => { delete R.custom[id]; render(); draw(); }; };
+    snap(); draw(); sheet("Edit icon", b, "tall");
+  }
+  function quickPanel() {
+    const T = [["wifi", "Wi-Fi", 1], ["bluetooth", "Bluetooth", 1], ["plane", "Airplane", 0], ["moon", "Focus", 0], ["zap", "Flashlight", 0], ["lock", "Rotation lock", 1], ["battery-charging", "Saver", 0], ["qr-code", "Scan code", 0]]; const b = h(`<div class="qp"><div class="qt">${T.map(([g, l, o]) => `<button class="${o ? "on" : ""}" aria-pressed="${!!o}">${gl(g)}<span>${l}</span></button>`).join("")}</div><div class="qs"><label>${gl("sun")}<input type="range" id="qp-b" value="70" aria-label="Brightness"></label><label>${gl("music")}<input type="range" id="qp-v" value="45" aria-label="Volume"></label></div><div class="qm"><div class="art"></div><div><b>Paper Lanterns</b><span>The Quiet Hours</span></div>${gl("pause")}</div></div>`); $$(".qt button", b).forEach((x) => x.onclick = () => { x.classList.toggle("on"); haptic(6); Motion.play(x, [{ scale: .86 }, { scale: 1 }], "press"); }); sheet("", b, "clear quick");
+  }
+  function editMenu() { const b = h(`<div class="em">${[["Add widget", "blocks"], ["Customize", "palette"], ["Edit pages", "layers"], ["Wallpaper", "image"], ["Animations", "sparkles"], ["Launcher settings", "settings"]].map(([t, g], i) => `<button data-i="${i}">${gl(g)}<span>${t}</span></button>`).join("")}</div>`); $$("button", b).forEach((x, i) => x.onclick = () => { closeSheet(true); [() => gallery(), customize, pagesSheet, () => openSettings("appearance"), () => openSettings("animations"), () => openSettings()][i](); }); sheet("Edit home screen", b); }
+  E.ebar.onclick = (e) => { const k = e.target.dataset.e; if (k === "done") setEdit(false); if (k === "menu") editMenu(); };
+
+  // ---------- lock and icon arrival ----------
+  const lP = new Value(0, (p) => { E.lock.style.transform = `translateY(${-(1 - p) * 104}%)`; E.lock.style.visibility = p < .01 ? "hidden" : "visible"; });
+  function lock() { closeAll(); R.locked = true; const d = new Date(); E.lock.innerHTML = `<div class="lkw"></div><p>${d.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p><h2>${clockText()}</h2><span>Swipe up to unlock</span>`; const w = $(".lkw", E.lock); w.style.backgroundImage = `url(${cv.toDataURL("image/jpeg", .6)})`; lP.go(1, Object.assign(Motion.cfg("sheet"), {})); dev.classList.add("locked"); }
+  function unlock(v = 0) { if (!R.locked) return; R.locked = false; dev.classList.remove("locked"); lP.go(0, Object.assign(Motion.cfg("arrive"), { z: 1 }), { v }); haptic(10); arrive(120); }
+  function arrive(wait0 = 0) {
+    const st = Motion.style("arrive"), k = Motion.size("arrive"), o = S.anim.arrive || {}, stag = o.stagger == null ? 22 : o.stagger, order = o.order || "From the middle"; const l = [...$$(".it", pagesEl[clamp(near(), 0, n - 1)] || E.pager), ...$$(".it", E.dock)];
+    l.forEach((el, i) => { const r = rectOf(el), x = r.x + r.w / 2 - G.W / 2, y = r.y + r.h / 2 - G.H / 2, D0 = Math.hypot(x, y) / 100; const dl = { "From the middle": D0, "From the edges": Math.max(0, 5 - D0), "Top to bottom": (y + G.H / 2) / 100, "Bottom to top": (G.H / 2 - y) / 100, "All at once": 0, "Random": (i * 37 % 11) / 1.5 }[order] * stag * 1.4;
+      const F = { "Fly in": { transform: `translate(${x * .9 * k}px,${y * .9 * k}px) scale(${1 + .9 * k})`, opacity: 0 }, "Rise": { transform: `translateY(${120 * k}px)`, opacity: 0 }, "Fade": { opacity: 0 }, "Wave": { transform: `translateY(${-70 * k}px) rotate(${-12 * k}deg)`, opacity: 0 }, "Rain": { transform: `translateY(${-G.H * .8}px)` }, "Spin in": { transform: `rotate(${-200 * k}deg) scale(0)`, opacity: 0 }, "Zoom out": { transform: `scale(${1 + 2 * k})`, opacity: 0 }, "Shuffle": { transform: `translate(${-x}px,${-y}px) rotate(${(i % 2 ? 40 : -40) * k}deg) scale(.6)`, opacity: 0 } }[st]; Motion.play($(".in", el), [F, { transform: "none", opacity: 1 }], "arrive", { delay: wait0 + dl }); });
+    if (Motion.style("wall") !== "Still") { const v = new Value(1, (x) => { wz = x; wallMove(); }); v.set(1); v.go(0, "arrive"); }
+  }
+  function badge(id = "messages") { R.badges[id] = (R.badges[id] || 0) + 1; render(); const st = Motion.style("badge"), k = Motion.size("badge"), F = { "Pop": [{ scale: 0 }, { scale: 1 }], "Pulse": [{ scale: 1 + .7 * k }, { scale: 1 }], "Drop": [{ translate: `0 ${-50 * k}px`, opacity: 0 }, { translate: "0 0", opacity: 1 }], "Fade": [{ opacity: 0 }, { opacity: 1 }] }[st]; els.forEach((el) => { if (el._it.app !== id) return; if (F) Motion.play($(".bd", el), F, "badge"); if (st === "Shake") Motion.play($(".in", el), [{ rotate: `${18 * k}deg` }, { rotate: "0deg" }], Object.assign("badge")); }); }
+
+  // ---------- gestures ----------
+  const ACTIONS = { "Nothing": () => {}, "Search": () => openSearch(), "App Library": () => openDrawer(), "Quick panel": () => quickPanel(), "Edit home screen": () => setEdit(true), "Launcher settings": () => openSettings(), "Lock the phone": () => lock(), "First page": () => goPage(0), "Next wallpaper": () => { const l = Object.keys(Art.WALLS); set("wallpaper", l[(l.indexOf(S.wallpaper) + 1) % l.length]); }, "Open Camera": () => openApp("camera", E.dots), "Notifications": () => toast("Opens Android's notification panel") };
+  const act = (a) => { const f = ACTIONS[a]; if (f) { if (a !== "Nothing") haptic(8); f(); } };
+  const P = new Map(); let T = null, lastTap = 0;
+  const pressOn = (el) => { const i = $(".in", el); el.classList.add("down"); el.dataset.p = Motion.style("press"); i.style.setProperty("--pk", Motion.size("press")); }, pressOff = (el) => { if (!el) return; el.classList.remove("down"); if (Motion.style("press") === "Bounce") Motion.play($(".in", el), [{ scale: .8 }, { scale: 1 }], "press"); };
+  dev.addEventListener("pointerdown", (e) => {
+    if (e.button > 0 || R.sheet || E.alert.classList.contains("on")) return; const p = pt(e); P.set(e.pointerId, { ...p, x0: p.x, y0: p.y }); const t = e.target;
+    if (P.size === 2 && T && !T.app) { cancelT(); const [a, b] = [...P.values()]; T = { kind: "two", d0: Math.hypot(a.x - b.x, a.y - b.y), y0: (a.y + b.y) / 2 }; return; } if (P.size > 1) return;
+    const base = { id: e.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, t: e.timeStamp, t0: e.timeStamp, vx: 0, vy: 0, target: t, mouse: e.pointerType === "mouse" };
+    if (R.locked) { T = { ...base, kind: "lock" }; return; }
+    if (t.closest(".ind")) { const a = topApp(); if (a) { T = { ...base, kind: "homeg", app: a }; [a.x, a.y].forEach((v) => v.hold(v.x)); a.held = true; } else T = { ...base, kind: "indhome" }; e.preventDefault(); return; }
+    if (t.closest(".ap") && !t.closest(".out")) return void P.delete(e.pointerId); if (t.closest(".menul,input,.ebar,.toast")) return void P.delete(e.pointerId);
+    if (t.closest(".rm")) { P.delete(e.pointerId); return; }
+    if (R.search) { T = { ...base, kind: "spot" }; return; } if (R.drawer) { T = { ...base, kind: "drawer", top: ($(".lbody", E.drawer) || {}).scrollTop <= 0 }; return; }
+    const it = t.closest(".it"); T = { ...base, kind: R.folder ? "folder" : "home", it, side: !!t.closest(".sidep"), start: pos.x };
+    if (T.side && t.closest("input,.az")) return; if (pos.busy && Math.abs(pos.x - pos.to) > .02 && T.kind === "home" && !it) { pos.hold(pos.x); }
+    if (it) { pressOn(it); T.hold = setTimeout(() => { if (!T || T.it !== it) return; pressOff(it); if (R.edit) { T.kind = "drag"; startDrag(it, T); } else if (S.lockLayout && it.dataset.id == null) {} else { T.kind = "menu"; openMenu(it._it, $(".ico", it), true); } }, R.edit ? (T.mouse ? 90 : 160) : S.hold); }
+    else if (!T.side && T.kind === "home" && !t.closest(".dots")) T.hold = setTimeout(() => { if (T) { T.kind = "done"; setEdit(true); } }, S.hold + 60);
+  });
+  function cancelT() { if (!T) return; clearTimeout(T.hold); T.it && T.it.isConnected && pressOff(T.it); }
+  window.addEventListener("pointermove", (e) => {
+    const q = P.get(e.pointerId); if (!q || !T) return; const p = pt(e); q.x = p.x; q.y = p.y; if (T.kind === "two") return; if (e.pointerId !== T.id) return;
+    const dt = Math.max(1, e.timeStamp - T.t), a = Math.min(1, dt / 40); T.vx = lerp(T.vx, (p.x - T.x) / dt * 1000, a); T.vy = lerp(T.vy, (p.y - T.y) / dt * 1000, a); T.x = p.x; T.y = p.y; T.t = e.timeStamp; const dx = p.x - T.x0, dy = p.y - T.y0, far = Math.hypot(dx, dy);
+    switch (T.kind) {
+      case "lock": lP.hold(1 - clamp(-dy, 0, G.H) / G.H); break;
+      case "homeg": { const A = T.app, up = Math.max(0, -dy), f = up / G.H, sc = 1 - Math.min(.72, f * .95); if (far > 4) T.moved = true; A.px = sc; A.p.hold(sc); A.x.hold(G.W / 2 + dx * .85); A.y.hold(G.H / 2 - up * .52 + (dy > 0 ? rubber(dy, 200) : 0)); break; }
+      case "menu": if (far > 14) { const it = T.it; closeMenu(true); if (S.lockLayout) { T.kind = "done"; break; } T.kind = "drag"; startDrag(it, { x: T.x0, y: T.y0 }); moveDrag(p, T.vx); } break;
+      case "drag": moveDrag(p, T.vx); break;
+      case "folder": case "home": if (far > 9) { cancelT(); if (T.it && R.edit && T.mouse) { T.kind = "drag"; startDrag(T.it, { x: T.x0, y: T.y0 }); moveDrag(p, T.vx); break; } if (T.kind === "folder") { T.kind = "fold2"; break; } const hz = Math.abs(dx) > Math.abs(dy); T.sx = p.x; T.sy = p.y; if (hz) { T.kind = "page"; T.start = pos.x; showDots(); dev.classList.add("swiping"); } else if (T.side) T.kind = "done"; else if (T.it && T.it._it.k === "widget" && T.it._it.w.length > 1) { T.kind = "stack"; } else if (T.it && dy < 0 && S.iconSwipe !== "Nothing") T.kind = "iconup"; else { const g = dy > 0 ? S.gDown : S.gUp; T.g = g; T.kind = R.edit ? "done" : g === "Search" ? "pull" : g === "App Library" ? "lift" : "vert"; T.sgn = Math.sign(dy); if (T.kind === "pull") { buildSpot(); if (!R.search) { results(""); $("input", E.spot).value = ""; } } if (T.kind === "lift") { if (!R.drawer) { libHtml(E.drawer, true); E.drawer.prepend(h(`<button class="grab" aria-label="Close" onclick=""></button>`)); $(".grab", E.drawer).onclick = closeDrawer; } } } } break;
+      case "page": { let x = T.start - (p.x - T.sx) / G.W; const a = lo(), b = hi(); if (!S.loop) { if (x < a) x = a + rubber(x - a, 1, .5); if (x > b) x = b + rubber(x - b, 1, .5); } pos.hold(x); break; }
+      case "pull": sP.hold(Math.max(0, T.sgn * (p.y - T.sy)) / (G.H * .3) > 1 ? 1 + rubber(T.sgn * (p.y - T.sy) / (G.H * .3) - 1, 1, .3) : Math.max(0, T.sgn * (p.y - T.sy)) / (G.H * .3)); break;
+      case "lift": dP.hold(clamp(T.sgn * (p.y - T.sy) / (G.H * .75), 0, 1)); break;
+      case "drawer": if (T.top && dy > 8 && dy > Math.abs(dx)) { T.kind = "drop"; T.sy = p.y; } break; case "drop": dP.hold(clamp(1 - (p.y - T.sy) / (G.H * .8), 0, 1)); break;
+    }
+  });
+  const up = (e) => {
+    const had = P.has(e.pointerId); if (!had || !T) { P.delete(e.pointerId); return; } if (T.kind === "two") { if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a.x - b.x, a.y - b.y), y = (a.y + b.y) / 2; if (!R.folder && !topApp()) { if (d < T.d0 * .72) act(S.gPinch); else if (d > T.d0 * 1.4) act(S.gSpread); else if (Math.abs(y - T.y0) > 60) act(y > T.y0 ? S.gTwoDown : S.gTwoUp); } } P.clear(); T = null; return; }
+    if (e.pointerId !== T.id) { P.delete(e.pointerId); return; } P.delete(e.pointerId); const t = T; T = null; clearTimeout(t.hold); if (e.timeStamp - t.t > 90) t.vx = t.vy = 0; const cancel = e.type === "pointercancel"; dev.classList.remove("swiping"); const dx = t.x - t.x0, dy = t.y - t.y0, tap = !cancel && Math.hypot(dx, dy) < 10;
+    if (t.it && t.it.isConnected) pressOff(t.it);
+    switch (t.kind) {
+      case "lock": if (tap || -dy > G.H * .18 || t.vy < -400) unlock(t.vy / G.H); else lP.go(1, "sheet"); break;
+      case "homeg": t.app.held = false; if ((!t.moved && tap) || t.vy < -250 || -dy > G.H * .2) t.app.close(t.vx * .8, t.vy * .6); else t.app.open(); break;
+      case "indhome": if (R.folder) closeFolder(); else if (R.search) closeSearch(); else if (R.drawer) closeDrawer(); else if (R.edit) setEdit(false); else goPage(0); break;
+      case "page": { const sens = S.swipe / 100, v = -t.vx / G.W, from = Math.round(t.start); let to = Math.round(pos.x + v * .22 * sens); if (Math.abs(v) > .55 / sens) to = v > 0 ? Math.floor(pos.x) + 1 : Math.ceil(pos.x) - 1; to = clamp(to, from - 1, from + 1); goPage(to, v); break; }
+      case "pull": if (sP.x > .45 || t.sgn * t.vy > 500) { haptic(6); openSearch(clamp(t.sgn * t.vy / (G.H * .3), -4, 8)); } else { R.search = true; closeSearch(); } break;
+      case "lift": if (dP.x > .3 || t.sgn * t.vy > 450) { R.drawer = true; openDrawer(clamp(t.sgn * t.vy / G.H, 0, 5)); } else { R.drawer = true; closeDrawer(); } break;
+      case "drop": if (dP.x < .75 || t.vy > 450) closeDrawer(); else dP.go(1, "library"); break;
+      case "vert": if (Math.abs(dy) > 50) act(t.g); break; case "stack": if (Math.abs(dy) > 24) turn(t.it._it, dy < 0 ? 1 : -1); break; case "iconup": if (-dy > 30) iconUp(t.it); break;
+      case "drag": endDrag(); break; case "spot": if (tap && (t.target === E.spot || t.target.classList.contains("sres"))) closeSearch(); break;
+      case "folder": if (!tap) break; if (t.it) tapItem(t.it); else if (!t.target.closest(".fpan,.fname")) closeFolder(); break;
+      case "home": if (!tap) break; if (t.it) tapItem(t.it); else if (t.target.closest(".dots")) { if (!R.edit) S.pageMark === "Search button" ? openSearch() : goPage((near() + 1) % n); } else if (!t.side) { const nw = e.timeStamp; if (R.edit) { setEdit(false); break; } if (nw - lastTap < 330) { act(S.gDouble); lastTap = 0; } else lastTap = nw; } break;
+    }
+  };
+  window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
+  function iconUp(el) { const it = el._it; if (it.k === "folder") return openFolder(it); if (S.iconSwipe === "Open its menu") openMenu(it, $(".ico", el)); else if (S.iconSwipe === "Edit icon") editIcon(it.app); else act(S.iconSwipe); }
+  function tapItem(el) { const it = el._it; if (R.edit && it.k !== "folder") return; if (it.k === "folder") return S.folderTap === "Open first app" && !R.edit ? openApp(it.items[0].app, $(".ico", el)) : openFolder(it); if (it.k === "widget") { const m = { rings: "health", battery: "settings" }[it.w[it.at]] || it.w[it.at]; return openApp(m, $(".ico", el)); } openApp(it.app, $(".ico", el)); }
+  dev.addEventListener("click", (e) => { const r = e.target.closest(".rm"); if (r) remove(r.closest(".it")._it); if (e.detail === 0) { const i = e.target.closest(".it"); if (i && !r) tapItem(i); } });
+  dev.addEventListener("contextmenu", (e) => { e.preventDefault(); const i = e.target.closest(".it"); if (i && !R.menu && !R.edit) { cancelT(); T = null; P.clear(); openMenu(i._it, $(".ico", i)); } });
+  dev.addEventListener("dragstart", (e) => e.preventDefault());
+  let wheelT = 0; E.home.addEventListener("wheel", (e) => { const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.target.closest(".sidep") ? 0 : e.deltaY; if (!d) return; e.preventDefault(); const t = performance.now(); if (Math.abs(d) < 8 || t - wheelT < 420) return; wheelT = t; goPage(near() + Math.sign(d)); }, { passive: false });
+  // macOS-style swelling dock
+  E.dock.addEventListener("pointermove", (e) => { if (Motion.style("dock") !== "Magnify" || R.edit) return; const p = pt(e), k = Motion.size("dock"); $$(".it", E.dock).forEach((el) => { const m = /translate\(([-\d.]+)px, ?([-\d.]+)px\)/.exec(el.style.transform); if (!m) return; const d = rectOf(E.dock), c = G.side ? d.y + +m[2] + G.dockIcon / 2 - p.y : d.x + +m[1] + G.dockIcon / 2 - p.x, s = 1 + .45 * k * Math.exp(-((c / (G.dockIcon * 1.1)) ** 2)); $(".in", el).style.scale = s; $(".in", el).style.translate = G.side ? `${-(s - 1) * G.dockIcon / 2}px 0` : `0 ${-(s - 1) * G.dockIcon / 2}px`; }); });
+  E.dock.addEventListener("pointerleave", () => $$(".in", E.dock).forEach((i) => { i.style.scale = ""; i.style.translate = ""; }));
+
+  // ---------- keyboard ----------
+  function back() { if (E.alert.classList.contains("on")) { $(".ab button:last-child", E.alert).click(); return; } if (R.menu) return closeMenu(); if (R.sheet) return closeSheet(); const a = topApp(); if (a) { if (a.id === "settings" && Settings.back()) return; return a.close(); } if (R.search) return closeSearch(); if (R.cat) return R.cat(); if (R.drawer) return closeDrawer(); if (R.folder) return closeFolder(); if (R.edit) return setEdit(false); if (near() !== 0) goPage(0); }
+  window.addEventListener("keydown", (e) => {
+    if (document.body.dataset.tab !== "launcher") return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName), cmd = e.ctrlKey || e.metaKey; if (cmd && e.key.toLowerCase() === "k") { e.preventDefault(); goHome(); openSearch(); setTimeout(() => $("#spot-in").focus(), 80); return; } if (cmd && e.key === ",") { e.preventDefault(); return openSettings(); } if (typing && document.activeElement.type !== "range") return; if (cmd && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(); }
+    if (e.key === "Escape") { e.preventDefault(); return back(); } if (topApp() || document.activeElement.type === "range") return; const it = document.activeElement.closest && document.activeElement.closest(".it");
+    if ((e.key === "Enter" || e.key === " ") && it) { e.preventDefault(); return tapItem(it); } if (e.key === "ContextMenu" && it) return openMenu(it._it, $(".ico", it));
+    if (e.key.startsWith("Arrow") && !R.menu && !R.sheet) { e.preventDefault(); if (!it) { if (e.key === "ArrowRight") goPage(near() + 1); if (e.key === "ArrowLeft") goPage(near() - 1); if (e.key === "ArrowDown") $(".it", pagesEl[clamp(near(), 0, n - 1)])?.focus({ preventScroll: true }); return; } const r = rectOf(it), v = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key]; let best, bd = 1e9; [...$$(".it", R.folder ? E.fold : pagesEl[clamp(near(), 0, n - 1)]), ...(R.folder ? [] : $$(".it", E.dock))].forEach((x) => { if (x === it) return; const q = rectOf(x), dx = q.x + q.w / 2 - r.x - r.w / 2, dy = q.y + q.h / 2 - r.y - r.h / 2, a = dx * v[0] + dy * v[1], b = Math.abs(dx * v[1]) + Math.abs(dy * v[0]); if (a > 8 && a + b * 2.2 < bd) { bd = a + b * 2.2; best = x; } }); if (best) best.focus({ preventScroll: true }); else if (v[0] && !R.folder) { goPage(near() + v[0]); setTimeout(() => $(".it", pagesEl[clamp(near(), 0, n - 1)])?.focus({ preventScroll: true }), 60); } }
+  });
+
+  // ---------- applying settings ----------
+  function openSettings(sec, row) { closeSearch(true); closeSheet(true); const a = topApp(); if (a && a.id !== "settings") a.end(); if (!topApp()) { const e = [...els.values()].find((x) => x._it.app === "settings" && x._pg === near()); openApp("settings", e ? $(".ico", e) : null); } if (sec) Settings.go(sec, row); else Settings.go(null); }
+  function set(k, v, quiet) { if (k.startsWith("anim.")) { const [, c, p] = k.split("."); S.anim[c] = Object.assign({}, S.anim[c], { [p]: v }); } else { if (k === "free") { if (v) { S.free = true; freeze(); } else H.pages.forEach((p) => p.forEach((i) => delete i.cell)); } S[k] = v; } Settings.save(); if (!quiet) apply(k); }
+  const GEO = new Set(["cols", "rows", "iconSize", "labels", "margin", "dock", "dockMax", "dockStyle", "pageMark"]);
+  let applyT = 0; function apply(k) { cancelAnimationFrame(applyT); applyT = requestAnimationFrame(() => applyNow(k)); }
+  function applyNow(k) {
+    geom(); const st = dev.style; Motion.vars(dev); const dark = isDark(); dev.classList.toggle("dark", dark); dev.classList.toggle("oled", S.theme === "True black"); dev.classList.toggle("nolabels", !S.labels); dev.classList.toggle("solid", S.lessGlass); dev.classList.toggle("perf", S.perf); dev.classList.toggle("contrast", S.contrast); dev.classList.toggle("dys", S.dysFont);
+    dev.dataset.dock = S.dockStyle; dev.dataset.jig = Motion.style("jiggle"); dev.dataset.nav = Motion.style("nav"); dev.dataset.spot = coarse() && !R.framed ? "Top" : S.sPos; dev.dataset.lift = Motion.style("dock"); st.setProperty("--acc", `hsl(${S.accentHue} ${S.accentSat}% ${dark ? 62 : 50}%)`); st.setProperty("--ts", S.textSize / 100); st.setProperty("--ls", S.labelSize / 100); st.setProperty("--dkr", S.dockRadius + "px"); st.setProperty("--dka", S.dockGlass / 100); st.setProperty("--fga", S.folderGlass / 100); st.setProperty("--wr", S.widgetRadius + "px"); st.setProperty("--bdc", S.badgeColor === "Accent" ? "var(--acc)" : S.badgeColor === "Black" ? "#111" : "#ff3b30"); st.setProperty("--bds", S.badgeSize / 100); st.setProperty("--ish", S.iconShadow / 100); st.setProperty("--jd", .27 / (Motion.cfg("jiggle").speed || 1) + "s"); st.setProperty("--jk", Motion.size("jiggle")); st.setProperty("--gls", S.widgetGlass / 100); dev.classList.toggle("wglass", S.widgetGlass > 0 || S.look === "Clear" || S.look === "Tinted"); dev.classList.toggle("tinted", S.look === "Tinted"); st.setProperty("--tint", `hsl(${S.tintHue} ${S.tintSat}% 70%)`);
+    if (!k || ["wallpaper", "wallDim", "theme", "wallDark", "all"].includes(k)) { const key = [S.wallpaper, G.W, G.H, dark && S.wallDark, S.photoN].join(); if (paintKey !== key) { paintKey = key; lum = Art.paint(cv, bl, S.wallpaper, G.W, G.H, dark && S.wallDark ? .28 : 0); } }
+    const blk = S.labelColor === "Black" || S.labelColor === "Automatic" && lum * (1 - S.wallDim / 100) > .7; dev.classList.toggle("lightwall", blk); st.setProperty("--lc", blk ? "#111" : "#fff"); st.setProperty("--lsh", S.labelShadow ? (blk ? "0 0 6px rgba(255,255,255,.7)" : "0 1px 3px rgba(0,0,0,.55)") : "none"); dev.classList.toggle("bigtext", S.textSize >= 140);
+    const a = topApp(); render({ still: !!a || GEO.has(k) && k !== "dockMax" }); E.home.style.setProperty("--pc", G.cols); E.status.style.display = S.statusBar ? "" : "none"; E.dock.style.display = S.dock ? "" : "none"; for (const x in blurs) { blur(x, blurs[x]); break; } driftLoop(); side.lib._built = false; if (R.off > 0) buildSides(); if (pos.to > hi() || pos.to < lo()) pos.set(clamp(pos.to, lo(), hi())); showDots();
+  }
+  let paintKey = "", lum = 0;
+  const clockText = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: !S.clock24 }).replace(/ [AP]M/, "");
+  function tick() { const d = new Date(); $(".tm", E.status).textContent = clockText(); const m = d.getMinutes() + d.getSeconds() / 60, hr = d.getHours() % 12 + m / 60; $$(".ck-h", dev).forEach((e) => e.setAttribute("transform", `rotate(${hr * 30} 50 50)`)); $$(".ck-m", dev).forEach((e) => e.setAttribute("transform", `rotate(${m * 6} 50 50)`)); dev.style.setProperty("--sec", -(d.getSeconds() + d.getMilliseconds() / 1000) + "s"); }
+  setInterval(() => { if (!document.hidden) tick(); }, 10000);
+  function closeAll() { closeMenu(true); closeSheet(true); closeSearch(true); if (R.drawer) { R.drawer = false; dP.set(0); E.drawer.classList.remove("on"); } R.apps.slice().forEach((a) => a.end()); dev.classList.remove("in-app"); if (R.folder) { fP.set(0); R.folder = null; E.fold.className = "fold lay"; E.fold.innerHTML = ""; blur("folder", 0); behind("folder"); } if (R.edit) setEdit(false); E.alert.classList.remove("on"); $$(".ico", dev).forEach((i) => i.style.visibility = ""); }
+  // Resizing keeps everything open: pages, folder, app, typed text.
+  function resize(W, HH, scale, radius, framed) { const ch = W !== R.W || HH !== R.H; Object.assign(R, { W, H: HH, scale, radius, framed }); dev.style.width = W + "px"; dev.style.height = HH + "px"; if (!ch && G.W) return; const f = R.folder && R.folder.it, a = near(); applyNow(); pos.set(clamp(a, lo(), hi())); if (f) { R.folder = null; E.fold.innerHTML = ""; openFolder(f); fP.set(1); } R.apps.forEach((x) => { if (x.closing) return x.end(); x.r = x.rect(); x.p.set(1); x.x.set(W / 2); x.y.set(HH / 2); x.m.set(1); }); Settings.resize && Settings.resize(); }
+  function load(size) { closeAll(); R.size = size; H = Data.home(size); R.undo = []; R.hidden.clear(); R.gone.clear(); R.custom = {}; els.forEach((e) => e.remove()); els.clear(); side.lib._built = false; if (S.free) S.free = false; render({ still: true }); pos.set(0); if (R.off) buildSides(); }
+
+  document.body.append(h(`<div style="position:absolute;width:0;height:0;overflow:hidden">${Art.defs()}</div>`));
+  window.L = { S, R, E, dev, $, $$, h, esc, gl, set, applyNow, resize, load, lock, unlock, arrive, badge, openApp, goHome, openFolder, closeFolder, openSearch, closeSearch, openDrawer, closeDrawer, goPage, near, setEdit, gallery, customize, pagesSheet, quickPanel, openSettings, toast, undo, turn, tick, back, closeAll, iconSvg, ACTIONS, els, visible, nameOf, rectOf, ask, topApp, closeSheet, render, get H() { return H; }, get G() { return G; }, get n() { return n; }, unhide(id) { R.hidden.delete(id); side.lib._built = false; } };
+})();
