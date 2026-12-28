@@ -7,5 +7,5 @@
   "approved_commit": null,
   "stands_for": [],
   "superseded_by": null,
-  "notes": "Draft 4: app locks (PIN or fingerprint, per app, home screen, settings, hidden apps) and decoy mode (a second PIN opens an ordinary home screen of its own). The maintainer likes the look; waiting for approval and an icon choice."
+  "notes": "Draft 5: first-run setup that asks for permissions one at a time, a Permissions page, and prompts in context; plus the app locks and decoy mode of draft 4. The maintainer likes the look; waiting for approval and an icon choice."
 }
