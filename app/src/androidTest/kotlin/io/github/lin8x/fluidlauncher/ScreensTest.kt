@@ -98,7 +98,7 @@ class ScreensTest {
     /** The emulator's own home screen, read the way a person's would be. */
     @Test fun h_copyTheOtherHomeScreen() { fresh(); val me = act.packageName
         val r = main { Copier.launchers(act) }; assertTrue("no other launcher here", r.isNotEmpty()); val cn = ComponentName(r[0].activityInfo.packageName, r[0].activityInfo.name)
-        sh("am start -n ${cn.flattenToShortString()}"); nap(2500); shot("copy-1-before"); main { L.ask = null; Copier.wait(cn) {} }
+        sh("am force-stop ${cn.packageName}"); nap(800); sh("am start -n ${cn.flattenToShortString()}"); nap(4000); shot("copy-1-before"); main { L.ask = null; Copier.wait(cn) {} }
         sh("settings put secure enabled_accessibility_services $me/io.github.lin8x.fluidlauncher.CopyService"); sh("settings put secure accessibility_enabled 1"); nap(1500); shot("copy-2-during")
         until("the copy", 90_000) { L.ask != null }; shot("copy-3-question"); assertFalse("still switched on", sh("settings get secure enabled_accessibility_services").contains("CopyService"))
         main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }; shot("copy-4-after"); main { assertTrue("no apps came over", L.home.apps().isNotEmpty()); assertTrue("no dock came over", L.home.dock.isNotEmpty()) }
