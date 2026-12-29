@@ -3,6 +3,14 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.3] - 2026-12-29
+
+
+### Fixes
+
+- Icons are never stuck on a stand-in; icons and widgets go anywhere, widgets of any size stack (a772724)
+- Apps aren't called "Not installed" before they have been read (bb9b1fe)
+
 ## [0.1.2] - 2026-12-29
 
 
