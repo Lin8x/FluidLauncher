@@ -129,7 +129,8 @@ class ScreensTest {
         val x = main { Item.app(a[0]) }; val f = main { Item.folder("Folder", a.drop(2).map { Item.app(it) }) }; val mode = if (free) "free" else "packed"
         main { Store.put("free", free); L.home.pages.clear(); L.home.pages += Page(mutableListOf(x, Item.app(a[1]), f, Item.app(a[3]), Item.app(a[4]))); Store.changed(); L.editMode(true) }; nap(900)
         fun rest(px: Float, py: Float, ms: Long): Int { var n = 0; var was = main { L.home.json().toString() }; val end = SystemClock.elapsedRealtime() + ms; var i = 0; while (SystemClock.elapsedRealtime() < end) { val now = main { L.moveDrag(px + (i % 3 - 1) * 3, py + (i % 2) * 3, 0f); L.home.json().toString() }; i++; if (now != was) n++; was = now; nap(40) }; return n }
-        fun lift() = main { L.rectOf(x.id)!!.let { L.startDrag(x, it.cx, it.cy) } }; fun drop() { main { L.endDrag() }; until("drop") { L.D == null }; nap(400) }
+        fun lift() = main { L.rectOf(x.id)!!.let { L.startDrag(x, it.cx, it.cy) } }
+        fun drop() { main { L.endDrag() }; until("drop") { L.D == null }; nap(400) }
         val r = main { L.rectOf(f.id)!! }; val side = main { L.geo.icon * .55f }
         lift(); assertEquals("$mode: makes room once", 1, rest(r.cx - side, r.cy, 2500)); shot("drag-$mode-1-room"); drop(); main { assertEquals("$mode: where the folder was", r.cx, L.rectOf(x.id)!!.cx, 2f); assertEquals(3, f.items.size); assertNotNull(L.home.where(f.id)) }
         lift(); val q = main { L.rectOf(f.id)!! }; assertEquals("$mode: the middle moves nothing", 0, rest(q.cx, q.cy, 1500)); main { assertSame(f, L.D?.target) }; shot("drag-$mode-2-into"); drop(); main { assertEquals("$mode: in the folder", 4, f.items.size); f.items.remove(x); x.cell = null; L.home.pages[0].items.add(0, x); Store.changed() }; nap(700)
