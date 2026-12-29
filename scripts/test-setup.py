@@ -77,8 +77,9 @@ def icons(apk):
     tap("Skip setup"); time.sleep(2); shot("icon-home"); adb("shell", f"am start -a android.intent.action.APPLICATION_PREFERENCES -n {APP}/.MainActivity"); time.sleep(2)
     if step('Wallpaper and colors', 'Wallpaper and colors'):
         time.sleep(1); w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
-        for _ in range(12):
-            if find("Icon color") and find("Violet"): break
+        for i in range(12):
+            seen = [n[0] for n in nodes()]; print(f"     {i}: " + " | ".join(seen)[:300], flush=True); shot(f"page-{i}")
+            if "Icon color" in seen and "Violet" in seen: break
             adb("shell", f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 500"); time.sleep(.8)
         shot("icon-colors")
         for c in ("Mint", "Blue"): step(c, "Icon color", f"icon-{c.lower()}")
@@ -119,6 +120,9 @@ def walk(apk):
     if APP in crash: bad.append("a crash"); print(crash[:3000])
 
 
-a = argparse.ArgumentParser(); a.add_argument("apk"); a.add_argument("--before"); o = a.parse_args()
+a = argparse.ArgumentParser(); a.add_argument("apk"); a.add_argument("--before"); a.add_argument("--icons", action="store_true", help="only the icon color setting"); o = a.parse_args()
 if o.before: before(o.before)
-icons(o.apk); walk(o.apk); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)
+os.makedirs(OUT, exist_ok=True); log = subprocess.Popen(["adb", "logcat"], stdout=open(f"{OUT}/log.txt", "wb"), stderr=subprocess.DEVNULL)
+icons(o.apk)
+if not o.icons: walk(o.apk)
+log.terminate(); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)
