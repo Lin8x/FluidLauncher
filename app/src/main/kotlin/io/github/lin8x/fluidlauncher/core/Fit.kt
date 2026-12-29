@@ -100,7 +100,8 @@ class Fit(
                 p[i] = ((a * 255).roundToInt() shl 24) or (c and 0xffffff)
                 if (a > .5) { sum += a; mx += x * a; my += y * a; gx0 = min(gx0, x); gx1 = max(gx1, x); gy0 = min(gy0, y); gy1 = max(gy1, y); val l = lum(c); lo = min(lo, l); hi = max(hi, l); l1 += l * a; l2 += l * l * a; tone[0] += r * a; tone[1] += g * a; tone[2] += b * a }
             }
-            if (sum < N * N * .003) return if (solid < .95 && !cut) of(src, behind, true) else picture() // A plain dot is the drawing itself.
+            // Nothing on the tile: a plain dot or bar is the drawing itself, only a plain square is a full picture.
+            if (sum < N * N * .003) return if (!cut && (solid < .95 || w.toDouble() / h !in .85..1.18)) of(src, behind, true) else picture()
             val main = rgb(tone[0] / sum, tone[1] / sum, tone[2] / sum); val ml = lum(main)
             // Solid drawings look bigger than thin ones, so they get a little less room. The middle sits between the box and the visual weight.
             val gw = gx1 - gx0 + 1; val gh = gy1 - gy0 + 1; val dense = sum / (gw * gh); val want = N * if (dense > .75) .5 else if (dense > .45) .55 else .6

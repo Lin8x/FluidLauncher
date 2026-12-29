@@ -33,7 +33,7 @@ class CoreTest {
 
     @Test fun `shapes are closed paths inside their box`() {
         for ((n, p) in SHAPES) { assertTrue(n, p.startsWith("M") && p.endsWith("Z")); assertFalse(n, "NaN" in p) }
-        assertTrue(shapePath(defaults).startsWith("M36.8 0H63.2C"))
+        assertTrue(shapePath(defaults).startsWith("M31.28 0H68.72C"))
         assertEquals("M0 0H100C100 0 100 0 100 0V100C100 100 100 100 100 100H0C0 100 0 100 0 100V0C0 0 0 0 0 0Z", corners(listOf(0, 0, 0, 0), 60))
     }
 
