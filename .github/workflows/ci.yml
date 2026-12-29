@@ -62,7 +62,7 @@ jobs:
       matrix:
         api: ${{ fromJSON(contains('icons setup', inputs.what) && '[34, 35]' || inputs.what == 'screens' && '[35]' || '[34]') }}
         # The screen tests don't depend on each other, so three emulators share them.
-        part: ${{ fromJSON(inputs.what == 'screens' && '["h_copyTheOtherHomeScreen k_findingTheCity n_swipingDown q_glassIsReadable t_iconLooks", "i_foldersStayInTheirPlace l_looksKeepWhatWasBrought o_iconsAfterASlowStart r_wallpaperGoesToThePhone", "j_installing m_draggingIsCalm p_widgetsGoAnywhere s_widgetsPageCanBeEdited"]' || '["all"]') }}
+        part: ${{ fromJSON(inputs.what == 'screens' && '["h_copyTheOtherHomeScreen k_findingTheCity n_swipingDown q_glassIsReadable t_iconLooks", "i_foldersStayInTheirPlace l_looksKeepWhatWasBrought o_iconsAfterASlowStart r_wallpaperGoesToThePhone", "j_installing m_draggingIsCalm p_widgetsGoAnywhere s_widgetsPageCanBeEdited u_musicTakesTheCoversColors"]' || '["all"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6

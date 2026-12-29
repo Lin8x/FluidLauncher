@@ -209,4 +209,15 @@ class ScreensTest {
         val pack = IconPacks.add("Made up", us)!!; main { L.set("pack", pack.id); L.openSettings("packs") }; nap(2000); shot("looks-4-packs"); main { L.closeAll() }; for (o in TUNE) { main { L.set("tune", o) }; nap(900); shot("tune-${o.lowercase().replace(' ', '-')}") }
         main { L.set("tune", "Only missing"); L.set("look", "Tinted") }; nap(900); shot("tune-tinted"); main { L.set("look", "Default"); L.set("fx", "Sticker") }; nap(900); shot("tune-sticker"); main { Store.assign(emptyMap(), emptyMap()); IconPacks.remove(pack.id) }
     }
+    /** The music widget with songs of our own: its colors follow the cover, and it can be turned off. */
+    @Test fun u_musicTakesTheCoversColors() { fresh(); val me = "${act.packageName}/${BadgeService::class.java.name}"; sh("cmd notification allow_listener $me")
+        main { L.home.pages.clear(); L.home.pages += Page(mutableListOf(Item.widget("music", "M"), Item.widget("music", "S"))); Store.changed() }
+        val s = main { android.media.session.MediaSession(act, "test") }
+        fun play(name: String, vararg c: Long) { val b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888); val k = android.graphics.Canvas(b); val p = android.graphics.Paint(1); k.drawColor(c[0].toInt()); c.drop(1).forEachIndexed { i, x -> p.color = x.toInt(); k.drawCircle(150f, 150f, 110f - i * 50, p) }
+            main { s.setMetadata(android.media.MediaMetadata.Builder().putString(android.media.MediaMetadata.METADATA_KEY_TITLE, name).putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Made up").putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART, b).build()); s.setPlaybackState(android.media.session.PlaybackState.Builder().setState(android.media.session.PlaybackState.STATE_PLAYING, 0, 1f).build()); s.isActive = true }; until(name) { Music.title == name && Music.tones != null }; nap(1200); shot("music-${name.lowercase()}") }
+        try {
+            play("Ocean", 0xff0d5fb8, 0xff35c2c9); val sea = main { Music.tones!! }; assertTrue((sea.first and 255) > (sea.first shr 16 and 255)); play("Ember", 0xffd8352a, 0xffffb020); val fire = main { Music.tones!! }; assertTrue((fire.first shr 16 and 255) > (fire.first and 255))
+            play("Lemon", 0xfffff27a, 0xffffffff); play("Paper", 0xffffffff, 0xff111111); main { Store.put("musicArt", false) }; nap(1200); shot("music-off")
+        } finally { main { s.release() }; sh("cmd notification disallow_listener $me") }
+    }
 }

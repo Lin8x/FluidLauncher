@@ -151,4 +151,13 @@ class CoreTest {
         assertEquals("Paris", at(48.86, 2.34)); assertEquals("Denver", at(39.74, -104.98)); assertEquals("Nairobi", at(-1.29, 36.82)); assertEquals("Suva", at(-18.13, 178.44)); assertNull("the middle of the sea", at(-40.0, -120.0))
         assertEquals("over the date line", "B", Cities.near(sequenceOf("0\t17000\t0\tA", "0\t-17995\t0\tB"), 0.0, 179.95))
     }
+    @Test fun `the music widget takes its colors from the cover`() {
+        fun of(vararg part: Pair<Long, Int>) = Cover.tones(part.flatMap { (c, n) -> List(n) { c.toInt() } }.toIntArray())
+        fun lum(c: Int) = ((c shr 16 and 255) * .3f + (c shr 8 and 255) * .59f + (c and 255) * .11f) / 255; fun Int.r() = this shr 16 and 255; fun Int.g() = this shr 8 and 255; fun Int.b() = this and 255
+        val red = of(0xffe02020 to 600, 0xffffffff to 400)!!; assertTrue(red.first.r() > 2 * red.first.b())
+        val two = of(0xff2060ff to 600, 0xffffc020 to 400)!!; assertTrue("blue first", two.first.b() > two.first.r()); assertTrue("then yellow", two.second.r() > two.second.b())
+        val grey = of(0xff000000 to 500, 0xffffffff to 500)!!; assertEquals(grey.first.r(), grey.first.b())
+        assertNull(of(0x00ffffff to 100)); assertNotNull(of(0xff000000 to 100))
+        for (c in listOf(0xffffff00, 0xffffffff, 0xff00ffff, 0xff000000, 0xffff80c0, 0xff80ff80, 0xff101080)) { val t = of(c to 100)!!; for (x in listOf(t.first, t.second)) assertTrue("white reads well on it", Clear.contrast(1f, lum(x)) >= 4.5f) }
+    }
 }

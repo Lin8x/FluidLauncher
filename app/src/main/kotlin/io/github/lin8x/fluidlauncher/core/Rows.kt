@@ -234,6 +234,7 @@ val SECTIONS: List<Sec> = listOf(
         N("widgetShadow", "Shadow", 0, 0, 100, "%", "", ""),
         N("widgetText", "Text size", 100, 70, 150, "%", "", "font"),
         T("widgetLabels", "Names below widgets", true, "", ""),
+        T("musicArt", "Music widget in the cover's colors", true, "Its background follows the song that is playing.", "album art song color colour"),
         G("Glance"),
         C("glance", "Shows", "Clock and date", listOf("Clock and date", "Date and weather", "Greeting"), "The line of text at the top of the first page.", "at a glance clock"),
         C("glanceAlign", "Side", "Left", listOf("Left", "Center", "Right"), "", ""),

@@ -1,5 +1,6 @@
 package io.github.lin8x.fluidlauncher
 
+import io.github.lin8x.fluidlauncher.core.Cover
 import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
@@ -64,6 +65,8 @@ object Music {
     var title by mutableStateOf(""); private set
     var artist by mutableStateOf(""); private set
     var art by mutableStateOf<ImageBitmap?>(null); private set
+    /** Two colors out of the cover, see [Cover]. */
+    var tones by mutableStateOf<Pair<Int, Int>?>(null); private set
     var playing by mutableStateOf(false); private set
     var pkg by mutableStateOf(""); private set
     private var ctl: MediaController? = null; private var mgr: MediaSessionManager? = null
@@ -77,8 +80,9 @@ object Music {
     private fun pick(l: List<MediaController>?) { ctl?.unregisterCallback(cb); ctl = l?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: l?.firstOrNull(); ctl?.registerCallback(cb); show() }
     private fun show() {
         val m = ctl?.metadata; title = m?.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty(); artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty(); playing = ctl?.playbackState?.state == PlaybackState.STATE_PLAYING; pkg = ctl?.packageName.orEmpty()
-        val b = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART); art = b?.let { if (it.width > 400) Bitmap.createScaledBitmap(it, 400, 400 * it.height / it.width.coerceAtLeast(1), true) else it }?.asImageBitmap()
+        val b = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART) ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON); tones = b?.let { colors(it) }; art = b?.let { if (it.width > 400) Bitmap.createScaledBitmap(it, 400, 400 * it.height / it.width.coerceAtLeast(1), true) else it }?.asImageBitmap()
     }
+    private fun colors(b: Bitmap) = runCatching { val n = 32; val soft = if (b.config == Bitmap.Config.HARDWARE) b.copy(Bitmap.Config.ARGB_8888, false) else b; val s = Bitmap.createScaledBitmap(soft, n, n, true); val p = IntArray(n * n); s.getPixels(p, 0, n, 0, 0, n, n); Cover.tones(p) }.getOrNull()
     fun toggle() { ctl?.transportControls?.let { if (playing) it.pause() else it.play() } }
     fun next() { ctl?.transportControls?.skipToNext() }
     fun back() { ctl?.transportControls?.skipToPrevious() }

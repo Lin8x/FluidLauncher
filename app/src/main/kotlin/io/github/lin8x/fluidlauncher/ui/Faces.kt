@@ -9,6 +9,8 @@ import android.graphics.BitmapFactory
 import android.os.BatteryManager
 import android.text.format.DateFormat
 import android.widget.FrameLayout
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +65,13 @@ object Clock {
     fun day(skeleton: String): String = now.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton), Locale.getDefault()))
 }
 
+/** The music widget's background: the colors of the cover, which flow into the next one when the song changes. */
+@Composable private fun cover(): Brush {
+    val c = Music.tones?.takeIf { Store.on("musicArt") && Music.title.isNotEmpty() } ?: (0xffb3305c.toInt() to 0xff5a1b52.toInt()); val ms = if (Theme.still) 0 else 90_000 / Store.int("speed").coerceAtLeast(10)
+    val a by animateColorAsState(Color(c.first), tween(ms), label = "cover 1"); val b by animateColorAsState(Color(c.second), tween(ms), label = "cover 2")
+    return Brush.linearGradient(listOf(a, b), Offset.Zero, Offset.Infinite)
+}
+
 /** The colors a widget is drawn with: its own, see-through, or tinted. */
 class Coat(val bg: Brush, val t: Color, val t2: Color, val red: Color, val line: Boolean)
 @Composable private fun coat(w: String): Coat {
@@ -73,7 +82,7 @@ class Coat(val bg: Brush, val t: Color, val t2: Color, val red: Color, val line:
     val wt = Color.White
     return when (w) {
         "weather" -> Coat(if (dark) lin(0xff27306e, 0xff5b478f) else lin(0xff5468d8, 0xff8c7be0, 0xffe0a3b4), wt, wt.copy(alpha = .85f), wt, false)
-        "clock" -> Coat(lin(0xff5b62d8, 0xff2b2a78), wt, wt, wt, false); "music" -> Coat(lin(0xffb3305c, 0xff5a1b52), wt, wt.copy(alpha = .8f), wt, false)
+        "clock" -> Coat(lin(0xff5b62d8, 0xff2b2a78), wt, wt, wt, false); "music" -> Coat(cover(), wt, wt.copy(alpha = .8f), wt, false)
         "photos" -> Coat(lin(0xffff9d76, 0xffffd9a0, 0xff9cc3bf), wt, wt.copy(alpha = .9f), wt, false)
         else -> Coat(SolidColor(Pal.p), Pal.t, Pal.t2, if (dark) Color(0xffff8a70) else Color(0xffc9472f), false)
     }
