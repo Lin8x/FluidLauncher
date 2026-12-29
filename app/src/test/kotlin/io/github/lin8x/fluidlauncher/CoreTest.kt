@@ -153,11 +153,13 @@ class CoreTest {
     }
     @Test fun `the music widget takes its colors from the cover`() {
         fun of(vararg part: Pair<Long, Int>) = Cover.tones(part.flatMap { (c, n) -> List(n) { c.toInt() } }.toIntArray())
-        fun lum(c: Int) = ((c shr 16 and 255) * .3f + (c shr 8 and 255) * .59f + (c and 255) * .11f) / 255; fun Int.r() = this shr 16 and 255; fun Int.g() = this shr 8 and 255; fun Int.b() = this and 255
-        val red = of(0xffe02020 to 600, 0xffffffff to 400)!!; assertTrue(red.first.r() > 2 * red.first.b())
-        val two = of(0xff2060ff to 600, 0xffffc020 to 400)!!; assertTrue("blue first", two.first.b() > two.first.r()); assertTrue("then yellow", two.second.r() > two.second.b())
-        val grey = of(0xff000000 to 500, 0xffffffff to 500)!!; assertEquals(grey.first.r(), grey.first.b())
-        assertNull(of(0x00ffffff to 100)); assertNotNull(of(0xff000000 to 100))
+        fun part(c: Int, s: Int) = c.shr(s).and(255)
+        fun lum(c: Int) = (part(c, 16) * .3f + part(c, 8) * .59f + part(c, 0) * .11f) / 255
+        val red = of(0xffe02020 to 600, 0xffffffff to 400)!!; assertTrue(part(red.first, 16) > 2 * part(red.first, 0))
+        val two = of(0xff2060ff to 600, 0xffffc020 to 400)!!; assertTrue("blue first", part(two.first, 0) > part(two.first, 16)); assertTrue("then yellow", part(two.second, 16) > part(two.second, 0))
+        val warm = of(0xffd8352a to 580, 0xffffb020 to 420)!!; assertTrue("red, not brown", part(warm.first, 16) > 3 * part(warm.first, 8))
+        val grey = of(0xff000000 to 500, 0xffffffff to 500)!!; assertEquals(part(grey.first, 16), part(grey.first, 0))
+        assertNull(of(0x00ffffffL to 100)); assertNotNull(of(0xff000000 to 100))
         for (c in listOf(0xffffff00, 0xffffffff, 0xff00ffff, 0xff000000, 0xffff80c0, 0xff80ff80, 0xff101080)) { val t = of(c to 100)!!; for (x in listOf(t.first, t.second)) assertTrue("white reads well on it", Clear.contrast(1f, lum(x)) >= 4.5f) }
     }
 }

@@ -24,7 +24,8 @@ object Cover {
             val r = (c shr 16 and 255).toFloat(); val g = (c shr 8 and 255).toFloat(); val b = (c and 255).toFloat(); all.w++; all.r += r; all.g += g; all.b += b
             val hi = max(r, max(g, b)); val d = hi - min(r, min(g, b)); if (d < 28) continue
             val h = (if (hi == r) (g - b) / d + 6 else if (hi == g) (b - r) / d + 2 else (r - g) / d + 4) % 6
-            val w = d / hi * (d / 255) ; val x = bins[(h * 4).toInt().coerceIn(0, 23)]; x.w += w; x.r += r * w; x.g += g * w; x.b += b * w
+            // Bright colors count for less: they have to be darkened the most, and turn muddy.
+            val w = d / hi * (d / 255) * (1 - lum(r, g, b) / 2); val x = bins[(h * 4).toInt().coerceIn(0, 23)]; x.w += w; x.r += r * w; x.g += g * w; x.b += b * w
         }
         if (all.w == 0f) return null
         // A color next to another one on the wheel counts for it a little, so one color split over two bins still wins.
@@ -32,8 +33,10 @@ object Cover {
         val one = bins.indices.maxBy { score(it) }
         // Black and white covers get greys.
         if (bins.sumOf { it.w.toDouble() } < all.w * .02) { val r = all.r / all.w; val g = all.g / all.w; val b = all.b / all.w; return fit(r, g, b, .2f, .38f) to fit(r, g, b, .1f, .2f) }
-        fun of(i: Int, lo: Float, hi: Float): Int { val x = if (bins[i].w > 0) bins[i] else bins.maxBy { it.w }; return fit(x.r / x.w, x.g / x.w, x.b / x.w, lo, hi) }
-        val two = bins.indices.filter { abs(it - one).let { d -> min(d, 24 - d) } >= 3 }.maxBy { score(it) }.takeIf { score(it) > score(one) * .3f } ?: one
+        fun of(i: Int, lo: Float, hi: Float): Int { val x = if (bins[i].w > 0) bins[i] else bins.maxBy { it.w }; val r = x.r / x.w; val g = x.g / x.w; val b = x.b / x.w
+            // Dark yellow looks green, so it moves towards orange.
+            return fit(r, if (i in 2..4 && lum(r, g, b) > hi) g * .82f else g, b, lo, hi) }
+        val two = bins.indices.filter { abs(it - one).let { d -> min(d, 24 - d) } >= 2 }.maxBy { score(it) }.takeIf { score(it) > score(one) * .3f } ?: one
         return of(one, .22f, .42f) to of(two, .1f, .24f)
     }
 }
