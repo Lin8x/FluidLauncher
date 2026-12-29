@@ -28,6 +28,10 @@ def nodes():
             for n in ET.fromstring(x).iter("node"):
                 w = n.get("text") or n.get("content-desc") or ""; b = [int(v) for v in re.findall(r"\d+", n.get("bounds", ""))]
                 if w and len(b) == 4 and b[2] > b[0] and b[3] > b[1]: out.append((w, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            # The emulator's own apps sometimes freeze while it starts, and that window covers ours. A freeze of ours stays a failure.
+            stuck = next((w for w, _, _ in out if w.endswith("isn't responding")), None); close = next(((x, y) for w, x, y in out if w == "Close app"), None)
+            if stuck and close and "FluidLauncher" not in stuck:
+                print(f"     (closed the phone's own window: {stuck})", flush=True); adb("shell", f"input tap {close[0]} {close[1]}"); time.sleep(1.5); continue
             return out
         time.sleep(.5)
     return []
