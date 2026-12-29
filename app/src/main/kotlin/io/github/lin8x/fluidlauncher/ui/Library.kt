@@ -39,7 +39,7 @@ import kotlin.math.min
 
 private val inkOf: Color get() = Pal.over(Behind.left(true))
 /** What groups of apps and the search field lie on. */
-private fun plate(a: Float = if (Theme.dark) .5f else .6f) = Pal.pane(a, left = Behind.left(true), open = true)
+private fun plate(a: Float = if (Theme.dark) .5f else .76f) = Pal.pane(a, left = Behind.left(true), open = true)
 private val light get() = inkOf != Color.White
 private var catFrom = Box4(0f, 0f, 100f, 100f)
 
@@ -117,7 +117,7 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
                     x.apps.take(if (four) 4 else 3).forEachIndexed { k, a -> key(a.key) { AppCell(a.key, s, s, Modifier.offset((o + (k % 2) * step).dp, (o + (k / 2) * step).dp), false, c) } }
                     if (!four) Box(Modifier.offset((o + step).dp, (o + step).dp).size(s.dp).semantics { contentDescription = t("All %s in %s", x.apps.size, t(x.name)) }.tap(fill = Color.Transparent, f = open)) { x.apps.drop(3).take(4).forEachIndexed { k, a -> AppIcon(a.key, s * .45f, Modifier.offset((k % 2 * s * .55f).dp, (k / 2 * s * .55f).dp), plain = true, shadow = false) } }
                 }
-                Tx(t(x.name) + if (x.apps.size > 7) "  ${x.apps.size}" else "", 13f, Modifier.fillMaxWidth().tap(fill = Color.Transparent, f = open).padding(top = 6.dp), 500, c, TextAlign.Center, 1, shadow = if (light) null else labelShade())
+                Tx(t(x.name) + if (x.apps.size > 7) "  ${x.apps.size}" else "", 13f, Modifier.fillMaxWidth().tap(fill = Color.Transparent, f = open).padding(top = 6.dp), 500, c, TextAlign.Center, 1, shadow = if (light) null else labelShade(dark = false))
             }
         } } } } }
 }

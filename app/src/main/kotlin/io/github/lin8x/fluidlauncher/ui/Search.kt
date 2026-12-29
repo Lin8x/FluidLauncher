@@ -49,7 +49,7 @@ import kotlin.math.min
     }
     val icon: @Composable () -> Unit = { Box(Modifier.size(ic.dp).onGloballyPositioned { at = it }.graphicsLayer { pressed(press.x, style); if (L.menu?.item === item) alpha = 0f }) { CompositionLocalProvider(LocalShine provides { shine(press.x, style) }) { AppIcon(app, ic) }; if (badge) Badge(badgeCount(item), ic, Locks.quiet(app)) } }
     if (line) Row(touch.fillMaxWidth().padding(start = 22.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { icon(); Box(Modifier.weight(1f).fillMaxHeight().drawBehind { drawRect(c.copy(alpha = .2f), Offset(0f, size.height - 1), Size(size.width, 1f)) }.padding(end = 34.dp), Alignment.CenterStart) { Tx(name, 17f, c = c, lines = 1) } }
-    else Column(touch.width(w.dp), horizontalAlignment = Alignment.CenterHorizontally) { icon(); if (names) Label(name, L.geo.labelSize.coerceIn(10f, 26f), w - 6, Modifier.padding(top = 5.dp), c, if (c == Color.White) labelShade() else null) }
+    else Column(touch.width(w.dp), horizontalAlignment = Alignment.CenterHorizontally) { icon(); if (names) Label(name, L.geo.labelSize.coerceIn(10f, 26f), w - 6, Modifier.padding(top = 5.dp), c, if (c == Color.White) labelShade(dark = false) else null) }
 }
 /** Enter and space do the same as a tap. */
 @Composable fun Modifier.tapKeys(f: () -> Unit): Modifier { var on by remember { mutableStateOf(false) }; val acc = Pal.acc; val keys = androidx.compose.ui.platform.LocalInputModeManager.current
@@ -59,7 +59,7 @@ private class Short(val name: String, val icon: String, val f: () -> Unit)
 private fun shorts(): List<Short> { val L = Launcher; return listOf(Short(t("Edit home screen"), "pencil") { L.editMode(true) }, Short(t("Animations"), "sparkles") { L.openSettings("animations") }, Short(t("App icons"), "palette") { L.openSettings("icons") }, Short(t("Wallpaper"), "image") { L.openSettings("appearance") }, Short(t("Add a widget"), "blocks") { L.act("Add a widget") }, Short(t("Quick panel"), "sliders-horizontal") { L.openSheet("quick") }) }
 
 @Composable fun SearchView() {
-    val L = Launcher; val on by remember { derivedStateOf { L.search || L.sP.x > .004f } }; if (!on) return; val g = L.geo; val style = st("search"); val low = Store.str("sPos") == "Bottom"; val left = Behind.left(); val c = Pal.over(left); val pane = Pal.pane(if (Theme.dark) .5f else .6f, left = left, open = true); val fr = remember { FocusRequester() }
+    val L = Launcher; val on by remember { derivedStateOf { L.search || L.sP.x > .004f } }; if (!on) return; val g = L.geo; val style = st("search"); val low = Store.str("sPos") == "Bottom"; val left = Behind.left(); val c = Pal.over(left); val pane = Pal.pane(if (Theme.dark) .5f else .76f, left = left, open = true); val fr = remember { FocusRequester() }
     LaunchedEffect(L.search, L.typing) { if (L.search && L.typing) { androidx.compose.runtime.withFrameNanos { }; runCatching { fr.requestFocus() } } }
     LaunchedEffect(L.query) { Locks.typed(L.query.trim()) }
     var first by remember { mutableStateOf<(() -> Unit)?>(null) }

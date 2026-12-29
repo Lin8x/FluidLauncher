@@ -230,3 +230,10 @@ input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:30px
 @container (min-width:620px){.lks{grid-template-columns:repeat(6,1fr)}.sub>div,.su footer{max-width:600px}.sysl.dl{align-items:center}}
 @media(prefers-reduced-motion:reduce){.bd3 b,.scn i:after{animation:none}}
 .wt .w{overflow:hidden}.wt .w-end p+p{display:none}
+
+/* ---------- glass follows the light or dark theme, with enough tint to read what is on it ---------- */
+#dev{--glass:rgba(255,255,255,.76);--gink:#111}#dev.dark{--glass:rgba(30,32,39,.58);--gink:#fff}#dev.solid,#dev.perf{--glass:var(--p)}
+#dev .ebar button,#dev .pl,#dev :is(.lib,.drawer,.spot) .sfield,#dev .sl,#dev .spot .sg,#dev .every{background:var(--glass);color:var(--gink)}
+#dev .ebar button,#dev .pl{backdrop-filter:blur(var(--ub,34px)) saturate(1.6);-webkit-backdrop-filter:blur(var(--ub,34px)) saturate(1.6);text-shadow:none}
+#dev .spot .sg{--lc:var(--gink);--lsh:none}#dev .lt{background:rgba(255,255,255,.38)}#dev.dark .lt{background:rgba(30,32,39,.46)}
+#dev.dark:not(.fown) .fpan{background:rgba(44,47,58,calc(var(--fpa) + .3))}#dev .lcat{background:var(--glass);color:var(--gink);--lc:var(--gink);--lsh:none}
