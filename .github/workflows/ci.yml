@@ -75,4 +75,11 @@ jobs:
           script: ./scripts/test.sh --device
       - uses: actions/upload-artifact@v7
         if: always()
-        with: { name: screens, path: build/smoke/, retention-days: 14, if-no-files-found: ignore }
+        with:
+          name: screens
+          path: |
+            build/smoke/
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          retention-days: 14
+          if-no-files-found: ignore

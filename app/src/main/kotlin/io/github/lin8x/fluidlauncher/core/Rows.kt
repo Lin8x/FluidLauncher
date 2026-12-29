@@ -330,7 +330,7 @@ val SECTIONS: List<Sec> = listOf(
     Sec("decoy", "Decoy mode", "ghost", rows = listOf(
         G("What it looks like"),
         C("decoyWall", "Wallpaper", "Same as now", listOf("Same as now") + PAINTED, "", "background"),
-        T("decoyNotif", "Hide notifications from other apps", true, "Needs Notification access.", ""),
+        T("decoyNotif", "Hide notifications from other apps", true, "Needs Notification access. They come back a few minutes after you leave decoy mode.", ""),
         G("Ways to switch to it"),
         T("flipHide", "Turn the phone face down", false, "Switches quietly while you put it on the table.", "panic quick hide"),
         T("decoyStart", "Start in it after a restart", false, "", ""),
@@ -343,7 +343,7 @@ val SECTIONS: List<Sec> = listOf(
     )),
     Sec("perms", "Permissions", "shield-check"),
     Sec("backup", "Backup and import", "archive", rows = listOf(
-        Own("files", "Backup", "Your pages, folders, looks and gestures in one file. PINs are never in it.", "export import save restore file other launcher layout"),
+        Own("files", "Backup", "Your pages, folders, looks and gestures in one file. PINs, locks and decoy mode are never in it.", "export import save restore file other launcher layout"),
         Own("backup", "Settings code", "Everything you changed, as text you can keep or share.", "export import share theme restore"),
     )),
     Sec("changed", "What you changed", "list"),

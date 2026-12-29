@@ -1,0 +1,421 @@
+package io.github.lin8x.fluidlauncher
+
+import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.SearchManager
+import android.content.Intent
+import android.graphics.Rect
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.UserHandle
+import android.provider.Settings
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import io.github.lin8x.fluidlauncher.core.*
+import io.github.lin8x.fluidlauncher.ui.*
+import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class Toast(val text: String, val undo: (() -> Unit)?)
+class Btn(val label: String, val red: Boolean = false, val f: () -> Unit = {})
+class Ask(val title: String, val text: String, val buttons: List<Btn>)
+/** A long-press menu: what it is for, where its picture is. [list] is true in All apps and search, where the item isn't on the home screen. */
+class MenuAt(val item: Item, val at: Box4, val list: Boolean)
+class Sheet(val kind: String, val item: Item? = null)
+class Leaving(val item: Item, val at: Box4, val cellH: Float) { val p = UiSpring(0f) }
+
+/** What an icon on the home screen is doing: sliding to its cell, or arriving after the phone was unlocked. */
+class Node(val item: Item, x: Float, y: Float) { val x = UiSpring(x, .05f); val y = UiSpring(y, .05f); val hop = UiSpring(1f); val arr = UiSpring(1f); val pop = UiSpring(1f); val press = UiSpring(0f); var at = 0; var page = 0; var kind = "join"; var cw = 0f; var owner: Any? = null; var face = Box4(0f, 0f, 1f, 1f); var box = Box4(0f, 0f, 1f, 1f) }
+
+/** The home screen: what is open, what is where, and everything you can do to it. The screens in ui/ only draw it. */
+@SuppressLint("StaticFieldLeak")
+object Launcher {
+    var act: MainActivity? = null
+    /** True while the launcher is what you see. */
+    var front by mutableStateOf(false)
+    val main = Handler(Looper.getMainLooper())
+
+    // ---------- the window ----------
+    var W by mutableFloatStateOf(0f); var H by mutableFloatStateOf(0f); var den = 1f
+    var inT by mutableFloatStateOf(0f); var inB by mutableFloatStateOf(0f); var inL by mutableFloatStateOf(0f); var inR by mutableFloatStateOf(0f)
+    val geo: Geo by derivedStateOf { Store.rev; Geo(max(W, 160f), max(H, 160f), inT, inB, inL, inR, home.dock.size, edit, Ts.all) }
+    val home get() = Store.world.home
+
+    // ---------- what is on screen ----------
+    var edit by mutableStateOf(false); private set
+    val pages: List<PageV> by derivedStateOf {
+        Store.rev; val g = geo; val free = Store.on("free"); val out = ArrayList<PageV>()
+        home.pages.forEachIndexed { i, p -> if (!p.hide || edit) g.grid.pack(p.items, free).forEachIndexed { o, c -> out += PageV(i, o, c) } }
+        out.ifEmpty { listOf(PageV(0, 0, emptyList())) }
+    }
+    val dock: List<Item> get() { Store.rev; return home.dock.take(Store.int("dockMax")) }
+    val pos = UiSpring(0f, .0006f)
+    val n get() = pages.size
+    val lo get() = if (Store.on("today")) -1 else 0
+    val hasLib get() = Store.str("library").let { it == "Both" || it == "Last page" }
+    val hi get() = n - 1 + if (hasLib) 1 else 0
+    fun near(): Int { val c = hi - lo + 1; var i = pos.to.roundToInt(); if (Store.on("loop")) i = (((i - lo) % c) + c) % c + lo; return i.coerceIn(lo, hi) }
+    /** The home page you are on, or the closest one. */
+    fun page() = near().coerceIn(0, n - 1)
+    private fun srcOf(i: Int) = home.pages[pages[i.coerceIn(0, n - 1)].src]
+    /** How far a page is from the middle of the screen, in pages. */
+    fun dist(i: Int): Float { val d = i - pos.x; if (!Store.on("loop")) return d; val c = hi - lo + 1; return d - (d / c).roundToInt() * c }
+    /** How much the widgets page or the last page with all apps shows. */
+    fun sideOff(): Float { var o = 0f; if (lo < 0) o = max(o, 1 - min(1f, abs(dist(-1)))); if (hasLib) o = max(o, 1 - min(1f, abs(dist(n)))); return o }
+
+    var dotsOn by mutableStateOf(false); private set
+    private val hideDots = Runnable { dotsOn = false }
+    fun showDots() { dotsOn = true; main.removeCallbacks(hideDots); main.postDelayed(hideDots, 1100) }
+    fun goPage(i0: Int, v: Float = 0f) { val i = if (Store.on("loop")) i0 else i0.coerceIn(lo, hi); if (pos.to.roundToInt() != i) Buzz.tick(4); pos.go(i.toFloat(), "page", v); showDots() }
+
+    val nodes = HashMap<String, Node>()
+    /** Where an icon is on screen right now, or null when its page isn't showing. */
+    fun rectOf(id: String): Box4? { val k = nodes[id] ?: return null; val g = geo; return if (k.page == -2) folderRects[id] else if (k.page < 0) k.face.move(g.dockBox.x + k.x.x, g.dockBox.y + k.y.x) else if (k.page == page()) k.face.move(g.mx + k.x.to, g.top + k.y.to) else null }
+    val leaving = mutableStateListOf<Leaving>()
+
+    // ---------- names and lists ----------
+    fun custom(k: String): Map<String, Any> { Store.rev; return Store.world.custom[k].orEmpty() }
+    fun nameOf(k: String): String { Apps.all; return custom(k)["name"] as? String ?: Apps.by[k]?.label ?: t("Not installed") }
+    fun visible(): List<App> { Store.rev; Locks.version; val w = Store.world; return Apps.all.filter { it.key !in w.hidden && Locks.sees(it.key) } }
+    fun isSelf(k: String) = act != null && Apps.by[k]?.pkg == act!!.packageName
+    fun sorted(l: List<App>): List<App> { val u = Store.world.used; return when (Store.str("libSort")) { "Most used" -> l.sortedByDescending { u[it.key] ?: 0 }; "Newest" -> l.sortedByDescending { it.added }; "Color" -> l.sortedBy { Icons.hue(it) }; else -> l.sortedBy { nameOf(it.key).lowercase() } } }
+    fun used(l: List<App>) = Store.world.used.let { u -> l.sortedByDescending { u[it.key] ?: 0 } }
+    fun change(k: String, what: String, v: Any?) { val w = Store.world; val m = HashMap(w.custom[k].orEmpty()); if (v == null) m.remove(what) else m[what] = v; if (m.isEmpty()) w.custom.remove(k) else w.custom[k] = m; Store.changed() }
+
+    // ---------- messages ----------
+    var toast by mutableStateOf<Toast?>(null); private set
+    private val hideToast = Runnable { toast = null }
+    fun hideToast() { main.removeCallbacks(hideToast); toast = null }
+    fun toast(s: String, undo: (() -> Unit)? = null) { toast = Toast(s, undo); main.removeCallbacks(hideToast); main.postDelayed(hideToast, if (undo != null) 6000 else 2600) }
+    fun toastUndo(s: String) = toast(s) { undo() }
+    var ask by mutableStateOf<Ask?>(null)
+    fun ask(title: String, text: String, vararg b: Btn) { ask = Ask(title, text, b.toList()) }
+    var pad by mutableStateOf<PadReq?>(null)
+
+    // ---------- undo ----------
+    private val undos = ArrayDeque<String>()
+    fun snap() { undos += Store.world.json().toString(); if (undos.size > 40) undos.removeFirst() }
+    fun unsnap() { undos.removeLastOrNull() }
+    fun undo() {
+        val o = World.of(JSONObject(undos.removeLastOrNull() ?: return toast(t("Nothing to undo")))); val w = Store.world
+        w.home = o.home; w.hidden.clear(); w.hidden += o.hidden; w.custom.clear(); w.custom.putAll(o.custom); if (edit) w.home.pages += Page(); closeFolder(); Store.changed(); clampPage(); toast(t("Undone"))
+    }
+    private fun clampPage() { if (pos.to > hi || pos.to < lo) pos.set(pos.to.coerceIn(lo.toFloat(), hi.toFloat())) }
+
+    // ---------- first home screen ----------
+    private var late = false
+    /** The window has a new size. The first home screen waits for this, because it has to know how much fits. */
+    fun sized() { if (late && W > 0f) { late = false; appsChanged(true) }; clampPage(); wins.forEach { it.refit() } }
+    fun appsChanged(first: Boolean) {
+        if (first && W <= 0f) { late = true; Store.rev++; return }
+        if (first) { Badges.sift(); if (Store.memo["home"] == null) { if (Store.mine.home.apps().isEmpty()) Store.mine.home = firstHome(Apps.all, false); Store.remember("home", "1"); Store.changed(); pos.set(0f) } }
+        Store.rev++
+    }
+    fun uninstalled(pkg: String, u: UserHandle) {
+        val end = if (u == Apps.me) "" else "@"; fun its(k: String) = k.startsWith("$pkg/") && ('@' in k) == end.isNotEmpty() || k.startsWith("s:$pkg|") && end.isEmpty()
+        for (w in listOf(Store.mine, Store.decoy)) { w.home.keep { !its(it.app) }; w.hidden.removeAll { its(it) }; w.recent.removeAll { its(it) } }
+        Store.replace(Store.mine, Store.decoy); clampPage()
+    }
+
+    fun firstHome(l: List<App>, plain: Boolean): Home {
+        val ok = l.associateBy { it.key }; val got = HashSet<String>(); fun use(vararg u: String) = u.mapNotNull { Apps.forUse(it) }.filter { it.key in ok && got.add(it.key) }.map { Item.app(it.key) }
+        val dock = if (plain) use("phone", "browser", "camera", "music") else use("phone", "browser", "messages", "music")
+        val h = Home(ArrayList(), dock.toMutableList()); val g = geo.grid; val all = ArrayList<Item>()
+        all += Item.widget("weather", "S"); all += if (plain) Item.widget("clock", "S") else Item.widget("calendar", "S").also { it.w += listOf("clock", "battery") }
+        all += use("calendar", "photos", "camera", "files", "mail", "clock", "maps", "contacts", "calculator", "store", "settings")
+        l.firstOrNull { it.pkg == act?.packageName }?.let { if (!plain && got.add(it.key)) all += Item.app(it.key) }
+        for (p in g.pack(all, false)) h.pages += Page(p.map { it.item }.toMutableList())
+        val rest = l.filter { it.key !in got && it.user == Apps.me && (plain || !it.system) }.sortedBy { it.label.lowercase() }.take(96).map { Item.app(it.key) }
+        if (rest.isNotEmpty()) for (p in g.pack(rest, false)) h.pages += Page(p.map { it.item }.toMutableList())
+        if (h.pages.isEmpty()) h.pages += Page()
+        return h
+    }
+
+    // ---------- windows: an app growing out of its icon, or the launcher's settings ----------
+    val wins = mutableStateListOf<Win>()
+    val topWin get() = wins.lastOrNull { !it.closing }
+    val inSettings get() = wins.any { it.id == SELF && !it.closing }
+
+    fun openApp(k: String, from: Box4?, id: String? = null) {
+        val a = Apps.by[k] ?: return toast(t("This app isn't installed any more"))
+        if (a.pkg == act?.packageName) return openSettings(null, null, from, id)
+        if (a.away) { toast(t("Work apps are paused. Turn them on in the phone's settings.")); return }
+        if (topWin?.id == k) return; Buzz.tick(5); wins.toList().forEach { it.end() }
+        // A shortcut into a locked app is locked too.
+        val lock = if (a.shortcut != null) Locks.locked.firstOrNull { it.startsWith(a.pkg + "/") } ?: k else k
+        if (Locks.needs(lock)) { val w = Win(k, from, id); wins += w; w.open(); if (Store.str("lockFace") == "Fake error") w.stage = "error" else w.askPin(); return }
+        launch(a, from, id)
+    }
+    fun launch(a: App, from: Box4?, id: String?, old: Win? = null) {
+        val w = Store.world; w.used[a.key] = (w.used[a.key] ?: 0) + 1; w.recent.remove(a.key); w.recent.add(0, a.key); while (w.recent.size > 12) w.recent.removeAt(12); Store.counted()
+        val c = act ?: return; val split = c.isInMultiWindowMode; val r = from?.let { Rect((it.x * den).toInt(), (it.y * den).toInt(), (it.right * den).toInt(), (it.bottom * den).toInt()) }
+        val o = if (split) null else (if (Theme.still) ActivityOptions.makeCustomAnimation(c, android.R.anim.fade_in, R.anim.hold) else ActivityOptions.makeCustomAnimation(c, R.anim.app_in, R.anim.hold)).toBundle()
+        Watch.opened(a.pkg); if (!Apps.start(a, r, o)) { old?.close(); toast(t("%s couldn't be opened", nameOf(a.key))); return }
+        if (split) { old?.end(); return }
+        val win = old ?: Win(a.key, from, id).also { wins += it; it.open() }; win.stage = "app"; win.sent = true
+        main.postDelayed({ if (win in wins && !win.closing && !c.covered) win.close() }, 4000)
+    }
+    /** The launcher is in front again. */
+    fun returned() { for (w in wins.toList()) if (w.sent) { if (w.closing) w.end() else { w.p.set(.55f); w.x.set(W / 2); w.y.set(H * .46f); w.close() } }; for (w in wins) if (w.id != SELF) Locks.left(w.id) }
+
+    // ---------- settings pages ----------
+    val nav = mutableStateListOf<String>()
+    var navRow by mutableStateOf<String?>(null)
+    /** Goes up on every visit, so a page can start at the top. */
+    var navRev by mutableIntStateOf(0)
+    fun openSettings(page: String? = null, row: String? = null, from: Box4? = null, id: String? = null) {
+        closeSearch(true); closeSheet(true); closeMenu()
+        nav.clear(); var p = page; val l = ArrayList<String>(); while (p != null) { l.add(0, p); p = parentOf(p) }; nav.addAll(l); navRow = row; navRev++
+        if (inSettings) return; wins.toList().forEach { it.end() }; val mine = home.pages.getOrNull(pages[page()].src)?.items?.firstOrNull { isSelf(it.app) }
+        val w = Win(SELF, from ?: mine?.let { rectOf(it.id) }, id ?: mine?.id); wins += w; w.stage = "settings"; w.open(); if (Locks.needs(SELF)) w.askPin()
+    }
+    fun go(page: String, row: String? = null) { nav += page; navRow = row }
+    fun backInSettings(): Boolean { if (nav.isEmpty()) return false; nav.removeAt(nav.lastIndex); navRow = null; return true }
+
+    // ---------- folders, search, all apps, menus, sheets ----------
+    var folder by mutableStateOf<Item?>(null); private set
+    var folderFrom = Box4(0f, 0f, 60f, 60f); var folderStyle by mutableStateOf(""); private set
+    val fP = UiSpring(0f); var folderOut by mutableStateOf(false); private set
+    var nameFolder by mutableStateOf(false)
+    fun openFolder(it: Item) { if (folder === it && !folderOut) return; closeMenu(); Buzz.tick(6); folderFrom = rectOf(it.id) ?: Box4(W / 2 - 30, H / 2 - 30, 60f, 60f); folderStyle = st("folder"); folder = it; folderOut = false; fP.set(0f); fP.go(1f, "folder") }
+    fun closeFolder() { val f = folder ?: return; if (folderOut) return; folderOut = true; nameFolder = false; fP.go(0f, "folder") { if (folder === f && folderOut) { folder = null; folderOut = false } } }
+
+    val sP = UiSpring(0f); var search by mutableStateOf(false); private set; var query by mutableStateOf("")
+    /** True while the field should have the keyboard. */
+    var typing by mutableStateOf(false)
+    fun readySearch() { if (!search && sP.x < .01f) { query = ""; People.load() } }
+    fun openSearch(v: Float = 0f, q: String = "") { if (!search) { query = q; People.load() }; search = true; typing = Store.on("sKeyboard"); sP.go(1f, "search", v) }
+    fun closeSearch(now: Boolean = false) { if (!search && sP.x == 0f) return; search = false; typing = false; act?.hideKeys(); if (now) sP.set(0f) else sP.go(0f, mv("search").calm(1.05)) }
+
+    val dP = UiSpring(0f); var drawer by mutableStateOf(false); private set; var drawerQ by mutableStateOf(""); var libQ by mutableStateOf("")
+    /** A category opened in All apps: its name, and whether it is in the drawer. */
+    var cat by mutableStateOf<Pair<String, Boolean>?>(null)
+    var drawerTop = true; var drawerRev by mutableIntStateOf(0); private set
+    fun readyDrawer() { if (!drawer && dP.x < .01f) { drawerQ = ""; drawerTop = true; drawerRev++ } }
+    fun openDrawer(v: Float = 0f) { readyDrawer(); drawer = true; dP.go(1f, "library", v) }
+    fun closeDrawer(now: Boolean = false) { if (!drawer && dP.x == 0f) return; drawer = false; act?.hideKeys(); if (cat?.second == true) cat = null; if (now) dP.set(0f) else dP.go(0f, mv("library").calm(1.05)) }
+
+    var menu by mutableStateOf<MenuAt?>(null); private set
+    val mP = UiSpring(0f); var menuOut by mutableStateOf(false); private set
+    fun openMenu(it: Item, at: Box4, list: Boolean = false) { Buzz.tick(14); menu = MenuAt(it, at, list); menuOut = false; mP.set(0f); mP.go(1f, "menu") }
+    fun closeMenu(now: Boolean = false) { val m = menu ?: return; if (now) { menu = null; menuOut = false; mP.set(0f); return }; if (menuOut) return; menuOut = true; mP.go(0f, mv("menu").calm(1.0)) { if (menu === m && menuOut) { menu = null; menuOut = false } } }
+
+    var sheet by mutableStateOf<Sheet?>(null); private set
+    val shP = UiSpring(0f); var sheetOut by mutableStateOf(false); private set; var away by mutableStateOf(false); private set
+    fun openSheet(kind: String, it: Item? = null) { sheet = Sheet(kind, it); sheetOut = false; away = false; shP.set(0f); shP.go(1f, "sheet") }
+    fun closeSheet(now: Boolean = false) { val s = sheet ?: return; act?.hideKeys(); if (now) { sheet = null; sheetOut = false; shP.set(0f); return }; if (sheetOut) return; sheetOut = true; shP.go(0f, mv("sheet").calm(1.05)) { if (sheet === s && sheetOut) { sheet = null; sheetOut = false } } }
+
+    var bare by mutableStateOf(false)
+    var setup by mutableStateOf<String?>(null)
+
+    /** One step back. False when there is nothing left to close. */
+    fun back(): Boolean {
+        val p = pad; when {
+            ask != null -> { val a = ask!!; ask = null; a.buttons.last().f() }
+            p != null -> p.cancel?.invoke() ?: return true
+            menu != null && !menuOut -> closeMenu()
+            sheet != null && !sheetOut -> closeSheet()
+            topWin != null -> { val w = topWin!!; if (!(w.id == SELF && w.pad == null && backInSettings())) w.close() }
+            setup != null -> Setup.back()
+            search -> closeSearch(); cat != null -> cat = null; drawer -> closeDrawer(); folder != null && !folderOut -> closeFolder()
+            place != null -> place = null; edit -> setEdit(false); bare -> bare = false; near() != 0 -> goPage(0); else -> return false
+        }
+        return true
+    }
+    /** The home button while the launcher is already in front. */
+    fun homePressed() {
+        when { setup != null || pad != null -> {}; ask != null -> ask = null; menu != null -> closeMenu(); sheet != null -> closeSheet(); topWin != null -> topWin!!.close(); folder != null -> closeFolder(); search -> closeSearch(); drawer -> closeDrawer(); edit -> setEdit(false); near() != 0 && Store.str("gHome") == "First page" -> goPage(0); else -> act(Store.str("gHome")) }
+    }
+    /** Home was pressed in another app: whatever was left open here goes, and an app window still closes into its icon. */
+    fun homeFrom() { if (setup != null || pad != null) return; closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); cat = null; ask = null; wins.filter { !it.sent }.forEach { it.end() } }
+    fun closeAll() {
+        closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) setEdit(false)
+    }
+    /** After trading home screens. */
+    fun arriveNew() { undos.clear(); nodes.clear(); pos.set(0f); Store.rev++; main.post { arrive() } }
+
+    // ---------- what gestures do ----------
+    fun act(a: String) {
+        if (a == "Nothing") return; Buzz.tick(8)
+        when (a) {
+            "Search" -> openSearch(); "All apps" -> if (Store.str("library") == "Last page" && !Store.on("loop")) goPage(hi) else openDrawer()
+            "Quick panel" -> openSheet("quick"); "Edit home screen" -> setEdit(true); "Launcher settings" -> openSettings()
+            "Lock the phone" -> if (!ScreenLockService.lock()) act?.need(listOf(Perms.ACCESS), t("Lock the phone with a gesture?")) { ScreenLockService.lock() }
+            "Notifications" -> act?.shade(); "First page" -> goPage(0); "Next page" -> goPage((page() + 1) % n)
+            "Widgets page" -> if (Store.on("today")) goPage(-1) else toast(t("The widgets page is off. Turn it on in Settings, Home screen."))
+            "Page overview" -> openSheet("pages"); "Add a widget" -> { setEdit(true); if (edit) openSheet("gallery") }
+            "Last app" -> Store.world.recent.firstOrNull { it in Apps.by && Locks.sees(it) }?.let { openApp(it, null) }
+            "Next wallpaper" -> { val l = PAINTED; set("wallpaper", l[(l.indexOf(Store.str("wallpaper")) + 1) % l.size]) }
+            "Light or dark theme" -> set("theme", if (Theme.dark) "Light" else "Dark"); "Hide or show all icons" -> bare = !bare; "Decoy mode" -> Locks.enter()
+            else -> if (a.startsWith("Open ")) openApp(a.drop(5), null)
+        }
+    }
+
+    /** Changes a setting. Some belong together, so changing one keeps the other working. */
+    fun set(k: String, v: Any) {
+        when (k) {
+            "library" -> { val up = v == "Both" || v == "Swipe up"; if (up && Store.str("gUp") != "All apps") Store.put("gUp", "All apps"); if (!up && Store.str("gUp") == "All apps") Store.put("gUp", "Nothing") }
+            "gUp" -> if (Store.str("library") in listOf("Both", "Last page")) Store.put("library", if (v == "All apps") "Both" else "Last page")
+            "free" -> if (v == true) geo.grid.freeze(home) else home.pages.forEach { p -> p.items.forEach { it.cell = null } }
+        }
+        Store.put(k, v); if (k == "free") Store.changed(); clampPage(); act?.applied(k)
+    }
+
+    /** Trades all settings at once: a ready-made style, a settings code, a reset. */
+    fun assign(set: Map<String, Any>, anim: Map<String, Anim>) {
+        val was = Store.on("free"); if (!was && set["free"] == true) geo.grid.freeze(home); Store.assign(set, anim)
+        if (was && !Store.on("free")) home.pages.forEach { p -> p.items.forEach { it.cell = null } }; Store.changed(); clampPage(); act?.applied("")
+    }
+
+    // ---------- arriving after unlocking ----------
+    val wz = UiSpring(0f)
+    fun arrive(wait: Int = 0) {
+        val g = geo; val a = Store.anim["arrive"] ?: Anim(); val stag = a.stagger ?: 22; val order = a.order ?: "From the middle"; val m = mv("arrive"); val pg = page()
+        nodes.values.filter { it.page == -1 || it.page == pg }.forEachIndexed { i, k ->
+            val r = if (k.page < 0) Box4(g.dockBox.x + k.x.to, g.dockBox.y + k.y.to, g.dockIcon, g.dockIcon) else Box4(g.mx + k.x.to, g.top + k.y.to, k.box.w, k.box.h); val x = r.cx - W / 2; val y = r.cy - H / 2; val d = hypot(x, y) / 100
+            val dl = when (order) { "From the edges" -> max(0f, 5 - d); "Top to bottom" -> (y + H / 2) / 100; "Bottom to top" -> (H / 2 - y) / 100; "All at once" -> 0f; "Random" -> (i * 37 % 11) / 1.5f; else -> d } * stag * 1.4f
+            k.at = i; k.arr.set(0f); k.arr.go(1f, Move(m.off, m.r, m.z, m.delay + (wait + dl) / 1000.0 / m.speed, m.curve, m.speed))
+        }
+        if (st("wall") != "Still") { wz.set(1f); wz.go(0f, "arrive") }
+    }
+
+    // ---------- editing ----------
+    fun setEdit(on: Boolean) {
+        if (edit == on) return; if (on && Store.on("lockLayout")) return toast(t("The layout is locked. Unlock it in Settings, Home screen.")); closeMenu(true); Buzz.tick(if (on) 14 else 5); place = null; bare = false
+        if (on) { if (Store.on("free")) geo.grid.freeze(home); home.pages += Page(); edit = true; Store.rev++ } else {
+            val cur = near(); val keep = if (cur in 0 until n) srcOf(cur) else null; home.pages.removeAll { it.items.isEmpty() }; if (home.pages.isEmpty()) home.pages += Page(); if (home.pages.all { it.hide }) home.pages[0].hide = false
+            edit = false; Store.changed(); if (cur >= 0 && sideOff() < .5f) { val k = pages.indexOfFirst { home.pages[it.src] === keep }; pos.set((if (k < 0) min(cur, n - 1) else max(k, min(cur, n - 1).takeIf { i -> home.pages[pages[i].src] === keep } ?: k)).toFloat()) } else clampPage(); closeSheet(); showDots()
+        }
+    }
+
+    fun add(k: String) { snap(); val x = Item.app(k); val l = home.pages.last { !it.hide }; if (Store.on("free")) geo.grid.putNext(home, x, home.pages.indexOf(l)) else l.items += x; Store.changed(); appear(x.id); toastUndo(t("%s added to the last page", nameOf(k))) }
+    /** Lets something new grow in once it is on screen. */
+    fun appear(id: String) = main.post { nodes[id]?.pop?.let { it.set(0f); it.go(1f, "remove") } }
+    fun leave(it: Item) { val r = rectOf(it.id) ?: return; val l = Leaving(it, r, r.h); leaving += l; l.p.go(1f, mv("remove").calm(1.0)) { leaving -= l } }
+
+    fun remove(it: Item) {
+        val go = { snap(); if (folder == null) leave(it); home.take(it.id); home.keep { true }; if (folder?.items?.isEmpty() == true) closeFolder(); Store.changed(); if (it.isWidget) it.w.forEach { w -> Widgets.dropLater(w) }; if (it.app.startsWith("s:")) main.postDelayed({ if (Store.mine.home.apps().none { x -> x.app == it.app } && Store.decoy.home.apps().none { x -> x.app == it.app }) Apps.unpin(it.app) }, 60_000); Buzz.tick(8); toastUndo(t("%s removed", if (it.isApp) nameOf(it.app) else if (it.isFolder) it.name else t("Widget"))) }
+        val a = Apps.by[it.app]
+        when { it.isWidget -> go(); it.isFolder -> ask(t("Remove “%s”?", it.name), t("Its %s apps stay in All apps.", it.items.size), Btn(t("Remove folder"), true, go), Btn(t("Cancel")))
+            else -> { val b = ArrayList<Btn>(); if (a != null && !a.system && a.shortcut == null && !isSelf(a.key)) b += Btn(t("Uninstall app"), true) { Apps.uninstall(a) }; b += Btn(t("Remove from home screen"), f = go); b += Btn(t("Cancel")); ask(t("Remove “%s”?", nameOf(it.app)), t("Taking it off the home screen keeps it in All apps."), *b.toTypedArray()) } }
+    }
+    fun hide(k: String) { snap(); Store.world.hidden += k; home.keep { it.app != k }; if (folder?.items?.isEmpty() == true) closeFolder(); Store.changed(); toastUndo(t("%s is hidden. Find it in Settings, Privacy and hidden apps.", nameOf(k))) }
+    fun show(k: String) { Store.world.hidden -= k; Store.changed() }
+    /** Finds room for something that got bigger, when icons may be placed anywhere. */
+    fun fit(it: Item) { val p = home.pages.firstOrNull { p -> p.items.any { x -> x.id == it.id } } ?: return; val c = it.cell ?: return; val g = geo.grid; if (g.putFree(p.items, it, c % 100, c / 100)) return; val spill = ArrayList<Item>(); g.putFree(p.items, it, c % 100, c / 100, null, spill); for (x in spill) { p.items.remove(x); g.putNext(home, x, home.pages.indexOf(p) + 1) } }
+    /** Turns a stack of widgets. */
+    fun turn(it: Item, d: Int) { if (it.w.size < 2) return; it.at = (it.at + d + it.w.size) % it.w.size; turned = it.id to d; Buzz.tick(4); Store.changed() }
+    var turned: Pair<String, Int> = "" to 1
+
+    // ---------- dragging ----------
+    class Drag(val item: Item, val face: Box4, val ox: Float, val oy: Float, x: Float, y: Float) {
+        var x by mutableFloatStateOf(x); var y by mutableFloatStateOf(y); var tilt by mutableFloatStateOf(0f); val lift = UiSpring(0f); var k0 = 1f; var fresh = false; var off by mutableStateOf(false); var key: String? = null; var wait: Runnable? = null
+        var target by mutableStateOf<Item?>(null); val base = home.pages.associate { p -> p to p.items.associate { it.id to it.cell } }
+        /** Flying to its place after you let go. */
+        var end by mutableStateOf<Box4?>(null); val fly = UiSpring(0f); var gone = false
+    }
+    var D by mutableStateOf<Drag?>(null)
+    /** Placing by tapping: a widget waiting for a spot. */
+    var place by mutableStateOf<Item?>(null)
+
+    fun startDrag(it: Item, x: Float, y: Float) { if (!edit) setEdit(true); if (!edit || home.where(it.id) == null) return; val r = (if (folder != null && !folderOut) folderRects[it.id] else null) ?: rectOf(it.id) ?: Box4(x - 30, y - 30, 60f, 60f); snap(); closeMenu(true); grab(it, r, x, y) }
+    private fun grab(it: Item, r: Box4, x: Float, y: Float) { D = Drag(it, r, x - r.x, y - r.y, x, y).also { it.lift.go(1f, "drag") }; Buzz.tick(10) }
+    /** Drags in something that isn't on the home screen yet: a widget from the picker, an app from All apps. */
+    fun bring(it: Item, r: Box4, x: Float, y: Float): Boolean {
+        if (Store.on("lockLayout")) { toast(t("The layout is locked. Unlock it in Settings, Home screen.")); return false }
+        setEdit(true); snap(); grab(it, r, x, y); val d = D!!; d.fresh = true; if (near() !in 0 until n) goPage(page()); val g = geo; val w = if (it.isWidget) g.grid.span(it).first * g.cw - (g.cw - g.icon) else g.icon; d.k0 = min(1f, w / r.w); if (sheet != null) away = true; if (drawer) closeDrawer(); if (search) closeSearch(); return true
+    }
+
+    /** Where the icons of the open folder are. */
+    val folderRects = HashMap<String, Box4>(); var folderBox = Box4(0f, 0f, 0f, 0f)
+
+    fun moveDrag(x: Float, y: Float, vx: Float) {
+        val d = D ?: return; if (d.end != null) return; d.x = x; d.y = y; d.tilt = lerp(d.tilt, (vx / 60).coerceIn(-26f, 26f) * sz("drag"), .25f); val g = geo; val it = d.item; val cx = x - d.ox + d.face.w / 2; val cy = y - d.oy + d.face.h / 2
+        if (d.fresh && y < g.top * .9f) { wait(d, null); d.off = true; return }; d.off = false
+        val f = folder
+        if (f != null && !folderOut) {
+            val b = folderBox; val inside = x > b.x - 10 && x < b.right + 10 && y > b.y - 30 && y < b.bottom + 20
+            if (!inside) return wait(d, "out", 260) { home.take(it.id); srcOf(page()).items += it; closeFolder(); home.keep { true }; changed() }
+            val over = f.items.firstOrNull { o -> o !== it && folderRects[o.id]?.let { r -> abs(r.cx - cx) < r.w * .6f && abs(r.cy - cy) < r.h * .6f } == true } ?: return wait(d, null)
+            return wait(d, "f" + over.id, 170) { val i = f.items.indexOf(over); home.take(it.id); f.items.add(i.coerceIn(0, f.items.size), it); changed() }
+        }
+        if (x < 26 && near() > 0) return wait(d, "L", 420) { goPage(page() - 1); d.key = null; main.postDelayed({ if (D === d) moveDrag(d.x, d.y, 0f) }, 300) }
+        if (x > W - 26 && near() < n - 1) return wait(d, "R", 420) { goPage(page() + 1); d.key = null; main.postDelayed({ if (D === d) moveDrag(d.x, d.y, 0f) }, 300) }
+        val k = g.dockBox
+        if (g.hasDock && !it.isWidget && cx > k.x - 10 && cx < k.right + 10 && cy > k.y - 8 && cy < k.bottom + 20) {
+            val w = home.where(it.id); val cnt = home.dock.size + if (w?.dock == true) 0 else 1; if (cnt > Store.int("dockMax")) return wait(d, null)
+            val p = if (g.side) cy - k.y else cx - k.x; val per = if (g.dRows > 1) g.per else cnt; val a = min(per, cnt); val i = ((p / g.len * (a + if (g.search != "Off") 1 else 0) - g.shift).toInt().coerceIn(0, a - 1) + if (g.dRows > 1 && cy - k.y > k.h / 2) per else 0).coerceIn(0, cnt - 1)
+            if (w?.dock == true && w.i == i) return wait(d, null)
+            return wait(d, "d$i", 120) { home.take(it.id); home.dock.add(i.coerceAtMost(home.dock.size), it); it.cell = null; changed() }
+        }
+        val v = pages[page()]; val list = home.pages[v.src].items; val gx = (cx - g.mx) / g.cw; val gy = (cy - g.top) / g.ch; val col = gx.toInt().coerceIn(0, g.cols - 1); val row = gy.toInt().coerceIn(0, g.rows - 1); val free = Store.on("free")
+        val at = v.cells.firstOrNull { it.item !== d.item && col >= it.c && col < it.c + it.w && row >= it.r && row < it.r + it.h }
+        if (at != null) {
+            val ax = g.mx + (at.c + at.w / 2f) * g.cw; val ay = g.top + (at.r + at.h / 2f) * g.ch - if (g.labels) 9 else 0; val close = hypot(ax - cx, ay - cy) < g.icon * if (free) .44f else .36f
+            if (close && (!at.item.isWidget && it.isApp || at.item.isWidget && it.isWidget && it.size == at.item.size && it.size != "W" && it.wh == at.item.wh)) return wait(d, "m" + at.item.id, 330) { d.target = at.item; Buzz.tick(8) }
+        }
+        d.target = null
+        if (free) {
+            val (w, h) = g.grid.span(it); val c0 = ((cx - g.mx) / g.cw - w / 2f).roundToInt().coerceIn(0, g.cols - w); val r0 = ((cy - g.top) / g.ch - h / 2f).roundToInt().coerceIn(0, g.rows - h)
+            return wait(d, "e${v.src},$c0,$r0", if (at != null) 300 else 90) { val o = home.where(it.id); val same = o?.list === list; if (!same) { home.take(it.id); list += it }; if (!g.grid.putFree(list, it, c0, r0, d.base[home.pages[v.src]]) && !same) { list.remove(it); o?.list?.add(o.i.coerceAtMost(o.list.size), it) }; changed() }
+        }
+        val after = at != null && gx - at.c > at.w / 2f
+        wait(d, if (at != null) "c${at.item.id}$after" else "e${v.src}", if (at != null) 190 else 120) { val w = home.where(it.id); if (w?.list === list && at == null && w.i == list.size - 1) return@wait; val i = if (at != null) list.indexOf(at.item) else list.size; home.take(it.id); list.add(i.coerceIn(0, list.size), it); changed() }
+    }
+    private fun changed() { Store.changed(); Buzz.tick(3) }
+    private fun wait(d: Drag, key: String?, ms: Int = 0, f: () -> Unit = {}) { if (d.key == key) return; d.key = key; d.wait?.let { main.removeCallbacks(it) }; if (key == null || key[0] != 'm') d.target = null; if (key != null) Runnable { if (D === d && d.end == null) f() }.also { d.wait = it; main.postDelayed(it, (ms * min(1.6f, slow)).toLong()) } }
+
+    /** Puts something where you let go. False when the page has no room. */
+    private fun dropAt(it: Item, cx: Float, cy: Float): Boolean {
+        val g = geo; val v = pages[page()]; val pg = home.pages[v.src]; val list = pg.items
+        if (Store.on("free")) {
+            val (w, h) = g.grid.span(it); val c = ((cx - g.mx) / g.cw - w / 2f).roundToInt(); val r = ((cy - g.top) / g.ch - h / 2f).roundToInt(); home.take(it.id); list += it
+            if (!g.grid.putFree(list, it, c, r)) { val spill = ArrayList<Item>(); g.grid.putFree(list, it, c, r, null, spill); for (x in spill) { list.remove(x); g.grid.putNext(home, x, home.pages.indexOf(pg) + 1) } }
+            return true
+        }
+        val gx = (cx - g.mx) / g.cw; val gy = (cy - g.top) / g.ch; val at = v.cells.firstOrNull { c -> c.item !== it && gx >= c.c && gx < c.c + c.w && gy >= c.r && gy < c.r + c.h }; home.take(it.id)
+        list.add(if (at != null) (list.indexOf(at.item) + if (gx - at.c > at.w / 2f) 1 else 0).coerceIn(0, list.size) else list.size, it); return true
+    }
+    fun placeHere(x: Float, y: Float) { val it = place ?: return; place = null; snap(); if (near() !in 0 until n) goPage(page()); dropAt(it, x, y); Store.changed(); appear(it.id); toastUndo(t("Widget added")); settle(it) }
+    /** Connects a new widget of another app once it has its place. The phone may ask first. */
+    fun settle(it: Item) {
+        val w = it.now; if (!it.isWidget || !Widgets.waiting(w)) return; val i = Widgets.offered?.takeIf { o -> o.provider == Widgets.provider(w) } ?: Widgets.find(w) ?: return; val a = act ?: return
+        main.postDelayed({ Widgets.connect(a, i) { new -> val n = it.w.indexOf(w); if (new != null && n >= 0) it.w[n] = new else { if (it.w.size > 1) { it.w.remove(w); it.at = 0 } else home.take(it.id); toast(t("The widget wasn't added")) }; Store.changed() } }, 350)
+    }
+
+    fun endDrag() {
+        val d = D ?: return; if (d.end != null) return; d.wait?.let { main.removeCallbacks(it) }; val it = d.item; val tg = d.target; if (d.fresh) closeSheet(true)
+        if (d.off) { unsnap(); home.take(it.id); Store.changed(); if (it.isWidget) it.w.forEach { w -> Widgets.drop(w) }; d.gone = true; d.end = d.face.move(d.x - d.ox - d.face.x, d.y - d.oy - d.face.y); d.fly.go(1f, "remove") { D = null }; toast(t("Nothing was added")); return }
+        if (tg == null && home.where(it.id) == null) { dropAt(it, d.x - d.ox + d.face.w / 2, d.y - d.oy + d.face.h / 2); Store.changed() }
+        var to = it
+        if (tg != null) {
+            home.take(it.id); it.cell = null
+            if (tg.isFolder) { tg.items += it; to = tg } else if (tg.isWidget) { tg.w += it.w; to = tg } else { val w = home.where(tg.id); if (w != null) { val f = Item.folder(t(Apps.by[tg.app]?.cat?.substringBefore(' ')?.ifEmpty { null } ?: "Folder"), listOf(tg, it)); f.cell = tg.cell; tg.cell = null; w.list[w.i] = f; to = f } }
+            home.keep { true }; Store.changed()
+        }
+        if (d.fresh) settle(it)
+        Buzz.tick(6); if (d.fresh) toastUndo(if (it.isApp) t("%s added", nameOf(it.app)) else t("Widget added"))
+        main.post { // Once the new place has been laid out.
+            val r = (if (folder != null && !folderOut) folderRects[to.id] else null) ?: rectOf(to.id) ?: Box4(d.x - d.ox, d.y - d.oy, d.face.w, d.face.h)
+            d.end = if (tg != null) Box4(r.cx - r.w * .15f, r.cy - r.h * .15f, r.w * .3f, r.h * .3f) else r; d.fly.go(1f, mv("drag").calm(.9)) { if (D === d) D = null; if (tg != null) nodes[to.id]?.let { k -> k.kind = "join"; k.hop.set(0f); k.hop.go(1f, "drag") } }
+        }
+    }
+
+    // ---------- small things ----------
+    fun web(q: String) { val c = act ?: return; val i = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q); val b = Apps.forUse("browser"); if (b != null) i.setPackage(b.pkg)
+        runCatching { c.startActivity(i) }.recoverCatching { i.setPackage(null); c.startActivity(i) }.recoverCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(q)))) }.onFailure { toast(t("No browser found")) } }
+    fun phoneSettings(a: String) { runCatching { act?.startActivity(Intent(a)) }.onFailure { runCatching { act?.startActivity(Intent(Settings.ACTION_SETTINGS)) } } }
+
+    /** Shows a badge arriving, so you can see how it looks and moves. */
+    fun testBadge() { closeAll(); goPage(0); val a = (home.dock + pages[0].cells.map { it.item }).firstOrNull { it.isApp && it.app in Apps.by } ?: return; main.postDelayed({ Badges.test[a.app] = 3; main.postDelayed({ Badges.test.remove(a.app) }, 6000) }, 900) }
+}

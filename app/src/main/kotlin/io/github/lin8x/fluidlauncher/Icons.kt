@@ -1,0 +1,205 @@
+package io.github.lin8x.fluidlauncher
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.util.Log
+import android.util.LruCache
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import io.github.lin8x.fluidlauncher.core.*
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Everything that decides how one icon looks. [key] is the same for icons that come out the same. */
+class Look(val app: String, val v: Map<String, Any>, val look: String, val pack: String, val glyph: String?, val photo: String?, val dark: Boolean, val accent: Int, val tint: Int, val themeBg: Int, val lock: Boolean) {
+    val g: Get = { v.getValue(it) }
+    val key = "$app|${v.values.joinToString(",")}|$look|$pack|$glyph|$photo|$dark|$accent|$tint|$themeBg|$lock|${IconPacks.version}"
+}
+
+/** Draws app icons with the icon settings. Pictures that weren't made for them are taken apart first (core/Fit.kt). */
+@SuppressLint("StaticFieldLeak")
+object Icons {
+    private lateinit var c: Context
+    private var dpi = 480
+    val pool = Executors.newFixedThreadPool(3) { Thread(it, "icons").apply { priority = Thread.NORM_PRIORITY - 1 } }.asCoroutineDispatcher()
+    private val cache = object : LruCache<String, ImageBitmap>(28 shl 20) { override fun sizeOf(k: String, v: ImageBitmap) = v.width * v.height * 4 }
+
+    fun open(ctx: Context) { c = ctx; dpi = max(320, (c.resources.displayMetrics.densityDpi * 1.4f).roundToInt()).coerceAtMost(640) }
+    fun cached(k: String) = cache.get(k)
+    fun trim(all: Boolean) { if (all) cache.evictAll() else cache.trimToSize(cache.maxSize() / 3) }
+    fun forget(pkg: String) { for (k in cache.snapshot().keys) if (k.startsWith("$pkg/") || k.startsWith("s:$pkg|")) cache.remove(k) }
+
+    /** Reads the settings, so it belongs in a composable or a snapshot. */
+    fun look(app: String, own: Map<String, Any>? = Store.world.custom[app], g: Get = Store.get, plain: Boolean = false): Look {
+        val v = LinkedHashMap<String, Any>(); for (k in ICON_KEYS) v[k] = own?.get(k) ?: g(k)
+        val dark = Theme.dark; var l = (own?.get("look") ?: g("look")) as String; if (l == "Automatic") l = if (dark) "Dark" else "Default"
+        val hue = Theme.hue
+        return Look(app, v, l, (own?.get("pack") ?: g("pack")) as String, own?.get("glyph") as String?, own?.get("photo") as String?, dark, Theme.accent,
+            if (l == "Themed") (if (dark) hsl(hue, 80, 82) else hsl(hue, 65, 32)) else hsl(g("tintHue") as Int, g("tintSat") as Int, 68),
+            if (dark) hsl(hue, 25, 20) else hsl(hue, 70, 91), !plain && Locks.marked(app))
+    }
+
+    fun make(k: Look, px: Int): ImageBitmap {
+        val id = k.key + "@" + px; cache.get(id)?.let { return it }
+        val b = try { draw(k, px) } catch (e: Exception) { Log.w(TAG, "can't draw an icon", e); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }
+        b.prepareToDraw(); return b.asImageBitmap().also { cache.put(id, it) }
+    }
+
+    // ---------- where a picture comes from ----------
+    /** An icon in parts: the layers of an adaptive icon, or a picture and what [Fit] made of it. */
+    private class Parts(val icon: AdaptiveIconDrawable? = null, val pic: Drawable? = null, val fit: Fit? = null)
+
+    private fun parts(k: Look): Parts {
+        val d = k.photo?.let { picture(it) } ?: Apps.by[k.app]?.let { a -> IconPacks.drawable(k.pack, a) ?: own(a) } ?: c.packageManager.defaultActivityIcon
+        if (d is AdaptiveIconDrawable) return Parts(d)
+        return Parts(null, d, if (k.g("tune") == true) Fit.of(pixels(d), k.g("tuneBg") as String) else null)
+    }
+    private fun own(a: App): Drawable? = if (a.shortcut != null) Apps.shortcutIcon(a.shortcut, dpi) else a.info?.getIcon(dpi)
+
+    /** A picture someone gave to an app: a file of their own, or "pack id|name" out of an icon pack. */
+    fun picture(s: String): Drawable? = if ('|' in s) IconPacks.picture(s.substringBefore('|'), s.substringAfter('|')) else File(Pics.dir, s).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.let { BitmapDrawable(c.resources, it) }
+
+    /** The picture in the middle of a square, [Fit.N] pixels wide. */
+    private fun pixels(d: Drawable): IntArray {
+        val n = Fit.N; val w = d.intrinsicWidth.takeIf { it > 0 } ?: n; val h = d.intrinsicHeight.takeIf { it > 0 } ?: n; val s = n.toFloat() / max(w, h); val dw = (w * s).roundToInt(); val dh = (h * s).roundToInt()
+        return grab(n) { d.setBounds((n - dw) / 2, (n - dh) / 2, (n + dw) / 2, (n + dh) / 2); d.draw(it) }
+    }
+    private fun grab(n: Int, f: (Canvas) -> Unit): IntArray { val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); f(Canvas(b)); val p = IntArray(n * n); b.getPixels(p, 0, n, 0, 0, n, n); b.recycle(); return p }
+    private fun bitmap(p: IntArray, n: Int) = Bitmap.createBitmap(p, n, n, Bitmap.Config.ARGB_8888)
+    /** Draws a layer of an adaptive icon: 108 units of which 72 show. */
+    private fun layer(cv: Canvas, d: Drawable, size: Int) { val o = (size / 4f).roundToInt(); d.setBounds(-o, -o, size + o, size + o); d.draw(cv) }
+
+    /** The usual color of a picture, leaving out what is grey if there is any color. */
+    private fun tone(p: IntArray): Int {
+        var r = 0L; var g = 0L; var b = 0L; var n = 0L; var r2 = 0L; var g2 = 0L; var b2 = 0L; var n2 = 0L
+        for (i in p.indices step 7) { val q = p[i]; if (q ushr 24 < 128) continue; val x = q shr 16 and 255; val y = q shr 8 and 255; val z = q and 255; r += x; g += y; b += z; n++; if (maxOf(x, y, z) - minOf(x, y, z) > 40) { r2 += x; g2 += y; b2 += z; n2++ } }
+        if (n == 0L) return 0
+        return if (n2 * 8 > n) (255 shl 24) or ((r2 / n2).toInt() shl 16) or ((g2 / n2).toInt() shl 8) or (b2 / n2).toInt() else (255 shl 24) or ((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt()
+    }
+    private fun grey(p: Int) = maxOf(p shr 16 and 255, p shr 8 and 255, p and 255) - minOf(p shr 16 and 255, p shr 8 and 255, p and 255) < 36
+
+    private fun vertical(a: Int, b: Int) = LinearGradient(0f, 0f, 0f, 100f, a, b, Shader.TileMode.CLAMP)
+    private val paper = 0xfff6f3ec.toInt()
+
+    private fun draw(k: Look, px: Int): Bitmap {
+        val g = k.g; val shape = pathOf(shapePath(g)); val p = parts(k); val n = Fit.N
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val mono = k.look == "Clear" || k.look == "Tinted" || k.look == "Themed" || k.pack == "Ink" || k.pack == "Line"
+        val bg = (g("iconBg") as String).takeIf { it != "Original" }; val ac = when (g("artColor")) { "White" -> -1; "Black" -> 0xff15161a.toInt(); "Accent" -> k.accent; "Your color" -> hex(g("artC") as String); else -> 0 }
+
+        // The colors the icon came with.
+        val fgPix = p.icon?.foreground?.let { f -> grab(n) { layer(it, f, n) } }; val bgTone = p.icon?.background?.let { f -> tone(grab(48) { layer(it, f, 48) }) } ?: 0
+        val fgFit = fgPix?.let { Fit.of(it, cut = true) }; val fit = p.fit ?: fgFit
+        val main = when { p.icon != null && (fgFit == null || grey(fgFit.main)) && bgTone != 0 && !grey(bgTone) -> bgTone; fit != null -> if (p.fit?.kind == Fit.Kind.PLATE && grey(fit.main)) fit.tile(.5f, .5f) else fit.main; else -> bgTone }
+
+        // One color for the drawing, or 0 to keep its own.
+        val one = when {
+            ac != 0 -> ac
+            k.look == "Tinted" || k.look == "Themed" -> k.tint
+            k.look == "Clear" -> -1
+            k.pack == "Ink" -> 0xff1d1d1f.toInt()
+            k.pack == "Line" -> mix(if (lum(main) < .4f) mix(main, -1, .4f) else main, -1, .15f)
+            k.look == "Dark" && bg == null -> if (p.fit != null) p.fit.onDark else if (fgFit != null && grey(fgFit.main)) (if (grey(main)) 0xffe9ebef.toInt() else if (lum(main) < .45f) mix(main, -1, .4f) else main) else 0
+            k.glyph != null -> if (p.icon != null && lum(bgTone) > .8f || p.fit != null && p.fit.kind != Fit.Kind.PLATE) 0xff3a3f49.toInt() else -1
+            else -> 0
+        }
+
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); val cv = Canvas(out); cv.scale(px / 100f, px / 100f)
+        val sat = g("iconSat") as Int; val bri = g("iconBri") as Int; val alpha = g("iconAlpha") as Int
+        val whole = Paint().apply { this.alpha = alpha * 255 / 100; if (sat != 100 || bri != 100) colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(sat / 100f); postConcat(ColorMatrix().apply { setScale(bri / 100f, bri / 100f, bri / 100f, 1f) }) }) }
+        cv.saveLayer(null, whole)
+
+        // Background and drawing go in one layer that is then cut to the shape, so the edge stays smooth.
+        cv.saveLayer(null, null)
+        fun flat(c: Int) { fill.shader = null; fill.color = c; cv.drawPaint(fill) }
+        fun shade(a: Int, b: Int) { fill.color = -1; fill.shader = vertical(a, b); cv.drawPaint(fill); fill.shader = null }
+        val glass = { shade(0x6bffffff, 0x33ffffff) }
+        when {
+            bg == "One color" -> flat(hex(g("bgA") as String))
+            bg == "Accent" -> flat(k.accent)
+            bg == "See-through" -> glass()
+            bg == "None" -> {}
+            bg == "Two colors" -> { val a = Math.toRadians((g("bgAngle") as Int) - 90.0); val x = (cos(a) * 50).toFloat(); val y = (sin(a) * 50).toFloat(); fill.color = -1; fill.shader = LinearGradient(50 - x, 50 - y, 50 + x, 50 + y, hex(g("bgA") as String), hex(g("bgB") as String), Shader.TileMode.CLAMP); cv.drawPaint(fill); fill.shader = null }
+            k.look == "Clear" -> glass()
+            k.look == "Tinted" -> shade(0xff26282d.toInt(), 0xff0d0e10.toInt())
+            k.look == "Themed" -> flat(k.themeBg)
+            k.pack == "Ink" -> flat(paper)
+            k.look == "Dark" || k.pack == "Line" -> shade(0xff33363d.toInt(), 0xff121317.toInt())
+            else -> {
+                if (p.icon != null) p.icon.background?.let { b -> cv.save(); cv.scale(100f / px, 100f / px); layer(cv, b, px); cv.restore() } ?: flat(-1)
+                else if (p.fit?.kind == Fit.Kind.PLATE) { val m = 24; val b = bitmap(IntArray(m * m) { i -> p.fit.tile((i % m + .5f) / m, (i / m + .5f) / m) }, m); cv.drawBitmap(b, null, android.graphics.RectF(0f, 0f, 100f, 100f), fill) }
+                else if (p.fit != null && p.fit.kind == Fit.Kind.CUTOUT) flat(p.fit.flat)
+                if (k.pack == "Pastel") flat(0x78ffffff)
+            }
+        }
+        cv.save(); val s = (g("artSize") as Int) / 100f
+        cv.translate(50f + g("artX") as Int, 50f + g("artY") as Int); cv.rotate((g("artTurn") as Int).toFloat()); cv.scale(s, s); cv.translate(-50f, -50f)
+        val tinted = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { if (one != 0) colorFilter = PorterDuffColorFilter(one, PorterDuff.Mode.SRC_IN) }
+        fun fitted(f: Fit, px: IntArray, paint: Paint) { val m = Matrix(); m.postTranslate(-f.ox, -f.oy); m.postScale(f.scale, f.scale); m.postTranslate(n / 2f, n / 2f); m.postScale(100f / n, 100f / n); cv.drawBitmap(bitmap(px, n), m, paint) }
+        val themed = if (Build.VERSION.SDK_INT >= 33) p.icon?.monochrome else null
+        when {
+            k.glyph != null -> Glyphs.draw(cv, k.glyph, 24f, 24f, 52f, if (one != 0) one else -1, 2.1f)
+            one != 0 && themed != null -> { cv.saveLayer(null, tinted); cv.scale(100f / px, 100f / px); layer(cv, themed, px); cv.restore() }
+            one != 0 && fit != null && !(ac != 0 && p.fit?.kind == Fit.Kind.PICTURE) -> fitted(fit, fit.mono, tinted)
+            one != 0 && p.icon != null && fgFit == null -> { val all = Fit.of(grab(n) { cc -> p.icon.background?.let { layer(cc, it, n) } }); if (all != null) fitted(all, all.mono, tinted) }
+            p.icon != null -> p.icon.foreground?.let { f -> cv.scale(100f / px, 100f / px); layer(cv, f, px) }
+            p.fit != null -> if (p.fit.useMono) fitted(p.fit, p.fit.mono, Paint(Paint.FILTER_BITMAP_FLAG)) else fitted(p.fit, p.fit.art, Paint(Paint.FILTER_BITMAP_FLAG))
+            p.pic != null -> { cv.scale(100f / px, 100f / px); p.pic.setBounds(0, 0, px, px); p.pic.draw(cv) }
+        }
+        cv.restore()
+        cv.drawPath(Path(shape).apply { toggleInverseFillType() }, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
+        cv.restore()
+
+        // Edges, drawn double width with the outer half cut away.
+        val bw = g("borderW") as Int; val rim = g("rim") == true && k.look != "Themed" && bg != "None" && !Theme.plain
+        if (bw > 0 || rim) {
+            cv.saveLayer(null, null); val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+            if (rim) { e.strokeWidth = if (k.look == "Clear") 3.4f else 1.8f; e.shader = if (k.look == "Clear") LinearGradient(0f, 0f, 100f, 100f, intArrayOf(0xf2ffffff.toInt(), 0x1fffffff, 0x1affffff, 0xbfffffff.toInt()), floatArrayOf(0f, .35f, .7f, 1f), Shader.TileMode.CLAMP) else vertical(0x99ffffff.toInt(), 0x0affffff); cv.drawPath(shape, e); e.shader = null }
+            if (bw > 0) { e.strokeWidth = bw * 2f; e.color = hex(g("borderC") as String); cv.drawPath(shape, e) }
+            cv.drawPath(Path(shape).apply { toggleInverseFillType() }, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }); cv.restore()
+        }
+        cv.restore()
+        if (k.lock) mark(cv, "lock", 0xf0202228.toInt()) else if ('@' in k.app) mark(cv, "briefcase", 0xff2f6fe0.toInt())
+        return out
+    }
+    /** A small sign in the corner: locked, or from a work profile. */
+    private fun mark(cv: Canvas, glyph: String, color: Int) { cv.drawCircle(83f, 83f, 15f, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }); Glyphs.draw(cv, glyph, 74f, 74f, 18f, -1, 2.6f) }
+
+    /** One soft shadow for a shape, shared by all icons that have it. It is half again as large as the icon. */
+    fun shadow(shape: String, soft: Int, strength: Int, px: Int): ImageBitmap {
+        val id = "shadow|${shape.hashCode()}|$soft|$strength|$px"; cache.get(id)?.let { return it }
+        val n = (px / 2).coerceAtLeast(24); val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val cv = Canvas(b); cv.scale(n / 150f, n / 150f); cv.translate(25f, 25f)
+        cv.drawPath(pathOf(shape), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fade(0, strength / 100f); if (soft > 0) maskFilter = BlurMaskFilter(soft * .9f * n / 150f, BlurMaskFilter.Blur.NORMAL) })
+        return b.asImageBitmap().also { cache.put(id, it) }
+    }
+
+    /** The main color of an app's icon, for sorting by color. */
+    private val hues = HashMap<String, Float>()
+    fun hue(a: App): Float = synchronized(hues) { hues[a.key] } ?: run {
+        val d = own(a); val t = if (d == null) 0 else tone(grab(32) { d.setBounds(0, 0, 32, 32); d.draw(it) }); val h = FloatArray(3); android.graphics.Color.colorToHSV(t, h)
+        val v = if (h[1] < .15f) 400f + h[2] else h[0]; synchronized(hues) { hues[a.key] = v }; v
+    }
+}

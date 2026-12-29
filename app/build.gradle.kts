@@ -28,6 +28,9 @@ android {
         buildConfigField("String", "OFFICIAL_CERT_SHA256", "\"$official\"")
         buildConfigField("boolean", "STORE", store.toString())
         buildConfigField("String", "REPO", "\"Lin8x/FluidLauncher\"")
+        // What the app shows once after an update: docs/release-notes/X.Y.Z.md, written by hand.
+        val news = rootProject.file("docs/release-notes/$appVersion.md").takeIf { it.exists() }?.readText().orEmpty()
+        buildConfigField("String", "NEWS", "\"" + news.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "").replace("\n", "\\n") + "\"")
         // English only for now; translations are one JSON file per language (docs/translating.md).
         androidResources { localeFilters += listOf("en") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

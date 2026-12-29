@@ -3,7 +3,8 @@
 #
 #   ./scripts/test.sh            JVM unit tests (./gradlew testDebugUnitTest) and the script checks
 #   ./scripts/test.sh --device   also, on the connected phone or emulator:
-#                                  - the instrumented tests (./gradlew :app:connectedDebugAndroidTest)
+#                                  - the instrumented tests (./gradlew :app:connectedDebugAndroidTest),
+#                                    with pictures of every screen at every size in build/smoke/fl/
 #                                  - a smoke test: builds the release APK, installs it, opens
 #                                    MainActivity, checks it is the resumed activity
 #                                    (adb shell dumpsys activity activities) and saves a screenshot
@@ -40,7 +41,11 @@ adb="$(adb_bin)"; [[ -x "$adb" ]] || die "adb not found; run ./scripts/setup.sh"
 [[ "$("$adb" devices | awk 'NR>1 && $2=="device"' | wc -l)" -ge 1 ]] || die "No phone or emulator attached (needed for --device)."
 
 step "Instrumented tests"
-run ./gradlew --console=plain -q :app:connectedDebugAndroidTest
+"$adb" shell rm -rf /sdcard/fl >/dev/null 2>&1 || true
+rc=0; run ./gradlew --console=plain -q :app:connectedDebugAndroidTest || rc=$?
+mkdir -p build/smoke; "$adb" pull /sdcard/fl build/smoke/ >/dev/null 2>&1 || warn "no pictures from the tests"
+"$adb" logcat -d -b crash >build/smoke/crash.txt 2>/dev/null || true
+(( rc == 0 )) || die "the instrumented tests failed (app/build/reports/androidTests, build/smoke/crash.txt)"
 ok "instrumented tests passed"
 
 step "Smoke test: release APK on $("$adb" shell getprop ro.product.model | tr -d '\r')"

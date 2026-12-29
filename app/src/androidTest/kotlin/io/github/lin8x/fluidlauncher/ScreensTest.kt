@@ -1,0 +1,95 @@
+package io.github.lin8x.fluidlauncher
+
+import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.lin8x.fluidlauncher.core.*
+import io.github.lin8x.fluidlauncher.ui.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** The whole launcher on a device, at many window sizes. Pictures go to /sdcard/fl, where scripts/test.sh collects them. */
+@RunWith(AndroidJUnit4::class)
+class ScreensTest {
+    private val ins = InstrumentationRegistry.getInstrumentation(); private val L = Launcher; private lateinit var act: MainActivity
+    private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { String(it.readBytes()) }
+    private fun <T> main(f: () -> T): T { var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
+    private fun nap(ms: Long) = SystemClock.sleep(ms)
+    private fun until(what: String, ms: Long = 15_000, f: () -> Boolean) { val end = SystemClock.elapsedRealtime() + ms; while (!main(f)) { if (SystemClock.elapsedRealtime() > end) fail("waited too long: $what"); nap(50) } }
+    private fun shot(n: String) { nap(900); sh("screencap -p /sdcard/fl/$n.png") }
+
+    @Before fun open() {
+        sh("mkdir -p /sdcard/fl"); sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard")
+        act = ins.startActivitySync(Intent(ins.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        until("apps") { Apps.ready && L.W > 0 && Store.memo["home"] != null }
+    }
+    @After fun close() { main { L.closeAll(); if (Locks.decoy) Locks.leave(); Locks.off(); Store.assign(emptyMap(), emptyMap()); act.finish() }; sh("wm size reset"); sh("wm density reset"); nap(500) }
+    private fun fresh() = main { L.closeAll(); L.setup = null; Store.remember("setup", "1"); Store.remember("seen", BuildConfig.VERSION_NAME); L.goPage(0) }
+
+    private class Size(val name: String, val w: Int, val h: Int, val dpi: Int)
+    @Test fun a_everyScreenAtEverySize() {
+        val sizes = listOf(Size("phone", 1080, 2400, 420), Size("small", 720, 1280, 320), Size("sideways", 2400, 1080, 420), Size("fold", 1812, 2176, 420), Size("tablet", 1600, 2560, 320), Size("tabletwide", 2560, 1600, 320), Size("pc", 1920, 1080, 160))
+        for (z in sizes) {
+            sh("wm density ${z.dpi}"); sh("wm size ${z.w}x${z.h}"); val w = z.w * 160f / z.dpi; until("size ${z.name}") { kotlin.math.abs(L.W - w) < 2 }; nap(700); fun s(n: String) = shot("${z.name}-$n")
+            main { L.closeAll(); Setup.start() }; s("00-setup"); main { Setup.to("0", 1) }; s("01-look"); main { Setup.to("4", 1) }; s("02-weather"); fresh(); s("03-home")
+            main { val g = L.geo; assertTrue(z.name, g.icon >= 30 && g.cols >= 3 && g.rows >= 2 && g.cw >= g.icon && g.ch >= g.icon); val d = g.dockBox; assertTrue("dock ${z.name}", d.x >= 0 && d.y >= 0 && d.right <= g.W + 1 && d.bottom <= g.H + 1)
+                for (p in L.pages) for (c in p.cells) assertTrue("cell ${z.name}", c.c + c.w <= g.cols && c.r + c.h <= g.rows) }
+            main { L.openDrawer() }; s("04-drawer"); main { L.closeAll(); L.goPage(L.hi) }; s("05-lastpage"); main { L.closeAll(); L.goPage(-1) }; s("06-widgets"); fresh(); main { L.openSearch(q = "s") }; s("07-search")
+            fresh(); main { L.setEdit(true) }; s("08-edit"); main { L.openSheet("gallery") }; s("09-gallery"); fresh(); main { val i = L.dock.first(); L.openMenu(i, L.rectOf(i.id)!!) }; s("10-menu")
+            fresh(); main { L.openSettings() }; s("11-settings"); main { L.openSettings("icons") }; s("12-icons"); main { L.openSettings("anim:folder") }; s("13-animation"); fresh(); main { L.openSheet("quick") }; s("14-quick")
+            fresh(); main { Pins2.choose(false) }; nap(900); main { assertNotNull(L.pad); L.pad = null }
+            main { val h = L.home; val a = h.apps().take(5); if (a.size >= 3) { val f = Item.folder("Folder", a.map { Item.app(it.app) }); h.pages[0].items.add(0, f); Store.changed() } }; nap(600)
+            main { L.home.pages[0].items.firstOrNull { it.isFolder }?.let { L.openFolder(it) } }; s("15-folder"); main { L.closeAll(); L.home.pages[0].items.removeAll { it.isFolder }; Store.changed() }
+        }
+    }
+
+    @Test fun b_everySettingsPageOpens() { fresh()
+        for (p in SECTIONS.map { it.id }.filter { it != "oneapp" } + "oneapp" + ("app:" + main { Apps.all.first().key }) + CATS.map { "anim:" + it.id }) { main { L.openSettings(p) }; nap(260) }
+        main { L.openSettings() }; nap(300); for (s in STYLES) { main { L.assign(s.set, s.anim) }; nap(250) }; main { L.closeAll(); L.assign(STYLES[1].set, STYLES[1].anim) }; shot("style-thumb"); main { L.assign(STYLES[2].set, STYLES[2].anim) }; shot("style-round")
+        main { L.assign(mapOf("theme" to "Dark"), emptyMap()); L.openSettings("folders") }; shot("dark-settings")
+    }
+    @Test fun c_everyMovementRuns() { fresh(); for (c in CATS) { main { Demo.run(c.id) }; nap(900) }; nap(2500) }
+
+    @Test fun d_editingAndUndo() { fresh(); val n = main { L.home.apps().size }; val k = main { Apps.all.first().key }
+        main { L.add(k) }; assertEquals(n + 1, main { L.home.apps().size }); main { L.undo() }; assertEquals(n, main { L.home.apps().size })
+        val i = main { L.home.pages[0].items.first { it.isApp } }; nap(500); main { L.startDrag(i, 200f, 300f) }; nap(300); main { val g = L.geo; L.moveDrag(g.mx + g.cw * 1.5f, g.top + g.ch * (g.rows - .5f), 10f) }; nap(500); main { L.endDrag() }; until("drop") { L.D == null }; main { L.setEdit(false) }; assertEquals(n, main { L.home.apps().size })
+    }
+
+    @Test fun e_pinsAndDecoy() { fresh(); val mine = main { L.home.json().toString() }
+        var done = 0; main { Locks.choose(false, "4826") { done++ } }; until("pin") { done == 1 }; main { Locks.choose(true, "9173") { done++ } }; until("decoy pin") { done == 2 }
+        var r: Locks.Try? = null; fun check(p: String): Locks.Try { r = null; main { Locks.check(p) { r = it } }; until("check") { r != null }; return r!! }
+        assertEquals(Locks.Try.OK, check("4826")); assertEquals(Locks.Try.NO, check("1111")); assertEquals(Locks.Try.DECOY, check("9173"))
+        val app = main { L.home.apps().map { it.app }.first { !L.isSelf(it) } }; main { Locks.setLocked(setOf(app)); L.openApp(app, null) }; nap(700); main { assertNotNull("asks for the PIN", L.topWin?.pad); L.closeAll() }
+        main { Locks.enter() }; shot("decoy"); main { assertTrue(Locks.decoy); assertFalse(Locks.hasDecoy); assertNotEquals(mine, L.home.json().toString()) }; assertEquals(Locks.Try.EXIT, check("4826")); main { Locks.leave() }; nap(500); assertEquals(mine, main { L.home.json().toString() })
+    }
+
+    @Test fun f_backupThereAndBack() { fresh(); val f = File(act.cacheDir, "t.flbackup"); main { L.set("cols", 5) }; val was = main { L.home.apps().map { it.app } }
+        var ok: Boolean? = null; main { Backup.save(act, Uri.fromFile(f), "long enough".toCharArray()) { ok = it } }; until("save", 30_000) { ok != null }; assertTrue(ok!!)
+        main { L.home.pages.clear(); L.home.pages += Page(); L.home.dock.clear(); Store.changed(); L.set("cols", 7); Backup.open(act, Uri.fromFile(f)) {} }; until("password") { Backup.locked != null }
+        var bad = false; main { Backup.unlock(act, "nope nope".toCharArray()) { bad = true } }; until("wrong password", 30_000) { bad }; main { Backup.unlock(act, "long enough".toCharArray()) { fail() } }; until("question", 30_000) { L.ask != null }
+        main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }; assertEquals(was, main { L.home.apps().map { it.app } }); assertEquals(5, main { Store.int("cols") }); assertTrue(main { Backup.copies().isNotEmpty() })
+    }
+
+    /** A made-up backup in the layout of another launcher. */
+    @Test fun g_importFromAnotherLauncher() { fresh(); val db = File(act.cacheDir, "made.db").also { it.delete() }; val apps = main { Apps.all.filter { it.user == Apps.me }.take(6) }
+        SQLiteDatabase.openOrCreateDatabase(db, null).use { d ->
+            d.execSQL("CREATE TABLE favorites (_id INTEGER PRIMARY KEY, title TEXT, intent TEXT, container INTEGER, screen INTEGER, cellX REAL, cellY REAL, spanX REAL, spanY REAL, itemType INTEGER, appWidgetProvider TEXT)")
+            fun go(a: App) = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.pkg, a.cls).toUri(Intent.URI_INTENT_SCHEME)
+            fun row(id: Int, t: String, i: String?, c: Int, x: Int, y: Int, ty: Int) = d.execSQL("INSERT INTO favorites VALUES (?,?,?,?,0,?,?,1,1,?,NULL)", arrayOf<Any?>(id, t, i, c, x, y, ty))
+            row(1, "", go(apps[0]), -101, 0, 0, 0); row(2, "", go(apps[1]), -100, 1, 2, 0); row(3, "Mine", null, -100, 0, 0, 2); row(4, "", go(apps[2]), 3, 0, 0, 0); row(5, "", go(apps[3]), 3, 1, 0, 0)
+        }
+        val zip = File(act.cacheDir, "made.novabackup"); ZipOutputStream(zip.outputStream()).use { z -> z.putNextEntry(ZipEntry("nova.db")); db.inputStream().use { it.copyTo(z) }; z.closeEntry() }
+        main { Backup.open(act, Uri.fromFile(zip)) {} }; until("question") { L.ask != null }; shot("import"); main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }
+        main { assertEquals(listOf(apps[0].key), L.home.dock.map { it.app }); val f = L.home.pages[0].items.first { it.isFolder }; assertEquals("Mine", f.name); assertEquals(listOf(apps[2].key, apps[3].key), f.items.map { it.app }); assertTrue(L.home.pages[0].items.any { it.app == apps[1].key }) }
+    }
+}
