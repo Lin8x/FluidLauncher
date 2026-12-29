@@ -148,7 +148,7 @@ class ScreensTest {
         fun lay() = main { L.home.pages.clear(); L.home.pages += Page(mutableListOf(Item.folder("Folder", a.map { Item.app(it) })).also { l -> l += a.take(4).map { Item.app(it) } }); Store.changed(); L.home.pages[0].items.map { it.id } }
         fun faces(ids: List<String>): List<IntArray> { nap(1500); val b = ui.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false); return ids.map { id -> val r = main { L.rectOf(id)!! }; val d = L.den; val w = (r.w * d).toInt(); val h = (r.h * d).toInt(); IntArray(w * h).also { b.getPixels(it, 0, w, (r.x * d).toInt(), (r.y * d).toInt(), w, h) } } }
         fun same(x: IntArray, y: IntArray) = x.indices.count { i -> listOf(16, 8, 0).all { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) < 24 } } / x.size.toFloat()
-        val want = faces(lay()); shot("icons-1-right"); main { Apps.lose() }; val ids = lay(); faces(ids); shot("icons-2-not-read-yet"); main { Apps.refresh(null) }; until("the apps") { Apps.ready }; val got = faces(ids); shot("icons-3-after")
+        val want = faces(lay()); shot("icons-1-right"); main { Apps.lose() }; val ids = lay(); faces(ids); main { assertEquals("no wrong name meanwhile", "", L.nameOf(a[0])) }; shot("icons-2-not-read-yet"); main { Apps.refresh(null) }; until("the apps") { Apps.ready }; val got = faces(ids); shot("icons-3-after")
         want.zip(got).forEachIndexed { i, (x, y) -> assertTrue("icon $i is right again: ${same(x, y)}", same(x, y) > .97f) }
     }
     /** Widgets go where you put them, over icons that make room, and onto each other as a stack. */

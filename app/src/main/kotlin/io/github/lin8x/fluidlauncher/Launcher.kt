@@ -86,7 +86,7 @@ object Launcher {
 
     // ---------- names and lists ----------
     fun custom(k: String): Map<String, Any> { Store.rev; return Store.world.custom[k].orEmpty() }
-    fun nameOf(k: String): String { Apps.all; val a = Apps.by[k]; return custom(k)["name"] as? String ?: a?.label ?: t("Not installed") }
+    fun nameOf(k: String): String { Apps.all; val a = Apps.by[k]; return custom(k)["name"] as? String ?: a?.label ?: if (Apps.ready) t("Not installed") else "" }
     fun visible(): List<App> { Store.rev; Locks.version; val w = Store.world; return Apps.all.filter { it.key !in w.hidden && Locks.sees(it.key) } }
     fun isSelf(k: String) = act != null && Apps.by[k]?.pkg == act!!.packageName
     fun sorted(l: List<App>): List<App> { val u = Store.world.used; return when (Store.str("libSort")) { "Most used" -> l.sortedByDescending { u[it.key] ?: 0 }; "Newest" -> l.sortedByDescending { it.added }; "Color" -> l.sortedBy { Icons.hue(it) }; else -> l.sortedBy { nameOf(it.key).lowercase() } } }
