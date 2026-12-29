@@ -3,6 +3,30 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-29
+
+
+### Features
+
+- icon: New app icon, home tile lifted off the grid (8981681)
+
+### Fixes
+
+- setup: Buttons work with a moving finger, show the app icon at once, and add animations (53cf5ed)
+- Draw symbols and the setup icon correctly (c57087b)
+- scripts: Release.sh looks at the build of the commit, not at an emulator run (cc2a561)
+- settings: Draw the hue slider as a picture, which a graphics driver can't trip over (07912c3)
+
+### Docs
+
+- Mention the new icon in the 0.1.1 notes, and check it in the setup test (62f2447)
+- Mention the settings page fix in the 0.1.1 notes (0ad9158)
+
+### Other
+
+- Say why the app didn't open in the setup test (6f4c5c0)
+- Check the icon colors on their own, on two Android versions (2d23f57)
+
 ## [0.1.0] - 2026-12-29
 
 

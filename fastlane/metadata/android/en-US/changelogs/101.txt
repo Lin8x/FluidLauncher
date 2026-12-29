@@ -1,0 +1,8 @@
+First-time setup, fixed, and a new app icon.
+- A new app icon: a home tile lifted off the grid, in six colors
+- Buttons work again. A tap was lost when your finger moved even slightly, in setup, menus, questions and the PIN pad
+- The app icon shows from the first moment
+- Setup has animations
+- 47 small symbols that were drawn wrong are right again, such as the close and check marks
+- The "Wallpaper and colors" settings page no longer risks a crash on some graphics drivers
+- 
