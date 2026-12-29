@@ -172,7 +172,8 @@ fun crossBox(it: Item, f: Box4, ic: Float) = if (it.isWidget || it.big) Box4(f.x
 @Composable private fun Slot(it: Item, f: Box4, ghost: Boolean) {
     val e = follow(Launcher.edit, "menu"); val on by remember { derivedStateOf { e.x > .01f } }; if (!on || (it.isWidget || it.big) && !ghost) return; val c = if (Pal.lightWall) Color.Black.copy(alpha = .35f) else Color.White.copy(alpha = .5f); val r = Store.int("widgetRadius")
     val wide = it.isWidget || it.big; val d = if (wide) 2f else f.w * .08f
-    Box(Modifier.offset((f.x - d).dp, (f.y - d).dp).size((f.w + d * 2).dp, (f.h + d * 2).dp).graphicsLayer { val s = 1.25f - .25f * e.x; scaleX = s; scaleY = s; alpha = (e.x * if (ghost) 1f else .75f).coerceIn(0f, 1f) }.drawBehind { val cr = CornerRadius(if (wide) r.dp.toPx() else size.width * .28f); if (ghost) drawRoundRect(Color.White.copy(alpha = .2f), cornerRadius = cr); drawRoundRect(c, cornerRadius = cr, style = Stroke(1.5.dp.toPx())) })
+    // Drawn past its own edges: a box larger than the place in the dock would be squeezed and sit beside the icon.
+    Box(Modifier.offset(f.x.dp, f.y.dp).size(f.w.dp, f.h.dp).graphicsLayer { val s = 1.25f - .25f * e.x; scaleX = s; scaleY = s; alpha = (e.x * if (ghost) 1f else .75f).coerceIn(0f, 1f) }.drawBehind { val o = d.dp.toPx(); val at = Offset(-o, -o); val sz = Size(size.width + o * 2, size.height + o * 2); val cr = CornerRadius(if (wide) r.dp.toPx() else sz.width * .28f); if (ghost) drawRoundRect(Color.White.copy(alpha = .2f), at, sz, cr); drawRoundRect(c, at, sz, cr, Stroke(1.5.dp.toPx())) })
 }
 
 /** Changes how an icon looks and sits under a finger. */

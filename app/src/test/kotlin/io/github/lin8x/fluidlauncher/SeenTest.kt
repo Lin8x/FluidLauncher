@@ -31,5 +31,9 @@ class SeenTest {
         assertEquals(5, m.cols); assertEquals(listOf(0, 1, 304), m.home.pages[0].items.map { it.cell }.sortedBy { it }); assertEquals(1, m.home.dock.size)
     }
 
+    @Test fun aSinglePageHasItsDockAtTheBottom() {
+        val m = made(listOf(listOf(at(0, 0, "a/A"), at(1, 5, "b/B"), dock(0, "d/1"), dock(3, "d/2")))); assertEquals(listOf("d/1", "d/2"), m.home.dock.map { it.app }); assertEquals(2, m.home.pages[0].items.size)
+    }
+
     @Test fun nothingSeen() { val m = made(listOf(emptyList())); assertEquals(0, m.apps); assertEquals(1, m.home.pages.size) }
 }

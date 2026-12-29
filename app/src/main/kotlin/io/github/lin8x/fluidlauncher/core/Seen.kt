@@ -29,10 +29,11 @@ object SeenPages {
     /** Distance between neighbors: the smallest step between centers, divided when it is so wide that places in between must be empty. */
     private fun step(l: List<Float>, least: Float, size: Float): Float? { val s = l.sorted(); var m = Float.MAX_VALUE; for (i in 1 until s.size) { val d = s[i] - s[i - 1]; if (d > least) m = minOf(m, d) }; return if (m == Float.MAX_VALUE) null else m / (m / (max(size, least) * 1.2f)).roundToInt().coerceAtLeast(1) }
 
-    /** [W] and [H] are the size of the screen. Things at the same place on every page are the dock. */
+    /** [W] and [H] are the size of the screen. Things at the same place on every page are the dock. With a single page, it's the row at the very bottom. */
     fun rows(pages: List<List<Seen>>, W: Float, H: Float): Pair<List<OldRow>, OldLook> {
         val every = if (pages.size > 1) pages.map { p -> p.map { it.sign }.toSet() }.reduce { a, b -> a intersect b } else emptySet()
-        fun docked(s: Seen) = !s.widget && (s.dock || s.sign in every && s.cy > H * .6f)
+        val lone = pages.size == 1 && pages[0].none { it.dock }
+        fun docked(s: Seen) = !s.widget && (s.dock || s.sign in every && s.cy > H * .6f || lone && s.cy > H * .86f)
         val dock = pages.flatten().filter(::docked).distinctBy { it.sign }.sortedWith(compareBy({ (it.cy / (H * .06f)).roundToInt() }, { it.cx })); val left = pages.map { p -> p.filter { !docked(it) } }
         val icons = left.flatten().filter { !it.widget }; val small = minOf(W, H) * .1f
         val iw = icons.maxOfOrNull { it.w } ?: 0f; val ih = icons.maxOfOrNull { it.h } ?: 0f

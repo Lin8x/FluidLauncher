@@ -129,7 +129,7 @@ object Backup {
     /** The installed app an entry of another launcher stands for. */
     private fun find(k: String): String? { if (k in Apps.by) return k; if (k.startsWith("s:")) return null; val p = k.substringBefore('/'); return Apps.all.firstOrNull { it.pkg == p && it.shortcut == null && it.user == Apps.me }?.key }
 
-    private fun count(h: Home) = t("%s pages, %s apps and %s folders.", h.pages.size, h.apps().size, (h.dock + h.pages.flatMap { it.items }).count { it.isFolder })
+    private fun count(h: Home) = h.pages.size.let { p -> val a = h.apps().size; val f = (h.dock + h.pages.flatMap { it.items }).count { it.isFolder }; listOfNotNull(if (p == 1) t("1 page") else t("%s pages", p), if (a == 1) t("1 app") else t("%s apps", a), if (f == 0) null else if (f == 1) t("1 folder") else t("%s folders", f)).joinToString() + "." }
 
     private fun offer(o: JSONObject, dir: File?, then: () -> Unit) {
         val w = o.optJSONObject("world")?.let { World.of(it) }; val code = readCode(o.toString()); if (w == null || code == null) return Launcher.toast(t("That isn't a backup this app can read"))
@@ -150,7 +150,7 @@ object Backup {
 
     private fun offer(m: Moved, pack: String, wall: File?, then: () -> Unit) {
         Launcher.hideToast(); if (m.apps + m.widgets == 0) return Launcher.toast(t("Nothing in that backup fits this phone")); val old = Launcher.act?.cacheDir?.let { File(it, "restore") }
-        val more = (if (m.widgets > 0) " " + t("%s widgets keep their place. Tap each one to turn it on.", m.widgets) else "") + if (m.missing.isNotEmpty()) " " + t("Not on this phone, so left out: %s.", m.missing.take(5).joinToString() + if (m.missing.size > 5) " " + t("and %s more", m.missing.size - 5) else "") else ""
+        val more = (if (m.widgets > 0) " " + if (m.widgets == 1) t("1 widget keeps its place. Tap it to turn it on.") else t("%s widgets keep their place. Tap each one to turn it on.", m.widgets) else "") + if (m.missing.isNotEmpty()) " " + t("Not on this phone, so left out: %s.", m.missing.take(5).joinToString() + if (m.missing.size > 5) " " + t("and %s more", m.missing.size - 5) else "") else ""
         Launcher.ask(t("Bring this over?"), count(m.home) + more + " " + t("It replaces your pages and dock. Your wallpaper comes too. The rest of your look and your gestures stay, and a copy of what you have now is kept."), Btn(t("Bring it over")) {
             // The wallpaper in the backup, or else the one the phone has now, which is what was behind the old home screen.
             val c = Launcher.act?.applicationContext; Store.put("wallpaper", "Phone's own"); Store.remember("moved", if (Launcher.setup != null) "1" else null)

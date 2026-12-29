@@ -101,7 +101,7 @@ class ScreensTest {
         sh("am start -n ${cn.flattenToShortString()}"); nap(2500); shot("copy-1-before"); main { L.ask = null; Copier.wait(cn) {} }
         sh("settings put secure enabled_accessibility_services $me/io.github.lin8x.fluidlauncher.CopyService"); sh("settings put secure accessibility_enabled 1"); nap(1500); shot("copy-2-during")
         until("the copy", 90_000) { L.ask != null }; shot("copy-3-question"); assertFalse("still switched on", sh("settings get secure enabled_accessibility_services").contains("CopyService"))
-        main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }; shot("copy-4-after"); main { assertTrue("no apps came over", L.home.apps().isNotEmpty()) }
+        main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }; shot("copy-4-after"); main { assertTrue("no apps came over", L.home.apps().isNotEmpty()); assertTrue("no dock came over", L.home.dock.isNotEmpty()) }
     }
 
     /** A folder in the dock and one on the page: editing, opening and closing them, slowly enough to take pictures. */
@@ -116,7 +116,9 @@ class ScreensTest {
     @Test fun j_installing() { fresh(); val a = main { L.home.pages[0].items.first { it.isApp && !L.isSelf(it.app) }.app }; val b = main { L.home.dock.last { it.isApp }.app }; val f = main { Item.folder("Apps", listOf(a, b).map { Item.app(it) }).also { L.home.pages[0].items.add(it); Store.changed() } }; assertTrue(f.isFolder)
         main { Installs.show(a.substringBefore('/'), 0f); Installs.show(b.substringBefore('/'), .35f) }; shot("install-1"); main { Installs.show(a.substringBefore('/'), .85f) }; shot("install-2"); main { Installs.show(a.substringBefore('/'), null); Installs.show(b.substringBefore('/'), null) }; shot("install-3")
         val p = a.substringBefore('/'); val id = Regex("\\[(\\d+)]").find(sh("pm install-create -r -p $p"))?.groupValues?.get(1)
-        if (id != null) { Thread { sh("sh -c 'sleep 6 | pm install-write -S 50000000 $id base -'") }.start(); val end = SystemClock.elapsedRealtime() + 5000; var on = false; while (!on && SystemClock.elapsedRealtime() < end) { on = main { Installs.of(p) != null }; nap(100) }; android.util.Log.i("FluidTest", "a real install session shows: $on"); sh("sh -c 'echo $on > /sdcard/fl/install-real.txt'"); sh("pm install-abandon $id") }
+        assertNotNull("no install session", id); val (o, w) = ui.executeShellCommandRw("pm install-write -S 50000000 $id base -"); val to = ParcelFileDescriptor.AutoCloseOutputStream(w)
+        try { val part = ByteArray(1_000_000); Thread { runCatching { repeat(25) { to.write(part) }; to.flush() } }.start(); until("a real install shows") { (Installs.of(p) ?: 0f) > .1f }; shot("install-4-real") } finally { runCatching { to.close() }; o.close(); sh("pm install-abandon $id") }
+        until("it stops showing") { Installs.of(p) == null }; assertTrue("the app is still there", main { a in Apps.by })
     }
     @Test fun k_findingTheCity() { main { L.closeAll(); Store.remember("setup", null); Setup.start(); Setup.to("4", 1) }; sh("pm grant ${act.packageName} android.permission.ACCESS_COARSE_LOCATION"); main { Perms.rev++; Setup.here = Weather.Place("Springfield", 39.8, -89.6) }; nap(700); main { Setup.seeking = false; Setup.lost = false; Setup.here = Weather.Place("Springfield", 39.8, -89.6) }; shot("city-1-found")
         main { Setup.typed = true; Setup.city = "Springfield"; Setup.found = listOf("Springfield, Missouri, US", "Springfield, Illinois, US", "Springfield, Massachusetts, US").map { Weather.Place(it, 39.8, -89.6) } }; shot("city-2-list"); main { Setup.typed = false; Setup.here = null; Setup.lost = true }; shot("city-3-lost"); main { Setup.to("bring", -1) }; shot("city-4-bring") }
