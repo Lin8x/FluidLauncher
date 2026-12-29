@@ -1,11 +1,11 @@
 {
   "name": "launcher",
-  "status": "draft",
+  "status": "approved",
   "artifact": "https://claude.ai/artifact/4o2Kpjm7FsPEZu59Z1WiKn",
-  "approved_on": null,
-  "approved_version": null,
+  "approved_on": "2026-12-29",
+  "approved_version": "0.1.0",
   "approved_commit": null,
-  "stands_for": [],
+  "stands_for": ["app/src/main/kotlin/io/github/lin8x/fluidlauncher/ui"],
   "superseded_by": null,
-  "notes": "Draft 5: first-run setup that asks for permissions one at a time, a Permissions page, and prompts in context; plus the app locks and decoy mode of draft 4. The maintainer likes the look; waiting for approval and an icon choice."
+  "notes": "Approved on 2026-12-29 to build and release, with import of layouts from other launchers added (.novabackup and .lawnchairbackup files). App icon: the \"lifted\" concept for now."
 }
