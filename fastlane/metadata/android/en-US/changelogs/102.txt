@@ -1,0 +1,6 @@
+Your old home screen comes over properly, and FluidLauncher stays your home screen.
+- Swiping up no longer lands on your other home screen once FluidLauncher is your home app. If it isn't yet, it offers to change that
+- Imports keep their grid and wallpaper when you pick a look during setup, and copying a home screen brings the dock too
+- Setup finds the other launchers on your phone and offers to copy from them
+- Setup finds your city by itself and asks if it's right
+- Swipi

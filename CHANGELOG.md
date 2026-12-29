@@ -3,6 +3,28 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-29
+
+
+### Features
+
+- Calmer dragging, and swiping down can open the phone's quick settings (f6863de)
+
+### Fixes
+
+- One home window, setup that carries on, imports that keep their grid and wallpaper, install progress on icons (faa2e31)
+- Turning pages no longer vibrates unless you turn that on (5286da2)
+- Outlines sit exactly around dock icons, copying recognizes the dock, clearer counts (60af4fa)
+- Outlines stay whole and centered while editing; tests ignore the emulator's own freezes (412a79d)
+- A quick swipe counts from where it began, also on a slow frame (83039ec)
+
+### Other
+
+- An install as a store does it, with its size (9047677)
+- Close freeze windows of the emulator's own apps (becc80d)
+- Split a line the compiler can't read (7991010)
+- Run the drag and swipe tests, restart the emulator's launcher first (16189f9)
+
 ## [0.1.1] - 2026-12-29
 
 
