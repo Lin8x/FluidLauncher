@@ -29,7 +29,7 @@ step "Script checks"
 ./scripts/lint.sh --scripts >/dev/null || die "the scripts have problems: ./scripts/lint.sh --scripts"
 [[ "$(./scripts/version.sh)" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || die "VERSION isn't a version"
 if have jq; then
-  ./scripts/mockup-status.sh --json | jq -e 'type == "array"' >/dev/null || die "mockup-status.sh --json isn't valid JSON"
+  ./scripts/mockup-status.sh --json | jq -e '.mockups | type == "array"' >/dev/null || die "mockup-status.sh --json isn't valid JSON"
   ./scripts/status.sh --no-fetch --offline --json | jq -e '.local.version' >/dev/null || die "status.sh --json isn't valid JSON"
 fi
 ok "scripts"
