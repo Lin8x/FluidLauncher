@@ -86,14 +86,41 @@ def icons(apk):
         for c in ("Mint", "Blue"): step(c, "Icon color", f"icon-{c.lower()}")
 
 
+def look(): step("Start", "Bring your home screen over"); step("Set up as new", "Pick a look")
+
+
+def windows():
+    """The launcher's windows, each with what kind of task it is in: home, or standard for an ordinary app."""
+    kind = ""; out = []
+    for l in adb("shell", "dumpsys activity activities").splitlines():
+        m = re.search(r"\* Task\{.*?type=(\w+)", l); kind = m[1] if m else kind
+        if re.search(r"\* Hist .*" + APP + r"/.*MainActivity", l) or re.search(r"\* Hist .*" + APP + r"/\.Icon", l): out.append(kind)
+    return out
+
+
+def home(apk):
+    """Choosing the home app must not start setup again, and must leave one window: the home screen."""
+    print("== becoming the home app"); fresh(apk); look()
+    for t in ("Choose how it moves", "Show what's waiting"): step("Next", t)
+    for t in ("Find people in search", "Weather where you are", "Make it your home screen"): step("Not now", t)
+    tap("Choose home app"); time.sleep(2.5); tap("FluidLauncher"); time.sleep(1); tap("Set as default"); time.sleep(4); shot("home-chosen")
+    def check(ok, what): print(("ok   " if ok else "BAD  ") + what, flush=True); ok or bad.append(what)
+    check(sees("You're ready", 6), "setup goes on after choosing the home app"); check(windows() == ["home"], f"one window, the home screen: {windows()}")
+    tap("Go to my home screen"); time.sleep(3); shot("home-1"); adb("shell", f"am start -n {APP}/.MainActivity"); time.sleep(3); check(windows() == ["home"], f"opened from its icon it is still the home screen: {windows()}"); shot("home-2")
+    adb("shell", f"am start -a android.intent.action.APPLICATION_PREFERENCES -n {APP}/.MainActivity"); check(sees("Wallpaper and colors", 8), "its settings open from the phone's settings"); shot("home-3")
+    adb("shell", "input keyevent KEYCODE_HOME"); time.sleep(2); check(not find("Wallpaper and colors"), "home closes them")
+    adb("shell", "am start -a android.settings.SETTINGS"); time.sleep(2); adb("shell", "input keyevent KEYCODE_HOME"); time.sleep(2); check(not find("Skip setup") and windows() == ["home"], f"home comes back from another app: {windows()}"); shot("home-4")
+    adb("shell", f"am force-stop {APP}"); adb("shell", "input keyevent KEYCODE_HOME"); time.sleep(4); check(not find("Skip setup"), "setup stays done after a restart"); shot("home-5")
+
+
 def walk(apk):
     print(f"== {apk}"); fresh(apk, False)
     for i in range(6): shot(f"open-{i}")
     if not sees("Welcome to FluidLauncher", 5) and not start(): return
     time.sleep(1); shot("hi")
-    step("Bring my home screen over", "Bring your setup over", "bring"); step("Copy your current home screen", "Copy the home screen of", "copy-question"); step("Not now", "Bring your setup over"); step("Back", "Welcome to FluidLauncher")
-    step("Bring my home screen over", "Set up as new"); step("Set up as new", "Pick a look")
-    step("Back", "Welcome to FluidLauncher"); step("Start", "Pick a look", "0-look"); step("Soft squares", "Next"); step("Signature", "Next"); step("Dark", "Next", "0-dark"); step("Light", "Next"); step("System", "Next")
+    step("Start", "Bring your home screen over", "bring"); other = next((w for w, _, _ in nodes() if w.startswith("Copy from ")), "Copy from"); step(other, "Copy the home screen of", "copy-question"); step("Not now", "Bring your home screen over"); step("Back", "Welcome to FluidLauncher")
+    look()
+    step("Back", "Welcome to FluidLauncher"); look(); shot("0-look"); step("Keep mine", "Next"); step("From the look", "Next"); step("Soft squares", "Next"); step("Signature", "Next"); step("Dark", "Next", "0-dark"); step("Light", "Next"); step("System", "Next")
     step("Next", "Choose how it moves", "1-feel"); step("Snappy", "Next"); step("Fluid", "Next"); step("Swipe up", "Next"); step("Both", "Next")
     step("Next", "Show what's waiting", "2-badges"); step("Back", "Choose how it moves"); step("Next", "Show what's waiting")
     if tap("Allow"):  # the phone's own settings page
@@ -104,14 +131,17 @@ def walk(apk):
         if there: step("Allow", "Weather where you are", "4-weather")
     else: bad.append("Allow (contacts)")
     if tap("Allow"):
-        there = sees("location", 6) and not find("Not now"); print(("ok   " if there else "BAD  ") + "'Allow' asks for the location"); there or bad.append("Allow (location)"); shot("4-ask"); adb("shell", "input keyevent KEYCODE_BACK"); time.sleep(1.5)
+        there = sees("approximate location", 6); print(("ok   " if there else "BAD  ") + "'Allow' asks for the location"); there or bad.append("Allow (location)"); shot("4-ask")
+        if there:
+            step("While using the app", "Finding your city", "4-finding"); done = any(sees(w, 9) for w in ("Are you in", "Found your area", "Your city couldn't be found")); print(("ok   " if done else "BAD  ") + "it says which city it found"); done or bad.append("finding the city"); time.sleep(3); shot("4-found")
+            if find("Type another city"): step("Type another city", "pick it from the list", "4-type")
     step("Not now", "Make it your home screen", "5-home")
     if tap("Choose home app"):
         time.sleep(2.5); there = not find("Not now"); print(("ok   " if there else "BAD  ") + "'Choose home app' opens the phone's question"); there or bad.append("Choose home app"); shot("5-ask"); adb("shell", "input keyevent KEYCODE_BACK"); time.sleep(1.5)
     step("Not now", "You're ready", "end"); tap("Go to my home screen"); time.sleep(2.5); gone = not find("Go to my home screen"); print(("ok   " if gone else "BAD  ") + "'Go to my home screen' closes setup"); gone or bad.append("Go to my home screen"); shot("home")
     again(); tap("Skip setup"); time.sleep(2.5); gone = not find("Skip setup"); print(("ok   " if gone else "BAD  ") + "'Skip setup' closes setup"); gone or bad.append("Skip setup")
     for label, then in (("Lock private apps", "App locks"), ("Set up decoy mode", "Decoy"), ("Check permissions", "Permissions")):
-        again(); step("Start", "Pick a look")
+        again(); look()
         for t in ("Choose how it moves", "Show what's waiting"): step("Next", t)
         for t in ("Find people in search", "Weather where you are", "Make it your home screen", "You're ready"): step("Not now", t)
         step(label, then, "after-" + label.split()[0].lower())
@@ -124,6 +154,6 @@ def walk(apk):
 a = argparse.ArgumentParser(); a.add_argument("apk"); a.add_argument("--before"); a.add_argument("--icons", action="store_true", help="only the icon color setting"); o = a.parse_args()
 if o.before: before(o.before)
 os.makedirs(OUT, exist_ok=True); log = subprocess.Popen(["adb", "logcat"], stdout=open(f"{OUT}/log.txt", "wb"), stderr=subprocess.DEVNULL)
-icons(o.apk)
-if not o.icons: walk(o.apk)
+if o.icons: icons(o.apk)
+if not o.icons: adb("emu", "geo", "fix", "-97.74", "30.27", ok=False); walk(o.apk); home(o.apk)
 log.terminate(); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)

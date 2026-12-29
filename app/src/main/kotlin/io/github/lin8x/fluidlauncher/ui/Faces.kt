@@ -54,8 +54,8 @@ object Clock {
     private var on = false
     private val got = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { if (i.action == Intent.ACTION_BATTERY_CHANGED) power(i) else now = LocalDateTime.now() } }
     private fun power(i: Intent) { val s = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1); level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / s; charging = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0 }
-    fun listen(c: Context, yes: Boolean) {
-        if (yes == on) return; on = yes
+    fun listen(ctx: Context, yes: Boolean) {
+        if (yes == on) return; on = yes; val c = ctx.applicationContext
         if (yes) { now = LocalDateTime.now(); c.registerReceiver(got, IntentFilter().apply { for (a in listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_DATE_CHANGED, Intent.ACTION_BATTERY_CHANGED)) addAction(a) }) } else c.unregisterReceiver(got)
     }
     val loc: Locale get() = Locale.getDefault()

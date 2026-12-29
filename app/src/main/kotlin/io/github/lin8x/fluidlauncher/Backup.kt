@@ -94,7 +94,7 @@ object Backup {
     private fun read(c: Context, then: () -> Unit, source: () -> InputStream) {
         val dir = File(c.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
         try {
-            var room = ROOM; val dbs = ArrayList<File>(); val prefs = HashMap<String, String>(); var info: OldLook? = null; var own: JSONObject? = null; var n = 0
+            var room = ROOM; val dbs = ArrayList<File>(); val prefs = HashMap<String, String>(); var info: OldLook? = null; var own: JSONObject? = null; var wall: File? = null; var n = 0
             fun InputStream.take(max: Long, to: java.io.OutputStream) { val b = ByteArray(1 shl 16); var left = minOf(max, room); while (true) { val k = read(b); if (k < 0) break; left -= k; room -= k; if (left < 0) throw IOException("too big"); to.write(b, 0, k) } }
             fun InputStream.bytes(max: Long) = java.io.ByteArrayOutputStream().also { take(max, it) }.toByteArray()
             ZipInputStream(source().buffered()).use { z -> while (n++ < 20_000) { val e = z.nextEntry ?: break; val name = e.name; if (e.isDirectory) continue; val last = name.substringAfterLast('/')
@@ -102,6 +102,7 @@ object Backup {
                     name == "backup.json" -> own = JSONObject(String(z.bytes(20L shl 20)))
                     own != null -> if (SAFE.matches(name)) { val f = File(dir, name); f.parentFile!!.mkdirs(); f.outputStream().use { o -> z.take(40L shl 20, o) } }
                     last.endsWith(".db") -> dbs += File(dir, "old${dbs.size}.db").also { f -> f.outputStream().use { o -> z.take(100L shl 20, o) } }
+                    last == "wallpaper.png" -> wall = File(dir, last).also { f -> f.outputStream().use { o -> z.take(60L shl 20, o) } }
                     last == "info.pb" -> info = OldBackup.info(z.bytes(1L shl 20))
                     last.endsWith(".xml") -> runCatching { prefs.putAll(OldBackup.prefs(z.bytes(8L shl 20))) }
                 }
@@ -109,7 +110,7 @@ object Backup {
             own?.let { o -> Launcher.main.post { offer(o, dir, then) }; return }
             val rows = dbs.firstNotNullOfOrNull { rows(it) }; if (rows == null) return say(t("That isn't a backup this app can read"))
             val look = OldBackup.look(prefs).let { p -> info?.let { i -> OldLook(i.cols, i.rows, i.dock, p.pack) } ?: p }; val byCell = info == null
-            Launcher.main.post { offer(OldBackup.convert(rows, look, byCell, ::find), look.pack, then) }
+            Launcher.main.post { offer(OldBackup.convert(rows, look, byCell, ::find), look.pack, wall, then) }
         } catch (e: Exception) { Log.w(TAG, "can't read the backup", e); say(t("The backup is damaged or not complete")) }
     }
 
@@ -145,13 +146,16 @@ object Backup {
     }
 
     /** What [Copier] saw on another home screen. */
-    fun moved(rows: List<OldRow>, look: OldLook, then: () -> Unit) = offer(OldBackup.convert(rows, look, false, ::find), "", then)
+    fun moved(rows: List<OldRow>, look: OldLook, then: () -> Unit) = offer(OldBackup.convert(rows, look, false, ::find), "", null, then)
 
-    private fun offer(m: Moved, pack: String, then: () -> Unit) {
+    private fun offer(m: Moved, pack: String, wall: File?, then: () -> Unit) {
         Launcher.hideToast(); if (m.apps + m.widgets == 0) return Launcher.toast(t("Nothing in that backup fits this phone")); val old = Launcher.act?.cacheDir?.let { File(it, "restore") }
         val more = (if (m.widgets > 0) " " + t("%s widgets keep their place. Tap each one to turn it on.", m.widgets) else "") + if (m.missing.isNotEmpty()) " " + t("Not on this phone, so left out: %s.", m.missing.take(5).joinToString() + if (m.missing.size > 5) " " + t("and %s more", m.missing.size - 5) else "") else ""
-        Launcher.ask(t("Bring this over?"), count(m.home) + more + " " + t("It replaces your pages and dock. Your look and gestures stay, and a copy of what you have now is kept."), Btn(t("Bring it over")) {
-            keep(); old?.deleteRecursively(); if (Launcher.edit) Launcher.editMode(false); Store.world.home = m.home; Store.remember("home", "1")
+        Launcher.ask(t("Bring this over?"), count(m.home) + more + " " + t("It replaces your pages and dock. Your wallpaper comes too. The rest of your look and your gestures stay, and a copy of what you have now is kept."), Btn(t("Bring it over")) {
+            // The wallpaper in the backup, or else the one the phone has now, which is what was behind the old home screen.
+            val c = Launcher.act?.applicationContext; Store.put("wallpaper", "Phone's own"); Store.remember("moved", if (Launcher.setup != null) "1" else null)
+            work.execute { val got = wall != null && c != null && Pics.keep(c, Uri.fromFile(wall), 2600, "wall.webp") != null; old?.deleteRecursively(); if (got) Launcher.main.post { Store.remember("photoN", System.currentTimeMillis().toString()); Launcher.set("wallpaper", "Your photo") } }
+            keep(); Launcher.act?.applied("wallpaper"); if (Launcher.edit) Launcher.editMode(false); Store.world.home = m.home; Store.remember("home", "1")
             Store.put("cols", m.cols); Store.put("rows", m.rows); Store.put("dockMax", m.dock); Store.put("dock", m.home.dock.isNotEmpty())
             // A grid bigger than this launcher allows can't keep the exact places, so icons flow in order instead.
             val same = Store.int("cols") == m.cols && Store.int("rows") == m.rows; Store.put("free", same); if (!same) m.home.pages.forEach { p -> p.items.forEach { it.cell = null } }

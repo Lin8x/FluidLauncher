@@ -36,7 +36,7 @@ class ScreensTest {
         until("apps") { Apps.ready && L.W > 0 && Store.memo["home"] != null }
     }
     @After fun close() { main { L.closeAll(); if (Locks.decoy) Locks.leave(); Locks.off(); Store.assign(emptyMap(), emptyMap()); act.finish() }; sh("wm size reset"); sh("wm density reset"); nap(500) }
-    private fun fresh() = main { L.closeAll(); L.setup = null; Store.remember("setup", "1"); Store.remember("seen", BuildConfig.VERSION_NAME); L.goPage(0) }
+    private fun fresh() = main { L.closeAll(); L.setup = null; Store.remember("setup", "1"); Store.remember("seen", BuildConfig.VERSION_NAME); Store.remember("homeAsk", java.time.LocalDate.now().toString()); L.goPage(0) }
 
     private class Size(val name: String, val w: Int, val h: Int, val dpi: Int)
     @Test fun a_everyScreenAtEverySize() {
@@ -103,4 +103,23 @@ class ScreensTest {
         until("the copy", 90_000) { L.ask != null }; shot("copy-3-question"); assertFalse("still switched on", sh("settings get secure enabled_accessibility_services").contains("CopyService"))
         main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }; shot("copy-4-after"); main { assertTrue("no apps came over", L.home.apps().isNotEmpty()) }
     }
+
+    /** A folder in the dock and one on the page: editing, opening and closing them, slowly enough to take pictures. */
+    @Test fun i_foldersStayInTheirPlace() { fresh(); val a = main { Apps.all.filter { it.user == Apps.me }.take(9).map { it.key } }
+        val f = main { L.home.dock.removeAt(0); val x = Item.folder("Dock", a.take(5).map { Item.app(it) }); L.home.dock.add(0, x); L.home.pages[0].items.add(2, Item.folder("Page", a.drop(4).map { Item.app(it) })); Store.changed(); x }; nap(900); shot("folder-1-home")
+        main { L.editMode(true) }; nap(600); shot("folder-2-edit"); main { val g = L.geo; assertTrue("pages start below the buttons", g.top >= L.inT + 50); L.openMenu(f, L.rectOf(f.id)!!) }; shot("folder-3-menu"); main { L.closeMenu(true) }
+        val r = main { L.rectOf(f.id)!!.also { L.startDrag(f, it.cx, it.cy) } }; shot("folder-4-held"); main { L.moveDrag(r.cx + 1, r.cy, 0f); L.endDrag() }; until("drop") { L.D == null }; main { val q = L.rectOf(f.id)!!; assertEquals(r.x, q.x, 1f); assertEquals(r.y, q.y, 1f) }
+        main { L.openFolder(f) }; nap(700); shot("folder-5-open-editing"); val i = f.items[0]; main { val q = L.folderRects[i.id]!!; L.startDrag(i, q.cx, q.cy) }; shot("folder-6-held-inside"); main { L.endDrag() }; until("drop") { L.D == null }
+        main { L.closeFolder() }; until("closed") { L.folder == null }; main { L.editMode(false) }; nap(600); main { L.set("speed", 20); L.openFolder(f) }; nap(4000); main { L.closeFolder() }; for (n in 0..7) sh("screencap -p /sdcard/fl/folder-7-closing-$n.png"); until("closed") { L.folder == null }; shot("folder-8-closed"); main { L.set("speed", 100) }
+    }
+    /** An app that is being installed, as a store would do it. */
+    @Test fun j_installing() { fresh(); val a = main { L.home.pages[0].items.first { it.isApp && !L.isSelf(it.app) }.app }; val b = main { L.home.dock.last { it.isApp }.app }; val f = main { Item.folder("Apps", listOf(a, b).map { Item.app(it) }).also { L.home.pages[0].items.add(it); Store.changed() } }; assertTrue(f.isFolder)
+        main { Installs.show(a.substringBefore('/'), 0f); Installs.show(b.substringBefore('/'), .35f) }; shot("install-1"); main { Installs.show(a.substringBefore('/'), .85f) }; shot("install-2"); main { Installs.show(a.substringBefore('/'), null); Installs.show(b.substringBefore('/'), null) }; shot("install-3")
+        val p = a.substringBefore('/'); val id = Regex("\\[(\\d+)]").find(sh("pm install-create -r -p $p"))?.groupValues?.get(1)
+        if (id != null) { Thread { sh("sh -c 'sleep 6 | pm install-write -S 50000000 $id base -'") }.start(); val end = SystemClock.elapsedRealtime() + 5000; var on = false; while (!on && SystemClock.elapsedRealtime() < end) { on = main { Installs.of(p) != null }; nap(100) }; android.util.Log.i("FluidTest", "a real install session shows: $on"); sh("sh -c 'echo $on > /sdcard/fl/install-real.txt'"); sh("pm install-abandon $id") }
+    }
+    @Test fun k_findingTheCity() { main { L.closeAll(); Store.remember("setup", null); Setup.start(); Setup.to("4", 1) }; sh("pm grant ${act.packageName} android.permission.ACCESS_COARSE_LOCATION"); main { Perms.rev++; Setup.here = Weather.Place("Springfield", 39.8, -89.6) }; nap(700); main { Setup.seeking = false; Setup.lost = false; Setup.here = Weather.Place("Springfield", 39.8, -89.6) }; shot("city-1-found")
+        main { Setup.typed = true; Setup.city = "Springfield"; Setup.found = listOf("Springfield, Missouri, US", "Springfield, Illinois, US", "Springfield, Massachusetts, US").map { Weather.Place(it, 39.8, -89.6) } }; shot("city-2-list"); main { Setup.typed = false; Setup.here = null; Setup.lost = true }; shot("city-3-lost"); main { Setup.to("bring", -1) }; shot("city-4-bring") }
+    /** Picking a look during setup leaves the grid of a home screen that was brought over alone. */
+    @Test fun l_looksKeepWhatWasBrought() { fresh(); main { Store.put("cols", 5); Store.put("rows", 7); Store.put("free", true); Store.put("wallpaper", "Phone's own"); useStyle(STYLES[2].set, STYLES[2].anim, null, false); assertEquals(5, Store.int("cols")); assertEquals(7, Store.int("rows")); assertTrue(Store.on("free")); assertEquals("Phone's own", Store.str("wallpaper")) }; shot("keep-look") }
 }

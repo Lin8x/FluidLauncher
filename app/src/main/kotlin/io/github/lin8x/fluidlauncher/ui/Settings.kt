@@ -231,7 +231,9 @@ fun doRow(id: String) { val c = L.act ?: return
     fun save() { val n = name.trim(); if (n.isEmpty()) return L.toast(t("Give your style a name first")); if (STYLES.any { it.name.equals(n, true) } || Store.styles.any { it.name.equals(n, true) }) return L.toast(t("That name is taken")); Store.saveStyles(Store.styles + Saved(n, Store.set.toMap(), Store.anim)); name = ""; L.toast(t("%s saved", n)) }
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Field(name, { name = it.take(24) }, t("Name"), Modifier.weight(1f)) { save() }; Box(Modifier.width(110.dp)) { Big(t("Save")) { save() } } }
 }
-fun useStyle(set: Map<String, Any>, anim: Map<String, Anim>, say: String?) { val now = set.toMutableMap(); for (k in listOf("textSize", "theme", "motion")) { val v = Store.set[k]; if (v != null) now[k] = v else if (k != "textSize") now.remove(k) }; if (say == null) L.assign(now, anim) else swapAll(now, anim, say) }
+/** What belongs to a home screen that was brought over. Picking a look during setup doesn't change it. */
+private val PLACES = listOf("cols", "rows", "free", "dockMax", "dockRows", "dock", "dockSearch", "wallpaper")
+fun useStyle(set: Map<String, Any>, anim: Map<String, Anim>, say: String?, places: Boolean = true) { val now = set.toMutableMap(); for (k in listOf("textSize", "theme", "motion")) { val v = Store.set[k]; if (v != null) now[k] = v else if (k != "textSize") now.remove(k) }; if (!places) for (k in PLACES) { val v = Store.set[k]; if (v != null) now[k] = v else now.remove(k) }; if (say == null) L.assign(now, anim) else swapAll(now, anim, say) }
 
 // ---------- what you changed ----------
 @Composable private fun ChangedPage() {

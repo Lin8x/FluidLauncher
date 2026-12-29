@@ -129,7 +129,7 @@ object Behind {
 }
 
 @Composable private fun PageView(i: Int, g: Geo) {
-    val L = Launcher; val v = L.pages.getOrNull(i) ?: return; val style = st("page"); val W = g.W
+    val L = Launcher; val up = follow(L.edit, "menu"); val v = L.pages.getOrNull(i) ?: return; val style = st("page"); val W = g.W
     Box(Modifier.offset(g.mx.dp, g.top.dp).size((if (g.side) g.aw else W - g.mx * 2).dp, max(1f, g.H - g.top).dp).graphicsLayer {
         val d = L.dist(i); val a = abs(d); val k = sz("page"); val p = density; compositingStrategy = CompositingStrategy.ModulateAlpha
         if (a >= 1.02f) { alpha = 0f; translationX = d * W * p; return@graphicsLayer }
@@ -146,7 +146,7 @@ object Behind {
             "Fade" -> { x = 0f; alpha = (1 - a).coerceIn(0f, 1f) }
             "Tornado" -> { x -= d * W * .8f; alpha = (1 - a * .9f).coerceIn(0f, 1f) }
         }
-        translationX = x * p
+        translationX = x * p; translationY += (lerp(g.rest, g.raised, up.x) - g.top) * p
     }.then(if (L.place != null) Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = .55f), size = Size(g.aw.dp.toPx(), g.ah.dp.toPx()), cornerRadius = CornerRadius(24.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f)))) } else Modifier)) {
         for (c in v.cells) key(c.item.id) { HomeItem(c.item, i, c.c * g.cw, c.r * g.ch, c.w * g.cw, c.h * g.ch, g.face(c.item, c.w, c.h), g, c, style) }
         if (v.cells.isEmpty() && L.n == 1 && Apps.ready && !L.edit) Column(Modifier.width(g.aw.dp).padding(top = (g.ah * .36f).dp, start = 24.dp, end = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Tx(t("No apps on this page yet"), 19f, w = 700, c = labelColor(), align = TextAlign.Center, shadow = labelShade()); Tx(t("Touch and hold anywhere to add widgets, or swipe up for All apps."), 15f, c = labelColor(), align = TextAlign.Center, shadow = labelShade()) }
@@ -189,7 +189,7 @@ fun shine(p: Float, style: String) = when (style) { "Dim" -> 1 - .38f * p.coerce
     k.face = f; k.box = Box4(x, y, w, h)
     DisposableEffect(it.id) { onDispose { if (k.owner === me && L.nodes[it.id] === k) L.nodes.remove(it.id) } }
     val ghost = L.D?.item?.id == it.id && L.D?.end == null || L.D?.let { d -> d.item.id == it.id && d.target == null } == true; val target = L.D?.target === it && L.D?.end == null
-    val away = ghost || L.wins.any { v -> v.item == it.id && v.zoom } || L.folder === it && L.folderStyle != "Popup window" || L.menu?.let { m -> !m.list && m.item.id == it.id } == true
+    val away = ghost || L.wins.any { v -> v.item == it.id && v.zoom } || L.menu?.let { m -> !m.list && m.item.id == it.id } == true
     val j = remember(it.id) { (it.id.hashCode() and 0xff) / 255f }; val name = titleOf(it); val edit = L.edit; val fx = st("editfx"); val press = st("press"); val tg = follow(target, "drag"); val eff = follow(edit, "menu")
     val bright = remember(k, press, fx) { { shine(k.press.x, press) * if (L.edit && fx == "Glow") 1 + .18f * pulse(j) * min(1.5f, sz("editfx")) else 1f } }; var focus by remember { mutableStateOf(false) }; val acc = Pal.acc; val inputs = androidx.compose.ui.platform.LocalInputModeManager.current
     val sys = it.isWidget && Widgets.isSys(it.now)
@@ -201,6 +201,8 @@ fun shine(p: Float, style: String) = when (style) { "Dim" -> 1 - .38f * p.coerce
         Slot(it, f, ghost)
         Box(Modifier.fillMaxSize().graphicsLayer {
             compositingStrategy = CompositingStrategy.ModulateAlpha; val d = density; transformOrigin = TransformOrigin((f.cx / w).coerceIn(0f, 1f), (f.cy / h).coerceIn(0f, 1f)); if (away) { alpha = 0f; return@graphicsLayer }
+            // An open folder fades into its icon, so it is never gone in between.
+            if (L.folder === it && L.folderStyle != "Popup window") alpha = 1 - smooth(L.fP.x * 4)
             val q = 1 - k.arr.x; if (q != 0f) { val s = sz("arrive"); val ax = (if (dock) g.dockBox.x else g.mx) + k.x.to + f.cx - g.W / 2; val ay = (if (dock) g.dockBox.y else g.top) + k.y.to + f.cy - g.H / 2; val a = (k.arr.x * 1.4f).coerceIn(0f, 1f)
                 when (st("arrive")) { "Fly in" -> { translationX = ax * .9f * s * q * d; translationY = ay * .9f * s * q * d; scaleX = 1 + .9f * s * q; scaleY = scaleX; alpha = a }; "Rise" -> { translationY = 120 * s * q * d; alpha = a }; "Wave" -> { translationY = -70 * s * q * d; rotationZ = -12 * s * q; alpha = a }; "Rain" -> translationY = -g.H * .8f * q * d
                     "Spin in" -> { rotationZ = -200 * s * q; scaleX = max(0f, 1 - q); scaleY = scaleX; alpha = a }; "Zoom out" -> { scaleX = 1 + 2 * s * q; scaleY = scaleX; alpha = a }; "Shuffle" -> { translationX = -ax * q * d; translationY = -ay * q * d; rotationZ = (if (k.at % 2 == 1) 40 else -40) * s * q; scaleX = 1 - .4f * q; scaleY = scaleX; alpha = a }; else -> alpha = a } }
@@ -290,7 +292,7 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
 
 @Composable private fun EditBar() {
     val L = Launcher; val p = follow(L.edit && L.place == null && L.folder == null && L.topWin == null, "menu"); val on by remember { derivedStateOf { p.x > .01f } }; val drop = L.D?.let { it.off && it.end == null } == true
-    if (!on && !drop) return; val y = max(4f, min(L.geo.top - 42, max(6f, (L.inT - 34) / 2))); val m = Modifier.fillMaxWidth().padding(start = (14 + L.inL).dp, end = (14 + L.inR).dp, top = y.dp)
+    if (!on && !drop) return; val y = L.inT + 4; val m = Modifier.fillMaxWidth().padding(start = (14 + L.inL).dp, end = (14 + L.inR).dp, top = y.dp)
     if (drop) Box(m.height(44.dp).clip(round(22)).background(Color(0xb8141418)), Alignment.Center) { Tx(t("Drop here to cancel"), 15f, w = 600, c = Color.White) }
     else Row(m.graphicsLayer { alpha = p.x.coerceIn(0f, 1f); translationY = -30 * (1 - p.x) * density }, Arrangement.SpaceBetween) {
         val c = Pal.onWall; @Composable fun B(s: String, id: String, f: () -> Unit) = Box(Modifier.own(id).heightIn(min = 38.dp).glass(round(20), if (Pal.lightWall) Color.White.copy(alpha = .5f) else Color.White.copy(alpha = .3f)).tap(f = f).padding(17.dp, 8.dp), Alignment.Center) { Tx(s, 15f, w = 600, c = c) }
@@ -298,7 +300,7 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
     }
 }
 @Composable private fun HintBar() { val L = Launcher; if (L.place == null) return; val p = rememberIn("menu")
-    Row(Modifier.fillMaxWidth().padding(14.dp, max(4f, L.geo.top - 48).dp, 14.dp, 0.dp).graphicsLayer { alpha = p.x.coerceIn(0f, 1f) }.own("hint").heightIn(min = 50.dp).clip(round(25)).background(Color(0xdb141418)).padding(start = 20.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Tx(t("Tap where it should go"), 16f, w = 500, c = Color.White); Quiet(t("Cancel"), c = Color(0xffffd08a)) { L.place = null } } }
+    Row(Modifier.fillMaxWidth().padding(14.dp, (L.inT + 4).dp, 14.dp, 0.dp).graphicsLayer { alpha = p.x.coerceIn(0f, 1f) }.own("hint").heightIn(min = 50.dp).clip(round(25)).background(Color(0xdb141418)).padding(start = 20.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Tx(t("Tap where it should go"), 16f, w = 500, c = Color.White); Quiet(t("Cancel"), c = Color(0xffffd08a)) { L.place = null } } }
 
 @Composable private fun ToastView() {
     val L = Launcher; val now = L.toast; var last by remember { mutableStateOf(now) }; if (now != null) last = now; val p = follow(now != null, "sheet"); val on by remember { derivedStateOf { p.x > .01f } }; val m = last; if (!on || m == null) return; val g = L.geo

@@ -22,7 +22,9 @@ class Geo(val W: Float, val H: Float, inT: Float, val inB: Float, inL: Float, in
     val side = s("dockPos").let { it == "Side" || it == "Automatic" && short && W > H }
     val unit = (min(W, H * if (short) 1.15f else 1f) / 390).coerceIn(.78f, if (big) 1.22f else 1.1f)
     val labels = b("labels"); private val lines = i("labelLines"); private val edge = max(inL, inR)
-    val top = max(if (tiny) 26f else if (short) 32f else 58 * (H / 844).coerceIn(.72f, 1f), inT + if (short) 4f else 10f) + if (short) 0f else i("padTop").toFloat()
+    /** Where the pages start: below the status bar, and while editing also below the Edit and Done buttons. */
+    val rest = max(if (tiny) 26f else if (short) 32f else 58 * (H / 844).coerceIn(.72f, 1f), inT + if (short) 4f else 10f) + if (short) 0f else i("padTop").toFloat()
+    val raised = max(rest, inT + 52); val top = if (edit) raised else rest
     val full = s("dockStyle") == "Full width"; val hasDock = b("dock")
     val gap = if (full) 0f else inB + max(0f, i("dockLift") * unit - if (inB > 0) 8f else 0f)
     val inset = if (full) 0f else max(i("dockInset") * unit, if (side) 0f else edge)
@@ -39,9 +41,9 @@ class Geo(val W: Float, val H: Float, inT: Float, val inB: Float, inL: Float, in
     val mx = (if (big) W * .06f else W * .04f) * i("margin") / 100f + edge
     val aw = W - mx * 2 - if (side) dock + 8 else 0f; val ah = H - top - (if (side) dots + inB else dock + dots) - i("padBottom")
     val cols = i("cols").takeIf { it > 0 } ?: if (big || side || W > 560) floor(aw / (want * 1.62f)).toInt().coerceIn(4, 9) else 4
-    val rows = i("rows").takeIf { it > 0 } ?: floor(ah / (want * if (labels) 1.56f else 1.4f)).toInt().coerceIn(2, if (big) 6 else 7)
+    val rows = i("rows").takeIf { it > 0 } ?: floor((ah + top - rest) / (want * if (labels) 1.56f else 1.4f)).toInt().coerceIn(2, if (big) 6 else 7)
     val cw = aw / cols; val ch = max(20f, ah / rows)
-    val icon = min(want, min(cw * .86f, ch * if (labels) (if (lines == 2) .6f else .7f) else .86f)).coerceAtLeast(16f)
+    val icon = min(want, min(cw * .86f, max(20f, (ah + top - rest) / rows) * if (labels) (if (lines == 2) .6f else .7f) else .86f)).coerceAtLeast(16f)
     val labelGap = i("labelGap") * unit; val labelSize = icon * .195f * i("labelSize") / 100f * textScale; val labelH = labelSize * 1.28f * lines
     val grid = Grid(cols, rows)
 

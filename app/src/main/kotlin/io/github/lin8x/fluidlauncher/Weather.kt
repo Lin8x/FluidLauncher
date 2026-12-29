@@ -2,7 +2,11 @@ package io.github.lin8x.fluidlauncher
 
 import android.content.Context
 import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -16,6 +20,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.function.Consumer
 import kotlin.math.roundToInt
 
 /** The weather from open-meteo.com, which needs no account. It gets a rough spot (about 10 km) and nothing else. */
@@ -53,11 +58,25 @@ object Weather {
         if (!Perms.has(c, Perms.LOCATION)) return null
         val lm = c.getSystemService(LocationManager::class.java)
         val l = try { lm.getProviders(true).mapNotNull { @Suppress("MissingPermission") lm.getLastKnownLocation(it) }.maxByOrNull { it.time } } catch (e: SecurityException) { null }
-        if (l == null) { ask(c, lm); return null }
+        if (l == null) { Store.memo["hereAt"]?.split(',')?.takeIf { it.size == 2 }?.let { return Place("", it[0].toDouble(), it[1].toDouble()) }; locate(c) { if (it != null) wanted(c, true) }; return null }
         val p = Place("", r1(l.latitude), r1(l.longitude)); if (Store.memo["hereFor"] != "${p.lat},${p.lon}") name(c, p); return p
     }
-    @Suppress("MissingPermission") private fun ask(c: Context, lm: LocationManager) { if (android.os.Build.VERSION.SDK_INT >= 30) runCatching { lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, null, c.mainExecutor) { if (it != null) wanted(c, true) } } }
-    private fun name(c: Context, p: Place) = work.execute { @Suppress("DEPRECATION") val n = runCatching { Geocoder(c).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull(); main.post { Store.remember("here", n); Store.remember("hereFor", "${p.lat},${p.lon}") } }
+
+    /** Finds where the phone is, roughly, and what the place is called. The name is empty when the phone can't tell. */
+    fun locate(c: Context, then: (Place?) -> Unit) {
+        if (!Perms.has(c, Perms.LOCATION)) return then(null)
+        val lm = c.getSystemService(LocationManager::class.java); var over = false; val stop = CancellationSignal()
+        fun got(l: Location?) { if (over) return; over = true; stop.cancel(); if (l == null) return then(null); val p = Place("", r1(l.latitude), r1(l.longitude)); Store.remember("hereAt", "${p.lat},${p.lon}"); name(c, p) { then(Place(it ?: "", p.lat, p.lon)) } }
+        try {
+            val on = lm.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }; val last = lm.getProviders(true).mapNotNull { @Suppress("MissingPermission") lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            if (last != null && System.currentTimeMillis() - last.time < 6 * 3600_000L || on.isEmpty()) return got(last)
+            // All of them at once: some phones only have satellites, others only the network.
+            var left = on.size; main.postDelayed({ got(last) }, 15_000)
+            for (p in on) { val one = Consumer<Location?> { l -> left--; if (l != null) got(l) else if (left == 0) got(last) }
+                val ok = runCatching { @Suppress("MissingPermission") if (Build.VERSION.SDK_INT >= 30) lm.getCurrentLocation(p, stop, c.mainExecutor, one) else @Suppress("DEPRECATION") lm.requestSingleUpdate(p, object : LocationListener { override fun onLocationChanged(l: Location) = one.accept(l); override fun onProviderDisabled(p: String) = one.accept(null); override fun onProviderEnabled(p: String) = Unit; @Deprecated("Android 10 calls it") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) = Unit }, Looper.getMainLooper()) }; if (ok.isFailure) one.accept(null) }
+        } catch (e: SecurityException) { Log.w(TAG, "no location", e); got(null) }
+    }
+    private fun name(c: Context, p: Place, then: (String?) -> Unit = {}) = work.execute { @Suppress("DEPRECATION") val n = runCatching { Geocoder(c).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull(); main.post { Store.remember("here", n); Store.remember("hereFor", "${p.lat},${p.lon}"); then(n) } }
     val shownPlace get() = city ?: Store.memo["here"] ?: t("Weather")
 
     /** Looks up a typed city. */

@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs some of the tests in ScreensTest on the connected phone or emulator and collects their pictures in build/smoke/fl/.
+#
+#   ./scripts/test-screens.sh h_copyTheOtherHomeScreen i_foldersStayInTheirPlace
+. "$(dirname "$0")/_lib.sh"
+[[ $# -gt 0 ]] || die "Name at least one test (see ScreensTest.kt)."
+adb="$(adb_bin)"; [[ -x "$adb" ]] || die "adb not found; run ./scripts/setup.sh"
+c=io.github.lin8x.fluidlauncher.ScreensTest; l=""; for t in "$@"; do l="$l${l:+,}$c#$t"; done
+"$adb" shell rm -rf /sdcard/fl >/dev/null 2>&1 || true
+rc=0; run ./gradlew --console=plain :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$l" || rc=$?
+mkdir -p build/smoke; "$adb" pull /sdcard/fl build/smoke/ >/dev/null 2>&1 || warn "no pictures from the tests"
+"$adb" logcat -d >build/smoke/log.txt 2>/dev/null || true
+exit "$rc"

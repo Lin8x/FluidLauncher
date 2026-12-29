@@ -32,13 +32,14 @@ import kotlin.math.min
 
 /** Where an open folder and the icons in it go. */
 private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
+    private val inT = Launcher.inT
     val c = Store.int("folderCols"); private val top = if (g.short) 2 else Store.int("folderRows"); private val rows = min(top, max(1, ceil(n / c.toFloat()).toInt())); val per = c * top; val pages = max(1, ceil(n / per.toFloat()).toInt())
     val cell = min(g.icon * 1.55f, min((g.W - 60) / c, g.H * (if (g.short) .62f else .6f) / max(rows, 2))); val ic = min(g.icon, cell * if (Store.on("folderNames")) .66f else .8f)
     val w = cell * c + 26; val h = cell * max(rows, if (pop) 1 else min(c, if (g.short) 2 else min(3, top))) + 30
-    val x = if (pop) (r.cx - w / 2).coerceIn(10f, max(10f, g.W - w - 10)) else (g.W - w) / 2; val y = if (pop) (r.cy - h / 2).coerceIn(60f, max(60f, g.H - h - 30)) else max(if (g.short) 44f else 110f, (g.H - h) / 2)
+    val x = if (pop) (r.cx - w / 2).coerceIn(10f, max(10f, g.W - w - 10)) else (g.W - w) / 2; val y = if (pop) (r.cy - h / 2).coerceIn(inT + 60, max(inT + 60, g.H - h - 30)) else max(if (g.short) inT + 40 else 110f, (g.H - h) / 2)
     val names = Store.on("folderNames"); val gap = g.labelGap; val label = g.labelSize * ic / g.icon; private val lh = if (names) gap + label * 1.28f else 0f
     fun face(i: Int): Box4 { val k = i % per; return Box4(13 + (k % c) * cell + (cell - ic) / 2, 15 + (k / c) * cell + (cell - ic - lh) / 2, ic, ic) }
-    val nameY = if (pop) y - 44 else if (g.short) 6f else max(max(54f, g.top - 6), y - 66)
+    val nameY = if (pop) y - 44 else if (g.short) inT + 2 else max(max(54f, g.top - 6), y - 66)
 }
 
 @Composable fun FolderView() {

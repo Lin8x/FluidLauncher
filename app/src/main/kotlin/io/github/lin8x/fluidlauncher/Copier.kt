@@ -35,8 +35,8 @@ object Copier {
         return pm.queryIntentActivities(i, 0).filter { it.activityInfo.packageName != c.packageName && it.activityInfo.exported && it.priority >= 0 && it.activityInfo.packageName != "com.android.settings" }.distinctBy { it.activityInfo.packageName }.sortedBy { it.activityInfo.packageName != now }
     }
     /** Asks which launcher when there are several, says what will happen, and opens the phone's Accessibility page. */
-    fun start(a: MainActivity, then: () -> Unit) {
-        val l = launchers(a); if (l.isEmpty()) return Launcher.toast(t("There is no other home screen on this phone"))
+    fun start(a: MainActivity, one: ResolveInfo? = null, then: () -> Unit) {
+        val l = if (one != null) listOf(one) else launchers(a); if (l.isEmpty()) return Launcher.toast(t("There is no other home screen on this phone"))
         fun go(r: ResolveInfo) { wait(ComponentName(r.activityInfo.packageName, r.activityInfo.name), then); a.need(listOf(Perms.COPY), t("Copy the home screen of %s?", r.loadLabel(a.packageManager)), no = { stop() }) {} }
         if (l.size == 1) go(l[0]) else Launcher.ask(t("Which home screen?"), "", *(l.take(5).map { r -> Btn(r.loadLabel(a.packageManager).toString()) { go(r) } } + Btn(t("Cancel"))).toTypedArray())
     }

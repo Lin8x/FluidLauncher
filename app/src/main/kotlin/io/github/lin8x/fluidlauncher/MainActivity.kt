@@ -40,7 +40,9 @@ class MainActivity : ComponentActivity() {
     private var size: () -> Unit = {}
 
     override fun onCreate(b: Bundle?) {
-        bars(false); super.onCreate(b); L.act = this; L.den = resources.displayMetrics.density
+        bars(false); super.onCreate(b); atHome = intent.hasCategory(Intent.CATEGORY_HOME); if (toHome()) return
+        if (atHome) L.act?.takeIf { it !== this }?.finishAndRemoveTask()
+        L.act = this; L.den = resources.displayMetrics.density
         onBackPressedDispatcher.addCallback(this) { if (!L.back() && !Apps.isHome()) moveTaskToBack(true) }
         setContent {
             val d = LocalDensity.current; val dir = LocalLayoutDirection.current; val ins = WindowInsets.systemBars.union(WindowInsets.displayCutout); val z = d.density
@@ -53,8 +55,17 @@ class MainActivity : ComponentActivity() {
             val page = L.setup != null || L.topWin != null; val light = if (page) !Theme.dark else Pal.lightWall; LaunchedEffect(light) { bars(light) }
             val secret = L.pad != null || L.wins.any { it.pad != null }; LaunchedEffect(secret) { if (secret) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         }
-        applied(""); if (Store.memo["setup"] == null) Setup.start(); if (b == null) opened(intent)
+        applied(""); if (Store.memo["setup"] == null) Setup.resume(); if (b == null) opened(intent)
     }
+
+    /** True for the window Android uses as the home screen. Opened from its icon, the launcher is an ordinary app that swiping up would close. */
+    private var atHome = false
+    /** Once this is the phone's home app, there is only the home window: an ordinary one hands over and goes away. */
+    private fun toHome(): Boolean {
+        if (atHome || !Apps.takesHome()) return false; if (intent.action != Intent.ACTION_MAIN) passed = intent
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)); finishAndRemoveTask(); return true
+    }
+    private companion object { var passed: Intent? = null }
 
     private fun bars(light: Boolean) { val s = if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0); enableEdgeToEdge(s, s); window.isNavigationBarContrastEnforced = false }
     /** After a setting changed. Empty means any of them. */
@@ -66,17 +77,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); L.act = this; L.front = true; Widgets.listen(true); Clock.listen(this, true); Watch.stop() }
     override fun onResume() {
-        super.onResume(); L.act = this; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
+        super.onResume(); if (toHome()) return; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
     }
     override fun onPause() { super.onPause(); covered = true }
-    override fun onStop() { super.onStop(); L.front = false; Widgets.listen(false); Clock.listen(this, false); Store.flush(); Watch.update(this) }
+    override fun onStop() { super.onStop(); Store.flush(); if (L.act !== this) return; L.front = false; Widgets.listen(false); Clock.listen(this, false); Watch.update(this) }
     override fun onDestroy() { if (L.act === this) L.act = null; work.shutdown(); super.onDestroy() }
 
     /** Things that wait until nothing else needs you: the news after an update, and the daily look for a new one. */
     fun settled() { L.main.postDelayed({
         if (L.act !== this || covered || L.setup != null || L.pad != null || L.sheet != null || L.topWin != null) return@postDelayed; val v = BuildConfig.VERSION_NAME; val old = Store.memo["seen"]
-        if (old != v) { Store.remember("seen", v); if (old != null && BuildConfig.NEWS.isNotEmpty() && !Locks.decoy) return@postDelayed L.openSheet("news") }; UpdateFlow.auto(this)
+        if (old != v) { Store.remember("seen", v); if (old != null && BuildConfig.NEWS.isNotEmpty() && !Locks.decoy) return@postDelayed L.openSheet("news") }; UpdateFlow.auto(this); notHome()
     }, 1500) }
+
+    /** Opened as an ordinary app, everything looks right until you swipe up and land on the other home screen. Asks once a day. */
+    private fun notHome() {
+        val day = LocalDate.now().toString(); if (Apps.takesHome() || Locks.decoy || L.ask != null || Store.memo["homeAsk"] == day) return; Store.remember("homeAsk", day)
+        L.ask(t("Make FluidLauncher your home screen?"), t("It isn't your home app yet, so swiping up or pressing home shows your other home screen."), Btn(t("Choose home app")) { ask(Perms.HOME) }, Btn(t("Not now")))
+    }
 
     // ---------- being asked for something ----------
     override fun onNewIntent(i: Intent) {
@@ -111,7 +128,7 @@ class MainActivity : ComponentActivity() {
     /** Says what is missing and why, asks for each in turn, and then runs [yes], or [no] as soon as one is refused. */
     fun need(ids: List<String>, title: String, no: () -> Unit = {}, yes: () -> Unit) {
         val l = ids.filter { !Perms.has(this, it) }; if (l.isEmpty()) return yes()
-        L.ask(title, l.mapNotNull { Perms.BY[it] }.joinToString("\n\n") { listOf(t(it.name) + ".", t(it.why), t(it.more)).filter { s -> s.isNotEmpty() }.joinToString(" ") }, Btn(t("Continue")) { need = Need(l, no, yes); ask(l[0]) }, Btn(t("Not now"), f = no))
+        L.ask(title, l.mapNotNull { Perms.BY[it] }.joinToString("\n\n") { listOf(t(it.name) + ".", t(it.why), t(it.more), if (Perms.held(it.id)) t(Perms.GREY) else "").filter { s -> s.isNotEmpty() }.joinToString(" ") }, Btn(t("Continue")) { need = Need(l, no, yes); ask(l[0]) }, Btn(t("Not now"), f = no))
     }
     private fun settle() { val n = need ?: return; if (covered) return; val left = n.ids.filter { !Perms.has(this, it) }; when { left.isEmpty() -> { need = null; n.yes() }; asked in left || asked == null -> { need = null; n.no() }; else -> ask(left[0]) } }
 

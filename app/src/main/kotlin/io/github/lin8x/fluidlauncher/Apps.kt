@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.net.Uri
@@ -48,6 +49,8 @@ object Apps {
 
     fun open(ctx: Context) {
         c = ctx; la = c.getSystemService(LauncherApps::class.java); um = c.getSystemService(UserManager::class.java)
+        // The launcher draws its own sign on apps that were archived, in the shape of the icon.
+        if (android.os.Build.VERSION.SDK_INT >= 35) runCatching { la.setArchiveCompatibility(LauncherApps.ArchiveCompatibilityParams().apply { setEnableIconOverlay(false); setEnableUnarchivalConfirmation(true) }) }
         la.registerCallback(object : LauncherApps.Callback() {
             override fun onPackageRemoved(p: String, u: UserHandle) { refresh(p); Launcher.uninstalled(p, u) }
             override fun onPackageAdded(p: String, u: UserHandle) = refresh(p)
@@ -58,14 +61,16 @@ object Apps {
             override fun onPackagesUnsuspended(p: Array<out String>, u: UserHandle) = refresh(null)
             override fun onShortcutsChanged(p: String, s: MutableList<ShortcutInfo>, u: UserHandle) = refresh(null)
         }, main)
-        refresh(null)
+        Installs.open(la, main); refresh(null)
     }
 
     private val again = Runnable { work.execute { val l = read(); main.post { got(l) } } }
     fun refresh(pkg: String?) { if (pkg != null) { Icons.forget(pkg); IconPacks.changed(pkg) }; main.removeCallbacks(again); main.postDelayed(again, if (ready) 250 else 0) }
 
     private fun got(l: List<App>) {
-        by = l.associateBy { it.key }; all = l.filter { it.shortcut == null }; val first = !ready; ready = true
+        // An app is gone for a moment while it is being updated. Its icon and name stay.
+        val m = LinkedHashMap<String, App>(); for (a in by.values) if (Installs.of(a.pkg) != null) m[a.key] = a; for (a in l) m[a.key] = a
+        by = m; all = l.filter { it.shortcut == null }; val first = !ready; ready = true
         Launcher.appsChanged(first)
     }
 
@@ -112,6 +117,9 @@ object Apps {
 
     fun isHome(): Boolean = c.getSystemService(RoleManager::class.java).let { it.isRoleAvailable(RoleManager.ROLE_HOME) && it.isRoleHeld(RoleManager.ROLE_HOME) } ||
         c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName == c.packageName
+
+    /** True when pressing home opens this launcher, whatever the phone's settings say about it. */
+    fun takesHome() = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == c.packageName
 
     // ---------- what an app is for ----------
     private val WORDS = listOf(

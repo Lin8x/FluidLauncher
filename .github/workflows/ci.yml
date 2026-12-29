@@ -9,14 +9,14 @@ on:
       what:
         description: What to test on the emulator
         type: choice
-        options: [setup, icons, everything]
+        options: [setup, icons, screens, everything]
         default: setup
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}-${{ inputs.what }}
   cancel-in-progress: true
 
 jobs:
@@ -60,7 +60,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: ${{ fromJSON(inputs.what == 'icons' && '[34, 35]' || '[34]') }}
+        api: ${{ fromJSON(contains('icons setup', inputs.what) && '[34, 35]' || inputs.what == 'screens' && '[35]' || '[34]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -74,12 +74,9 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Release build, and the version people have now
-        if: inputs.what != 'everything'
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          ./gradlew --console=plain -q assembleRelease
-          gh release download -R "$GITHUB_REPOSITORY" -p FluidLauncher.apk -O released.apk
+      - name: Release build
+        if: contains('icons setup', inputs.what)
+        run: ./gradlew --console=plain -q assembleRelease
       - name: On the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -88,7 +85,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || inputs.what == 'icons' && './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --icons' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --before released.apk' }}
+          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || inputs.what == 'screens' && './scripts/test-screens.sh h_copyTheOtherHomeScreen i_foldersStayInTheirPlace j_installing k_findingTheCity l_looksKeepWhatWasBrought' || inputs.what == 'icons' && './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --icons' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

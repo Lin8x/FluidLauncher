@@ -8,12 +8,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalDensity
@@ -40,14 +42,25 @@ private val sameLook = object : SnapshotMutationPolicy<Look> { override fun equi
     val look by remember(app, plain) { derivedStateOf(sameLook) { Apps.all; IconPacks.shown; Store.rev; Locks.version; Icons.look(app, plain = plain) } }
     val px = with(LocalDensity.current) { (ceil(size * density / 16) * 16).toInt().coerceIn(16, 512) }; val list = Apps.all
     var pic by remember(app) { mutableStateOf(Icons.cached(look.key + "@" + px)) }
-    LaunchedEffect(look.key, px, list) { pic = Icons.cached(look.key + "@" + px) ?: withContext(Icons.pool) { Icons.make(look, px) } }
+    val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|')); val away = remember(app1) { app1 != null && Installs.archived(app1) }
+    // While an app is missing its last picture stays, instead of a stand-in.
+    LaunchedEffect(look.key, px, list) { if (app1 == null && pic != null && look.photo == null) return@LaunchedEffect; pic = Icons.cached(look.key + "@" + px) ?: withContext(Icons.pool) { Icons.make(look, px) } }
     val g = look.g; val strength = if (!shadow || Theme.plain || g("iconBg") == "None") 0 else Store.int("iconShadow"); val soft = Store.int("shadowBlur"); val dist = Store.int("shadowDist") / 100f
     val sh = remember(strength, soft, look.key, px) { if (strength == 0) null else Icons.shadow(shapePath(g), soft, strength, px) }; val shine = LocalShine.current
-    Box(m.size(size.dp).drawBehind {
+    val veil = follow(load != null || away, "menu"); val far = remember { UiSpring(load ?: 0f) }; LaunchedEffect(load) { far.go(load ?: if (far.x > 0f) 1f else 0f, mv("menu").calm(1.0)) }
+    Box(m.size(size.dp).drawWithContent { drawContent(); if (veil.x > .01f) loading(shapePath(g), veil.x.coerceIn(0f, 1f), if (away && load == null) null else far.x) }.drawBehind {
         val w = this.size.width.roundToInt(); val p = pic ?: return@drawBehind; val b = shine()
         if (sh != null) drawImage(sh, dstOffset = IntOffset(-w / 4, (-w / 4 + w * dist).roundToInt()), dstSize = IntSize(w * 3 / 2, w * 3 / 2), filterQuality = FilterQuality.Low)
         drawImage(p, dstSize = IntSize(w, w), filterQuality = FilterQuality.Medium, colorFilter = shineOf(b))
     })
+}
+/** A dark veil in the shape of the icon with a round clock that fills up, or a cloud for an app that has to be downloaded again. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.loading(shape: String, a: Float, part: Float?) {
+    val w = size.width; scale(w / 100, Offset.Zero) { drawPath(androidx.compose.ui.graphics.vector.PathParser().parsePathString(shape).toPath(), Color.Black, alpha = .5f * a) }
+    if (part == null) { val n = w * .4f; val o = (w - n) / 2; drawIntoCanvas { Glyphs.draw(it.nativeCanvas, "cloud", o, o, n, fade(-1, a), 2.2f) }; return }
+    // As it finishes, the clock grows and clears away.
+    val r = w * .27f; val line = w * .04f; drawCircle(Color.White, r, alpha = .85f * a, style = Stroke(line)); val q = r - line * 1.6f
+    if (part > 0f) drawArc(Color.White, -90f, 360 * part.coerceIn(0f, 1f), true, Offset(center.x - q, center.y - q), Size(q * 2, q * 2), alpha = .85f * a)
 }
 fun shineOf(b: Float) = if (b == 1f) null else if (b < 1) ColorFilter.lighting(Color(b, b, b), Color.Black) else (b - 1).coerceAtMost(1f).let { ColorFilter.lighting(Color.White, Color(it, it, it)) }
 
@@ -108,7 +121,7 @@ fun badgeCount(it: Item): Int = when { it.isApp -> if (Launcher.custom(it.app)["
 @Composable fun ItemFace(it: Item, w: Float, h: Float, m: Modifier = Modifier, live: Boolean = true) = Box(m.size(w.dp, h.dp)) {
     when { it.isApp -> AppIcon(it.app, w); it.isFolder -> FolderTile(it, w, h); else -> WidgetStack(it, w, h, live) }
 }
-fun titleOf(it: Item): String = when { it.isApp -> Launcher.nameOf(it.app); it.isFolder -> it.name; else -> Widgets.name(it.now) }
+fun titleOf(it: Item): String = when { it.isApp -> Apps.by[it.app]?.let { a -> Installs.of(a.pkg) }?.let(Installs::word) ?: Launcher.nameOf(it.app); it.isFolder -> it.name; else -> Widgets.name(it.now) }
 
 /** Follows a yes or no with a spring. */
 @Composable fun follow(on: Boolean, cat: String): UiSpring { val s = remember { UiSpring(if (on) 1f else 0f) }; LaunchedEffect(on) { if (s.to != (if (on) 1f else 0f)) s.go(if (on) 1f else 0f, cat) }; return s }

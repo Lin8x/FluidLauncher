@@ -34,6 +34,9 @@ object Perms {
     ).filter { it.id != INSTALL || !BuildConfig.STORE }
     /** Not in the list, because it switches itself off again. */
     private val COPYING = Perm(COPY, "Accessibility", "copy", "Android doesn't let apps read another launcher's layout, so FluidLauncher turns its pages and reads the names.", "On the next screen, turn on “FluidLauncher: copy a home screen”. It starts at once, takes a few seconds, reads only that home screen, and switches itself off.", true)
+    const val GREY = "If the switch is grey, tap it once. Then open the phone's settings, Apps, FluidLauncher, the three dots, and choose Allow restricted settings."
+    /** Android 13 and up hold these back for apps that didn't come from a store. */
+    fun held(id: String) = Build.VERSION.SDK_INT >= 33 && !BuildConfig.STORE && id in listOf(NOTIF, ACCESS, COPY)
     val BY = (ALL + COPYING).associateBy { it.id }
     /** Goes up when the launcher comes back to the front, so pages show what changed in the phone's settings. */
     var rev by mutableIntStateOf(0)
