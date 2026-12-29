@@ -53,7 +53,8 @@ private fun Move.length() = if (off) 0.0 else if (curve != null) r * 1.15 else M
     val acc = Pal.acc; val faint = Pal.ln; val line = remember(m.off, m.r, m.z, m.curve) { FloatArray(91) { m.at(it / 90.0 * max(.06, len)).toFloat() } }
     Column(Modifier.fillMaxWidth().clip(round((panel * .75f).roundToInt())).background(Pal.p).semantics(true) { contentDescription = t("Preview of %s", t(c.name)) }.tap(t("Play again"), fill = Color.Transparent) { again++ }.padding(16.dp, 14.dp, 16.dp, 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().height((L.H * .1f).coerceIn(54f, 92f).dp).drawBehind {
-            fun y(v: Float) = size.height * (.91f - v * .63f); drawLine(faint, Offset(0f, y(1f)), Offset(size.width, y(1f)), 1.dp.toPx()); val p = Path(); val upTo = if (now > 90 || c.loop) 90 else ((now - m.delay) / max(.06, len) * 90).toInt().coerceIn(0, 90)
+            fun y(v: Float) = size.height * (.91f - v * .63f)
+                drawLine(faint, Offset(0f, y(1f)), Offset(size.width, y(1f)), 1.dp.toPx()); val p = Path(); val upTo = if (now > 90 || c.loop) 90 else ((now - m.delay) / max(.06, len) * 90).toInt().coerceIn(0, 90)
             for (i in 0..upTo) { val x = size.width * i / 90; if (i == 0) p.moveTo(x, y(line[i])) else p.lineTo(x, y(line[i])) }; drawPath(p, acc, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
         })
         Row(Modifier.padding(top = 10.dp).heightIn(min = 62.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -117,10 +118,12 @@ fun usePreset(p: Preset) { Store.setAnims(p.anim); L.set("speed", p.speed); L.se
     fun move(n: Int, x: Double, y: Double) { val o = now.toMutableList(); o[n * 2] = (x.coerceIn(0.0, 1.0) * 100).roundToInt() / 100.0; o[n * 2 + 1] = (y.coerceIn(-.5, 1.5) * 100).roundToInt() / 100.0; put(o) }
     Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 14.dp).widthIn(max = 260.dp).fillMaxWidth().aspectRatio(120f / 240f * 1.6f)
         .pointerInput(Unit) { awaitEachGesture {
-            val d = awaitFirstDown(); fun px(n: Int) = Offset(size.width * (10 + now[n * 2].toFloat() * 100) / 120, size.height * (160 - now[n * 2 + 1].toFloat() * 100) / 220); val a = (d.position - px(0)).getDistance(); val b = (d.position - px(1)).getDistance(); if (min(a, b) > 44.dp.toPx()) return@awaitEachGesture
+            val d = awaitFirstDown(); fun px(n: Int) = Offset(size.width * (10 + now[n * 2].toFloat() * 100) / 120, size.height * (160 - now[n * 2 + 1].toFloat() * 100) / 220)
+                val a = (d.position - px(0)).getDistance(); val b = (d.position - px(1)).getDistance(); if (min(a, b) > 44.dp.toPx()) return@awaitEachGesture
             val n = if (a <= b) 0 else 1; on = n; d.consume(); while (true) { val e = awaitPointerEvent(); val c = e.changes.firstOrNull { it.id == d.id } ?: break; if (!c.pressed) break; c.consume(); move(n, (c.position.x / size.width * 120 - 10) / 100.0, (160 - c.position.y / size.height * 220) / 100.0) }; on = -1
         } }.drawBehind {
-            fun p(x: Double, y: Double) = Offset(size.width * (10 + x.toFloat() * 100) / 120, size.height * (160 - y.toFloat() * 100) / 220); val o = p(0.0, 1.0); val e = p(1.0, 0.0); drawRect(ln, o, Size(e.x - o.x, e.y - o.y), style = Stroke(1.dp.toPx()))
+            fun p(x: Double, y: Double) = Offset(size.width * (10 + x.toFloat() * 100) / 120, size.height * (160 - y.toFloat() * 100) / 220)
+                val o = p(0.0, 1.0); val e = p(1.0, 0.0); drawRect(ln, o, Size(e.x - o.x, e.y - o.y), style = Stroke(1.dp.toPx()))
             val s = p(0.0, 0.0); val t = p(1.0, 1.0); val a = p(v[0], v[1]); val b = p(v[2], v[3]); drawLine(grey, s, a, 1.5.dp.toPx()); drawLine(grey, t, b, 1.5.dp.toPx())
             drawPath(Path().apply { moveTo(s.x, s.y); cubicTo(a.x, a.y, b.x, b.y, t.x, t.y) }, acc, style = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round))
             for ((i, h) in listOf(a, b).withIndex()) { drawCircle(acc, (if (on == i) 13 else 10).dp.toPx(), h); drawCircle(knob, 5.dp.toPx(), h) }
@@ -139,7 +142,8 @@ object Demo {
     fun run(cat: String) {
         val id = ++run; fun at(ms: Int, f: () -> Unit) { L.main.postDelayed({ if (id == run && L.front) f() }, (ms * slow).toLong()) }
         if (cat == "nav") { L.go("home"); return at(1100) { L.backInSettings() } }
-        L.closeAll(); fun first(f: (Item) -> Boolean) = (L.pages[L.page()].cells.map { it.item } + L.dock).firstOrNull(f); fun node(i: Item?) = i?.let { L.nodes[it.id] }
+        L.closeAll(); fun first(f: (Item) -> Boolean) = (L.pages[L.page()].cells.map { it.item } + L.dock).firstOrNull(f)
+            fun node(i: Item?) = i?.let { L.nodes[it.id] }
         at(420) { when (cat) {
             "open", "close" -> { L.openSettings("anim:$cat"); at(1300) { L.topWin?.close() } }
             "page", "dots" -> { val a = L.near(); L.goPage(if (a < L.hi) a + 1 else a - 1); at(1000) { L.goPage(a) } }

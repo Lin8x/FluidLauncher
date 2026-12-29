@@ -114,7 +114,8 @@ object Widgets {
     fun size(w: String, dw: Float, dh: Float) { val v = views[idOf(w)] ?: return; if (Build.VERSION.SDK_INT >= 31) v.updateAppWidgetSize(Bundle(), listOf(SizeF(dw, dh))) else @Suppress("DEPRECATION") v.updateAppWidgetSize(Bundle(), dw.toInt(), dh.toInt(), dw.toInt(), dh.toInt()) }
     /** A still picture of it, for menus and while it is dragged. */
     fun shot(w: String): ImageBitmap? { val v = views[idOf(w)] ?: return null; if (v.width <= 0 || v.height <= 0) return null; return runCatching { Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(android.graphics.Canvas(it)) }.asImageBitmap() }.getOrNull() }
-    fun scrolls(w: String): Boolean { fun any(v: View): Boolean = v is AdapterView<*> || v is ScrollView || v is ViewGroup && (0 until v.childCount).any { any(v.getChildAt(it)) }; return views[idOf(w)]?.let { any(it) } == true }
+    fun scrolls(w: String): Boolean { fun any(v: View): Boolean = v is AdapterView<*> || v is ScrollView || v is ViewGroup && (0 until v.childCount).any { any(v.getChildAt(it)) }
+        return views[idOf(w)]?.let { any(it) } == true }
     /** Smallest size in cells. */
     fun least(w: String, cw: Float, ch: Float): Pair<Int, Int> { if (!isSys(w)) return 2 to if (BY[w]?.only == "W") 1 else 2; val i = info(w) ?: return 1 to 1; val d = c.resources.displayMetrics.density; val mw = if (i.minResizeWidth > 0) minOf(i.minResizeWidth, i.minWidth) else i.minWidth; val mh = if (i.minResizeHeight > 0) minOf(i.minResizeHeight, i.minHeight) else i.minHeight; return max(1, ceil(mw / d / (cw * 1.15f)).toInt()) to max(1, ceil(mh / d / (ch * 1.15f)).toInt()) }
 

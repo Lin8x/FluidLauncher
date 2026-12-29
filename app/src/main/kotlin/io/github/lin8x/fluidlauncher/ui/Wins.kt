@@ -70,7 +70,7 @@ class Win(val id: String, private val from: Box4?, val item: String?) {
     fun end() { if (!closing) Locks.left(id); closing = true; for (s in listOf(p, x, y, m)) s.set(s.x); Launcher.wins.remove(this) }
 
     fun askPin() {
-        val free = { Locks.opened(id); if (id == SELF) { stage = "settings"; unlock() } else { unlock(); Apps.by[id]?.let { Launcher.launch(it, from, item, this) } } }
+        val free: () -> Unit = { Locks.opened(id); if (id == SELF) { stage = "settings"; unlock() } else { unlock(); Apps.by[id]?.let { Launcher.launch(it, from, item, this) } } }
         stage = if (id == SELF) "settings" else "pad"
         pad = PadReq(if (id == SELF) t("Launcher settings") else Launcher.nameOf(id), t("Type your PIN to open it"), id.takeIf { it != SELF }, cancel = { close() }, bio = free) { v, q -> Pins2.check(v, q) { free() } }
     }

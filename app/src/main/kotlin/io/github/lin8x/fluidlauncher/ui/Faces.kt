@@ -68,7 +68,8 @@ class Coat(val bg: Brush, val t: Color, val t2: Color, val red: Color, val line:
     val glass = Store.int("widgetGlass") / 100f; val look = Store.str("look").let { if (it == "Automatic") "Default" else it }
     if (look == "Tinted") { val c = Color(hsl(Store.int("tintHue"), Store.int("tintSat"), 70)); return Coat(Brush.verticalGradient(listOf(Color(0xff2a2c31), Color(0xff101114))), c, c.copy(alpha = .75f), c, true) }
     if (glass > 0 || look == "Clear") { val c = Pal.onWall; return Coat(Brush.verticalGradient(listOf(Color.White.copy(alpha = .42f - glass * .25f), Color.White.copy(alpha = .28f - glass * .2f))), c, c.copy(alpha = .8f), c, true) }
-    val dark = Theme.dark; fun lin(vararg l: Long) = Brush.linearGradient(l.map { Color(it) }, Offset.Zero, Offset.Infinite); val wt = Color.White
+    val dark = Theme.dark; fun lin(vararg l: Long) = Brush.linearGradient(l.map { Color(it) }, Offset.Zero, Offset.Infinite)
+        val wt = Color.White
     return when (w) {
         "weather" -> Coat(if (dark) lin(0xff27306e, 0xff5b478f) else lin(0xff5468d8, 0xff8c7be0, 0xffe0a3b4), wt, wt.copy(alpha = .85f), wt, false)
         "clock" -> Coat(lin(0xff5b62d8, 0xff2b2a78), wt, wt, wt, false); "music" -> Coat(lin(0xffb3305c, 0xff5a1b52), wt, wt.copy(alpha = .8f), wt, false)

@@ -14,7 +14,8 @@ fun hsl(h: Int, s: Int, l: Int, a: Int = 255): Int {
     return (a shl 24) or (q(r) shl 16) or (q(g) shl 8) or q(b)
 }
 fun hex(s: String): Int = runCatching { s.removePrefix("#").toInt(16) or (255 shl 24) }.getOrDefault(0xff808080.toInt())
-fun mix(a: Int, b: Int, k: Float): Int { fun c(s: Int) = ((a shr s and 255) + ((b shr s and 255) - (a shr s and 255)) * k).roundToInt().coerceIn(0, 255); return (255 shl 24) or (c(16) shl 16) or (c(8) shl 8) or c(0) }
+fun mix(a: Int, b: Int, k: Float): Int { fun c(s: Int) = ((a shr s and 255) + ((b shr s and 255) - (a shr s and 255)) * k).roundToInt().coerceIn(0, 255)
+    return (255 shl 24) or (c(16) shl 16) or (c(8) shl 8) or c(0) }
 fun lum(c: Int) = ((c shr 16 and 255) * .3f + (c shr 8 and 255) * .59f + (c and 255) * .11f) / 255
 fun fade(c: Int, a: Float) = (c and 0xffffff) or ((a.coerceIn(0f, 1f) * 255).roundToInt() shl 24)
 

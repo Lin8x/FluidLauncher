@@ -90,7 +90,8 @@ object Behind {
     DisposableEffect(style, L.front, busy) {
         if (style == "Drift" && L.front && !busy) { var t = 0.0; Ticker.loop("drift") { t += it * .17 * Store.int("speed") / 100; dx = sin(t).toFloat(); dy = cos(t * .7).toFloat() } }
         val sm = ctx.getSystemService(SensorManager::class.java); val s = if (style == "Tilt with phone" && L.front && !busy) sm?.getDefaultSensor(Sensor.TYPE_GRAVITY) else null
-        val got = object : SensorEventListener { override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit; override fun onSensorChanged(e: SensorEvent) { val x = lerp(dx, (e.values[0] / 5f).coerceIn(-1f, 1f), .12f); val y = lerp(dy, ((e.values[1] - 6) / 5f).coerceIn(-1f, 1f), .12f); if (abs(x - dx) > .002f || abs(y - dy) > .002f) { dx = x; dy = y } } }
+        val got = object : SensorEventListener { override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
+            override fun onSensorChanged(e: SensorEvent) { val x = lerp(dx, (e.values[0] / 5f).coerceIn(-1f, 1f), .12f); val y = lerp(dy, ((e.values[1] - 6) / 5f).coerceIn(-1f, 1f), .12f); if (abs(x - dx) > .002f || abs(y - dy) > .002f) { dx = x; dy = y } } }
         if (s != null) sm.registerListener(got, s, SensorManager.SENSOR_DELAY_GAME)
         onDispose { Ticker.loop("drift", null); if (s != null) sm.unregisterListener(got) }
     }

@@ -68,7 +68,9 @@ object Music {
     var pkg by mutableStateOf(""); private set
     private var ctl: MediaController? = null; private var mgr: MediaSessionManager? = null
     private val watch = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
-    private val cb = object : MediaController.Callback() { override fun onMetadataChanged(m: MediaMetadata?) = show(); override fun onPlaybackStateChanged(s: PlaybackState?) = show(); override fun onSessionDestroyed() = pick(null) }
+    private val cb = object : MediaController.Callback() { override fun onMetadataChanged(m: MediaMetadata?) = show()
+        override fun onPlaybackStateChanged(s: PlaybackState?) = show()
+            override fun onSessionDestroyed() = pick(null) }
 
     fun open(c: Context) { val m = c.getSystemService(MediaSessionManager::class.java) ?: return; mgr = m; val me = ComponentName(c, BadgeService::class.java); runCatching { m.addOnActiveSessionsChangedListener(watch, me); pick(m.getActiveSessions(me)) } }
     fun close() { runCatching { mgr?.removeOnActiveSessionsChangedListener(watch) }; pick(null) }

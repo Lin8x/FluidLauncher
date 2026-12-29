@@ -14,8 +14,10 @@ data class Box4(val x: Float, val y: Float, val w: Float, val h: Float) {
 }
 
 /** Where everything on the home screen goes, worked out from the size of the window and the settings. All in dp. */
-class Geo(val W: Float, val H: Float, inT: Float, val inB: Float, inL: Float, inR: Float, dockCount: Int, edit: Boolean, textScale: Float, g: Get = Store.get) {
-    private fun i(k: String) = g(k) as Int; private fun s(k: String) = g(k).toString(); private fun b(k: String) = g(k) as Boolean
+class Geo(val W: Float, val H: Float, inT: Float, val inB: Float, inL: Float, inR: Float, dockCount: Int, edit: Boolean, textScale: Float, private val g: Get = Store.get) {
+    private fun i(k: String) = g(k) as Int
+    private fun s(k: String) = g(k).toString()
+    private fun b(k: String) = g(k) as Boolean
     val short = H < 480; val tiny = H < 340; val big = min(W, H) >= 600; val wide = W >= 700
     val side = s("dockPos").let { it == "Side" || it == "Automatic" && short && W > H }
     val unit = (min(W, H * if (short) 1.15f else 1f) / 390).coerceIn(.78f, if (big) 1.22f else 1.1f)

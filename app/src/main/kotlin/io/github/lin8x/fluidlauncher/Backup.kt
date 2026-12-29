@@ -115,9 +115,12 @@ object Backup {
 
     private fun rows(f: File): List<OldRow>? = try {
         SQLiteDatabase.openDatabase(f.path, null, SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { d -> d.rawQuery("SELECT * FROM favorites LIMIT 20000", null).use { q ->
-            fun at(k: String) = q.getColumnIndex(k); val id = at("_id"); val ti = at("title"); val i = at("intent"); val c = at("container"); val s = at("screen"); val x = at("cellX"); val y = at("cellY"); val w = at("spanX"); val h = at("spanY"); val ty = at("itemType"); val p = at("appWidgetProvider")
+            fun at(k: String) = q.getColumnIndex(k)
+            val id = at("_id"); val ti = at("title"); val i = at("intent"); val c = at("container"); val s = at("screen"); val x = at("cellX"); val y = at("cellY"); val w = at("spanX"); val h = at("spanY"); val ty = at("itemType"); val p = at("appWidgetProvider")
             if (id < 0 || c < 0 || ty < 0) return null
-            fun str(n: Int) = if (n < 0 || q.isNull(n)) "" else q.getString(n); fun long(n: Int) = if (n < 0 || q.isNull(n)) 0L else q.getLong(n); fun num(n: Int, d: Double) = if (n < 0 || q.isNull(n)) d else q.getDouble(n)
+            fun str(n: Int) = if (n < 0 || q.isNull(n)) "" else q.getString(n)
+            fun long(n: Int) = if (n < 0 || q.isNull(n)) 0L else q.getLong(n)
+            fun num(n: Int, d: Double) = if (n < 0 || q.isNull(n)) d else q.getDouble(n)
             ArrayList<OldRow>().apply { while (q.moveToNext()) add(OldRow(long(id), str(ti), str(i), long(c), long(s), num(x, 0.0), num(y, 0.0), num(w, 1.0), num(h, 1.0), long(ty).toInt(), str(p))) }
         } }
     } catch (e: Exception) { Log.w(TAG, "can't read a table", e); null }
