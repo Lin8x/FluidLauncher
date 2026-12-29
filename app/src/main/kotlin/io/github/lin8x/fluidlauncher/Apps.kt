@@ -64,6 +64,9 @@ object Apps {
         Installs.open(la, main); refresh(null)
     }
 
+    /** Back to the moment before the apps have been read, for the tests. */
+    @androidx.annotation.VisibleForTesting fun lose() { by = emptyMap(); all = emptyList(); ready = false; Icons.trim(true) }
+
     private val again = Runnable { work.execute { val l = read(); main.post { got(l) } } }
     fun refresh(pkg: String?) { if (pkg != null) { Icons.forget(pkg); IconPacks.changed(pkg) }; main.removeCallbacks(again); main.postDelayed(again, if (ready) 250 else 0) }
 

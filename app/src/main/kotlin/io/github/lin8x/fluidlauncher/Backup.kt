@@ -157,8 +157,8 @@ object Backup {
             work.execute { val got = wall != null && c != null && Pics.keep(c, Uri.fromFile(wall), 2600, "wall.webp") != null; old?.deleteRecursively(); if (got) Launcher.main.post { Store.remember("photoN", System.currentTimeMillis().toString()); Launcher.set("wallpaper", "Your photo") } }
             keep(); Launcher.act?.applied("wallpaper"); if (Launcher.edit) Launcher.editMode(false); Store.world.home = m.home; Store.remember("home", "1")
             Store.put("cols", m.cols); Store.put("rows", m.rows); Store.put("dockMax", m.dock); Store.put("dock", m.home.dock.isNotEmpty())
-            // A grid bigger than this launcher allows can't keep the exact places, so icons flow in order instead.
-            val same = Store.int("cols") == m.cols && Store.int("rows") == m.rows; Store.put("free", same); if (!same) m.home.pages.forEach { p -> p.items.forEach { it.cell = null } }
+            // A grid bigger than this launcher allows can't keep the exact places, so icons start out in order.
+            val same = Store.int("cols") == m.cols && Store.int("rows") == m.rows; Store.put("free", true); if (!same) m.home.pages.forEach { p -> p.items.forEach { it.cell = null } }
             if (pack.isNotEmpty() && IconPacks.list.any { it.id == "p:$pack" }) Store.put("pack", "p:$pack")
             Store.changed(); Launcher.arriveNew(); Launcher.toast(t("Your pages are here")); then()
         }, Btn(t("Cancel")) { old?.deleteRecursively() })

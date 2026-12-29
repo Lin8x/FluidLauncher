@@ -64,18 +64,21 @@ object Icons {
 
     fun make(k: Look, px: Int): ImageBitmap {
         val id = k.key + "@" + px; cache.get(id)?.let { return it }
-        val b = try { draw(k, px) } catch (e: Exception) { Log.w(TAG, "can't draw an icon", e); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }
-        b.prepareToDraw(); return b.asImageBitmap().also { cache.put(id, it) }
+        // A stand-in is never kept: it would stay after the app is known, because the name it is kept under is the same.
+        val p = parts(k)
+        val b = try { draw(k, px, p) } catch (e: Exception) { Log.w(TAG, "can't draw an icon", e); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }
+        b.prepareToDraw(); return b.asImageBitmap().also { if (p.real) cache.put(id, it) }
     }
 
     // ---------- where a picture comes from ----------
     /** An icon in parts: the layers of an adaptive icon, or a picture and what [Fit] made of it. */
-    private class Parts(val icon: AdaptiveIconDrawable? = null, val pic: Drawable? = null, val fit: Fit? = null)
+    private class Parts(val icon: AdaptiveIconDrawable? = null, val pic: Drawable? = null, val fit: Fit? = null, val real: Boolean = true)
 
     private fun parts(k: Look): Parts {
-        val d = k.photo?.let { picture(it) } ?: Apps.by[k.app]?.let { a -> IconPacks.drawable(k.pack, a) ?: own(a) } ?: c.packageManager.defaultActivityIcon
-        if (d is AdaptiveIconDrawable) return Parts(d)
-        return Parts(null, d, if (k.g("tune") == true) Fit.of(pixels(d), k.g("tuneBg") as String) else null)
+        val its = try { k.photo?.let { picture(it) } ?: Apps.by[k.app]?.let { a -> IconPacks.drawable(k.pack, a) ?: own(a) } } catch (e: Exception) { Log.w(TAG, "can't read an icon", e); null }
+        val real = its != null; val d = its ?: c.packageManager.defaultActivityIcon
+        if (d is AdaptiveIconDrawable) return Parts(d, real = real)
+        return Parts(null, d, if (k.g("tune") == true) Fit.of(pixels(d), k.g("tuneBg") as String) else null, real)
     }
     private fun own(a: App): Drawable? = if (a.shortcut != null) Apps.shortcutIcon(a.shortcut, dpi) else a.info?.getIcon(dpi)
 
@@ -104,8 +107,8 @@ object Icons {
     private fun vertical(a: Int, b: Int) = LinearGradient(0f, 0f, 0f, 100f, a, b, Shader.TileMode.CLAMP)
     private val paper = 0xfff6f3ec.toInt()
 
-    private fun draw(k: Look, px: Int): Bitmap {
-        val g = k.g; val shape = pathOf(shapePath(g)); val p = parts(k); val n = Fit.N
+    private fun draw(k: Look, px: Int, p: Parts): Bitmap {
+        val g = k.g; val shape = pathOf(shapePath(g)); val n = Fit.N
         val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         val mono = k.look == "Clear" || k.look == "Tinted" || k.look == "Themed" || k.pack == "Ink" || k.pack == "Line"
         val bg = (g("iconBg") as String).takeIf { it != "Original" }; val ac = when (g("artColor")) { "White" -> -1; "Black" -> 0xff15161a.toInt(); "Accent" -> k.accent; "Your color" -> hex(g("artC") as String); else -> 0 }

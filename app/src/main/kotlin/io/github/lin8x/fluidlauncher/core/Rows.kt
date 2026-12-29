@@ -85,7 +85,7 @@ val SECTIONS: List<Sec> = listOf(
         G("Grid"),
         N("cols", "Columns", 0, 0, 12, "", "0 picks a number that fits the screen.", "grid width across"),
         N("rows", "Rows", 0, 0, 14, "", "0 picks a number that fits the screen.", "grid height down"),
-        T("free", "Place icons anywhere", false, "Leave gaps wherever you like. Off closes every gap.", "free placement gap auto arrange"),
+        T("free", "Place icons anywhere", true, "Icons and widgets stay where you put them, with gaps if you like. Off closes every gap.", "free placement gap auto arrange"),
         T("lockLayout", "Lock the layout", false, "Nothing can be moved or removed by accident.", "freeze"),
         G("Moving icons"),
         C("dragJoin", "Dropping on the middle of an icon", "Folders and apps", listOf("Folders and apps", "Only folders", "Never"), "Puts it in the folder, or makes a new one. Around the middle, icons make room instead.", "drag drop create folder merge"),

@@ -307,7 +307,7 @@ object Launcher {
     fun leave(it: Item) { val r = rectOf(it.id) ?: return; val l = Leaving(it, r, r.h); leaving += l; l.p.go(1f, mv("remove").calm(1.0)) { leaving -= l } }
 
     fun remove(it: Item) {
-        val go = { snap(); if (folder == null) leave(it); home.take(it.id); home.keep { true }; if (folder?.items?.isEmpty() == true) closeFolder(); Store.changed(); if (it.isWidget) it.w.forEach { w -> Widgets.dropLater(w) }; if (it.app.startsWith("s:")) main.postDelayed({ if (Store.mine.home.apps().none { x -> x.app == it.app } && Store.decoy.home.apps().none { x -> x.app == it.app }) Apps.unpin(it.app) }, 60_000); Buzz.tick(8); toastUndo(t("%s removed", if (it.isApp) nameOf(it.app) else if (it.isFolder) it.name else t("Widget"))) }
+        val go = { snap(); if (Store.on("free") && !edit) { val p = page(); geo.grid.freeze(home); Store.rev++; if (p >= n) clampPage() }; if (folder == null) leave(it); home.take(it.id); home.keep { true }; if (folder?.items?.isEmpty() == true) closeFolder(); Store.changed(); if (it.isWidget) it.w.forEach { w -> Widgets.dropLater(w) }; if (it.app.startsWith("s:")) main.postDelayed({ if (Store.mine.home.apps().none { x -> x.app == it.app } && Store.decoy.home.apps().none { x -> x.app == it.app }) Apps.unpin(it.app) }, 60_000); Buzz.tick(8); toastUndo(t("%s removed", if (it.isApp) nameOf(it.app) else if (it.isFolder) it.name else t("Widget"))) }
         val a = Apps.by[it.app]
         when { it.isWidget -> go(); it.isFolder -> ask(t("Remove “%s”?", it.name), t("Its %s apps stay in All apps.", it.items.size), Btn(t("Remove folder"), true, go), Btn(t("Cancel")))
             else -> { val b = ArrayList<Btn>(); if (a != null && !a.system && a.shortcut == null && !isSelf(a.key)) b += Btn(t("Uninstall app"), true) { Apps.uninstall(a) }; b += Btn(t("Remove from home screen"), f = go); b += Btn(t("Cancel")); ask(t("Remove “%s”?", nameOf(it.app)), t("Taking it off the home screen keeps it in All apps."), *b.toTypedArray()) } }
@@ -328,7 +328,7 @@ object Launcher {
         /** When the finger last moved fast, and where it was. */
         var fast = 0L; var seen = 0L; var lx = x; var ly = y
         /** Where the last change was made. Nothing moves again until the finger has really gone somewhere else. */
-        var put: Pair<Float, Float>? = null; var spot: Triple<Int, Int, Int>? = null
+        var put: Pair<Float, Float>? = null; var full = false; var spot: Triple<Int, Int, Int>? = null
         /** The side whose next page is about to come, and how many pages were turned in a row. */
         var edge by mutableIntStateOf(0); var turns = 0
         var target by mutableStateOf<Item?>(null); val base = home.pages.associate { p -> p to p.items.associate { it.id to it.cell } }
@@ -392,21 +392,23 @@ object Launcher {
         val at = v.cells.firstOrNull { it.item !== d.item && on(it) }
         if (at != null && join) {
             // The middle of an icon adds to it, everything around it makes room. Once chosen, the middle holds on a little.
-            val ax = g.mx + (at.c + at.w / 2f) * g.cw; val ay = g.top + (at.r + at.h / 2f) * g.ch - if (g.labels) 9 else 0; val key = "m" + at.item.id; val close = hypot(ax - cx, ay - cy) < (if (at.item.big) min(at.w * g.cw, at.h * g.ch) else g.icon) * if (d.key == key) .66f else .4f; val how = Store.str("dragJoin")
-            if (close && (it.isApp && (at.item.isFolder && how != "Never" || at.item.isApp && how == "Folders and apps") || at.item.isWidget && it.isWidget && it.size == at.item.size && it.size != "W" && it.wh == at.item.wh)) return wait(d, key, if (at.item.isFolder) 260 else 420) { d.target = at.item; Buzz.tick(8) }
+            val ax = g.mx + (at.c + at.w / 2f) * g.cw; val ay = g.top + (at.r + at.h / 2f) * g.ch - if (g.labels) 9 else 0; val key = "m" + at.item.id; val held = d.key == key; val far = hypot(ax - cx, ay - cy); val close = if (at.item.isWidget || at.item.big) far < min(at.w * g.cw, at.h * g.ch) * (if (held) .42f else .3f) else far < g.icon * if (held) .66f else .4f; val how = Store.str("dragJoin")
+            if (close && (it.isApp && (at.item.isFolder && how != "Never" || at.item.isApp && how == "Folders and apps") || stacks(it, at))) return wait(d, key, if (at.item.isFolder) 260 else 420) { d.target = at.item; Buzz.tick(8) }
         }
         if (free) {
             val (w, h) = g.grid.span(it); val rc = gx - w / 2f; val rr = gy - h / 2f; val o = d.spot?.takeIf { (p, c, r) -> p == v.src && abs(rc - c) < .62f && abs(rr - r) < .62f }
             val c0 = o?.second ?: rc.roundToInt().coerceIn(0, g.cols - w); val r0 = o?.third ?: rr.roundToInt().coerceIn(0, g.rows - h)
             if (it.cell == r0 * 100 + c0 && home.where(it.id)?.list === list) { d.spot = Triple(v.src, c0, r0); return wait(d, null) }
-            return wait(d, "e${v.src},$c0,$r0", if (at != null) 240 else 90) { val was = home.where(it.id); val same = was?.list === list; if (!same) { home.take(it.id); list += it }; if (g.grid.putFree(list, it, c0, r0, d.base[home.pages[v.src]])) d.spot = Triple(v.src, c0, r0) else if (!same) { list.remove(it); was?.list?.add(was.i.coerceAtMost(was.list.size), it) }; did() }
+            return wait(d, "e${v.src},$c0,$r0", if (at != null) 240 else 90) { val was = home.where(it.id); val same = was?.list === list; if (!same) { home.take(it.id); list += it }; if (g.grid.putFree(list, it, c0, r0, d.base[home.pages[v.src]])) d.spot = Triple(v.src, c0, r0) else { d.full = true; if (!same) { list.remove(it); was?.list?.add(was.i.coerceAtMost(was.list.size), it) } }; did() }
         }
         // Over the gap that was made for it: it is already where it should be.
         if (still || v.cells.any { it.item === d.item && on(it) }) return wait(d, null)
         wait(d, if (at != null) "c${at.item.id}" else "e${v.src}", if (at != null) 240 else 120) { val w = home.where(it.id); if (w?.list === list && at == null && w.i == list.size - 1) return@wait; val i = if (at != null) list.indexOf(at.item) else list.size; home.take(it.id); list.add(i.coerceIn(0, list.size), it); did() }
     }
+    /** Whether one widget can go on another: it takes that one's size, so it has to fit. */
+    private fun stacks(it: Item, at: Cell) = it.isWidget && at.item.isWidget && (it.size == "W") == (at.item.size == "W") && it.w.all { w -> val (a, b) = Widgets.least(w, geo.cw, geo.ch); a <= at.w && b <= at.h }
     private fun changed() { Store.changed(); Buzz.tick(3) }
-    private fun wait(d: Drag, key: String?, ms: Int = 0, f: () -> Unit = {}) { if (d.key == key) return; d.key = key; d.wait?.let { main.removeCallbacks(it) }; d.target = null; d.go = if (key == null) null else f; if (key != null) arm(d, (ms * min(1.6f, slow)).toLong()) }
+    private fun wait(d: Drag, key: String?, ms: Int = 0, f: () -> Unit = {}) { if (d.key == key) return; d.key = key; d.full = false; d.wait?.let { main.removeCallbacks(it) }; d.target = null; d.go = if (key == null) null else f; if (key != null) arm(d, (ms * min(1.6f, slow)).toLong()) }
     /** Waits for the finger to rest: nothing moves out of the way of something that is only passing by. */
     private fun arm(d: Drag, ms: Long) { d.wait = Runnable { if (D === d && d.end == null) { if (SystemClock.uptimeMillis() - d.fast < 80) arm(d, 80) else act(d) } }.also { main.postDelayed(it, ms) } }
     private fun act(d: Drag) { val f = d.go ?: return; d.go = null; f() }
@@ -434,17 +436,19 @@ object Launcher {
         if (d.off) { unsnap(); home.take(it.id); Store.changed(); if (it.isWidget) it.w.forEach { w -> Widgets.drop(w) }; d.gone = true; d.end = d.face.move(d.x - d.ox - d.face.x, d.y - d.oy - d.face.y); d.fly.go(1f, "remove") { D = null }; toast(t("Nothing was added")); return }
         // Let go before resting: it still lands where the finger is, also on a page that has only just come.
         if (d.target == null && (folder == null || folderOut)) { aim(d, false); val m = d.key?.takeIf { d.go != null && it[0] == 'm' }?.drop(1); val o = m?.let { id -> home.where(id) }?.let { w -> w.list[w.i] }; if (o?.isFolder == true) d.target = o else { if (m != null) aim(d, false, false); act(d) } }
+        // No room on that page: it still goes there, and what is in the way moves on to the next page.
+        if (d.target == null && d.full && (folder == null || folderOut)) { dropAt(it, d.x - d.ox + d.face.w / 2, d.y - d.oy + d.face.h / 2); Store.changed() }
         val tg = d.target
         if (tg == null && home.where(it.id) == null) { dropAt(it, d.x - d.ox + d.face.w / 2, d.y - d.oy + d.face.h / 2); Store.changed() }
         var to = it
         if (tg != null) {
             home.take(it.id); it.cell = null
-            if (tg.isFolder) { tg.items += it; to = tg } else if (tg.isWidget) { tg.w += it.w; to = tg } else { val w = home.where(tg.id); if (w != null) { val f = Item.folder(t(Apps.by[tg.app]?.cat?.substringBefore(' ')?.ifEmpty { null } ?: "Folder"), listOf(tg, it)); f.cell = tg.cell; tg.cell = null; w.list[w.i] = f; to = f } }
+            if (tg.isFolder) { tg.items += it; to = tg } else if (tg.isWidget) { tg.at = tg.w.size + it.at; tg.w += it.w; to = tg; if (!d.fresh) toastUndo(t("Stacked. Swipe up or down on it.")) } else { val w = home.where(tg.id); if (w != null) { val f = Item.folder(t(Apps.by[tg.app]?.cat?.substringBefore(' ')?.ifEmpty { null } ?: "Folder"), listOf(tg, it)); f.cell = tg.cell; tg.cell = null; w.list[w.i] = f; to = f } }
             home.keep { true }; Store.changed()
         }
         if (edit && home.pages.last().items.isNotEmpty()) { home.pages += Page(); Store.changed() } // There is always an empty page to drag to.
-        if (d.fresh) settle(it)
-        Buzz.tick(6); if (d.fresh) toastUndo(if (it.isApp) t("%s added", nameOf(it.app)) else t("Widget added"))
+        if (d.fresh) settle(to)
+        Buzz.tick(6); if (d.fresh) toastUndo(if (tg?.isWidget == true) t("Added to the stack. Swipe up or down on it.") else if (it.isApp) t("%s added", nameOf(it.app)) else t("Widget added"))
         main.post { // Once the new place has been laid out.
             val r = (if (folder != null && !folderOut) folderRects[to.id] else null) ?: rectOf(to.id) ?: Box4(d.x - d.ox, d.y - d.oy, d.face.w, d.face.h)
             d.end = if (tg != null) Box4(r.cx - r.w * .15f, r.cy - r.h * .15f, r.w * .3f, r.h * .3f) else r; d.fly.go(1f, mv("drag").calm(.9)) { if (D === d) D = null; if (tg != null) nodes[to.id]?.let { k -> k.kind = "join"; k.hop.set(0f); k.hop.go(1f, "drag") } }

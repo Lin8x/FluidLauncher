@@ -43,8 +43,8 @@ private val sameLook = object : SnapshotMutationPolicy<Look> { override fun equi
     val px = with(LocalDensity.current) { (ceil(size * density / 16) * 16).toInt().coerceIn(16, 512) }; val list = Apps.all
     var pic by remember(app) { mutableStateOf(Icons.cached(look.key + "@" + px)) }
     val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|')); val away = remember(app1) { app1 != null && Installs.archived(app1) }
-    // While an app is missing its last picture stays, instead of a stand-in.
-    LaunchedEffect(look.key, px, list) { if (app1 == null && pic != null && look.photo == null) return@LaunchedEffect; pic = Icons.cached(look.key + "@" + px) ?: withContext(Icons.pool) { Icons.make(look, px) } }
+    // While an app is missing its last picture stays, and until the apps have been read there is none, instead of a stand-in.
+    val ready = Apps.ready; LaunchedEffect(look.key, px, list, ready) { if (app1 == null && look.photo == null && (pic != null || !ready)) return@LaunchedEffect; pic = Icons.cached(look.key + "@" + px) ?: withContext(Icons.pool) { Icons.make(look, px) } }
     val g = look.g; val strength = if (!shadow || Theme.plain || g("iconBg") == "None") 0 else Store.int("iconShadow"); val soft = Store.int("shadowBlur"); val dist = Store.int("shadowDist") / 100f
     val sh = remember(strength, soft, look.key, px) { if (strength == 0) null else Icons.shadow(shapePath(g), soft, strength, px) }; val shine = LocalShine.current
     val veil = follow(load != null || away, "menu"); val far = remember { UiSpring(load ?: 0f) }; LaunchedEffect(load) { far.go(load ?: if (far.x > 0f) 1f else 0f, mv("menu").calm(1.0)) }

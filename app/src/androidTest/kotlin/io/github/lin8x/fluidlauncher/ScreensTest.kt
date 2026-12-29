@@ -143,4 +143,27 @@ class ScreensTest {
     @Test fun n_swipingDown() { fresh(); nap(700); main { L.home.pages[0].items.removeAll { it.isWidget }; Store.changed() }; nap(500); fun down(at: Double) { val (w, h) = main { L.W * L.den to L.H * L.den }; sh("input swipe ${(w * at).toInt()} ${(h * .45).toInt()} ${(w * at).toInt()} ${(h * .8).toInt()} 250"); nap(1500) }; fun shade() = "NotificationShade" in sh("dumpsys window").lines().filter { "mCurrentFocus" in it }.joinToString()
         down(.85); shot("down-1-right"); val open = shade(); sh("cmd statusbar collapse"); nap(900); assertTrue("the phone's quick settings open", open); down(.5); shot("down-2-middle"); main { assertTrue("the middle searches", L.search) }; main { L.closeSearch() }; nap(700); down(.15); main { assertTrue("the left does what the middle does", L.search); L.closeSearch(); Store.put("gDownL", "Notifications") }; nap(700); down(.15); shot("down-3-left"); val left = shade(); sh("cmd statusbar collapse"); nap(700); assertTrue("the left can open the notifications", left)
         main { Store.put("gSplit", false) }; down(.85); main { assertTrue("one action everywhere", L.search); L.closeSearch(); L.openSettings("gestures") }; shot("down-4-settings"); main { L.closeAll(); L.openSettings("home") }; shot("down-5-home-settings") }
+    /** Icons drawn before the launcher knows the apps, as right after an update, must not stay stand-ins. */
+    @Test fun o_iconsAfterASlowStart() { fresh(); val a = main { Apps.all.filter { it.user == Apps.me }.map { it.key }.take(6) }
+        fun lay() = main { L.home.pages.clear(); L.home.pages += Page(mutableListOf(Item.folder("Folder", a.map { Item.app(it) })).also { l -> l += a.take(4).map { Item.app(it) } }); Store.changed(); L.home.pages[0].items.map { it.id } }
+        fun faces(ids: List<String>): List<IntArray> { nap(1500); val b = ui.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false); return ids.map { id -> val r = main { L.rectOf(id)!! }; val d = L.den; val w = (r.w * d).toInt(); val h = (r.h * d).toInt(); IntArray(w * h).also { b.getPixels(it, 0, w, (r.x * d).toInt(), (r.y * d).toInt(), w, h) } } }
+        fun same(x: IntArray, y: IntArray) = x.indices.count { i -> listOf(16, 8, 0).all { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) < 24 } } / x.size.toFloat()
+        val want = faces(lay()); shot("icons-1-right"); main { Apps.lose() }; val ids = lay(); faces(ids); shot("icons-2-not-read-yet"); main { Apps.refresh(null) }; until("the apps") { Apps.ready }; val got = faces(ids); shot("icons-3-after")
+        want.zip(got).forEachIndexed { i, (x, y) -> assertTrue("icon $i is right again: ${same(x, y)}", same(x, y) > .97f) }
+    }
+    /** Widgets go where you put them, over icons that make room, and onto each other as a stack. */
+    @Test fun p_widgetsGoAnywhere() { fresh(); assertTrue("anywhere by default", main { Store.on("free") }); val a = main { Apps.all.filter { it.user == Apps.me }.map { it.key }.take(5) }
+        val w = main { Item.widget("clock", "S") }; val v = main { Item.widget("calendar", "M") }; val apps = a.map { Item.app(it) }
+        main { L.home.pages.clear(); L.home.pages += Page((listOf(w) + apps + v).toMutableList()); Store.changed() }; nap(700); shot("widgets-1-order"); main { L.editMode(true) }; nap(700)
+        fun rest(px: Float, py: Float) { repeat(35) { i -> main { L.moveDrag(px + i % 3 - 1, py + i % 2, 0f) }; nap(40) } }
+        fun drop() { main { L.endDrag() }; until("drop") { L.D == null }; nap(500) }
+        fun whole() = main { val c = L.pages[0].cells; assertEquals("nothing got lost", L.home.pages[0].items.size, c.size); val on = HashSet<Int>(); for (x in c) for (i in 0 until x.w) for (j in 0 until x.h) assertTrue("nothing overlaps", on.add((x.r + j) * 100 + x.c + i)) }
+        // An app into the lowest corner, with a gap above it.
+        main { L.rectOf(apps[0].id)!!.let { L.startDrag(apps[0], it.cx, it.cy) } }; main { L.geo.let { g -> g.mx + g.cw * (g.cols - .5f) to g.top + g.ch * (g.rows - .5f) } }.let { (x, y) -> rest(x, y) }; drop(); main { assertEquals("the app stays in the corner", (L.geo.rows - 1) * 100 + L.geo.cols - 1, apps[0].cell) }; whole()
+        // The small widget one cell to the right and down, over whatever is there.
+        val was = main { w.cell!! }; main { L.rectOf(w.id)!!.let { L.startDrag(w, it.cx, it.cy) } }; main { L.rectOf(w.id)!!.let { it.cx + L.geo.cw to it.cy + L.geo.ch } }.let { (x, y) -> rest(x, y) }; drop(); main { assertEquals("the widget moved by a cell", was + 101, w.cell) }; whole(); shot("widgets-2-moved")
+        // Not quite in the middle of the other one, which has another size.
+        val q = main { L.rectOf(v.id)!! }; main { L.rectOf(w.id)!!.let { L.startDrag(w, it.cx, it.cy) } }; rest(q.cx + 20, q.cy - 15); shot("widgets-3-over"); main { assertSame(v, L.D?.target) }; drop(); main { assertEquals("a stack", listOf("calendar", "clock"), v.w.toList()); assertEquals("the new one shows", "clock", v.now); assertNull(L.home.where(w.id)) }; whole()
+        main { L.editMode(false) }; shot("widgets-4-stack"); main { L.turn(v, 1) }; shot("widgets-5-turned"); main { val x = L.home.pages[0].items.first { it.isApp }; val at = L.home.pages[0].items.filter { it !== x }.associate { it.id to it.cell }; L.home.take(x.id); Store.changed(); assertEquals("the rest stays", at, L.home.pages[0].items.associate { it.id to it.cell }) }
+    }
 }
