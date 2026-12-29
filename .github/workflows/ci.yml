@@ -85,7 +85,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || inputs.what == 'screens' && './scripts/test-screens.sh h_copyTheOtherHomeScreen i_foldersStayInTheirPlace j_installing k_findingTheCity l_looksKeepWhatWasBrought m_draggingIsCalm n_swipingDown o_iconsAfterASlowStart p_widgetsGoAnywhere q_glassIsReadable r_wallpaperGoesToThePhone' || inputs.what == 'icons' && './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --icons' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk' }}
+          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || inputs.what == 'screens' && './scripts/test-screens.sh h_copyTheOtherHomeScreen i_foldersStayInTheirPlace j_installing k_findingTheCity l_looksKeepWhatWasBrought m_draggingIsCalm n_swipingDown o_iconsAfterASlowStart p_widgetsGoAnywhere q_glassIsReadable r_wallpaperGoesToThePhone s_widgetsPageCanBeEdited t_iconLooks' || inputs.what == 'icons' && './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --icons' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

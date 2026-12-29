@@ -58,21 +58,28 @@ class Item(
 class Page(val items: MutableList<Item> = ArrayList(), var hide: Boolean = false)
 
 /** Every page and the dock. */
-class Home(val pages: MutableList<Page> = mutableListOf(Page()), val dock: MutableList<Item> = ArrayList()) {
+class Home(val pages: MutableList<Page> = mutableListOf(Page()), val dock: MutableList<Item> = ArrayList(), var side: MutableList<Item>? = null) {
+    /** The widgets page, in reading order. A new home screen gets [usual]. */
+    fun sideOr(usual: List<Pair<String, String>>): MutableList<Item> = side ?: usual.map { (w, s) -> Item.widget(w, s) }.toMutableList().also { side = it }
+
     fun json(): JSONObject = JSONObject()
         .put("pages", JSONArray(pages.map { p -> JSONObject().put("items", JSONArray(p.items.map { it.json() })).apply { if (p.hide) put("hide", true) } }))
-        .put("dock", JSONArray(dock.map { it.json() }))
+        .put("dock", JSONArray(dock.map { it.json() })).apply { side?.let { l -> put("side", JSONArray(l.map { it.json() })) } }
 
     class Where(val list: MutableList<Item>, val i: Int, val page: Int = -1, val dock: Boolean = false, val folder: Item? = null)
 
     fun where(id: String): Where? {
         dock.forEachIndexed { i, x -> if (x.id == id) return Where(dock, i, dock = true) }
         pages.forEachIndexed { p, page -> page.items.forEachIndexed { i, x -> if (x.id == id) return Where(page.items, i, p) } }
+        side?.let { l -> l.forEachIndexed { i, x -> if (x.id == id) return Where(l, i) } }
         for (x in dock + pages.flatMap { it.items }) x.items.forEachIndexed { j, y -> if (y.id == id) return Where(x.items, j, folder = x) }
         return null
     }
 
     fun take(id: String): Item? = where(id)?.let { it.list.removeAt(it.i) }
+
+    /** Every widget, also the ones on the widgets page. */
+    fun widgets(): List<Item> = (pages.flatMap { it.items } + side.orEmpty()).filter { it.isWidget }
 
     /** Every app, also the ones in folders. */
     fun apps(): List<Item> = (dock + pages.flatMap { it.items }).flatMap { if (it.isFolder) it.items else listOf(it) }.filter { it.isApp }
@@ -89,7 +96,7 @@ class Home(val pages: MutableList<Page> = mutableListOf(Page()), val dock: Mutab
             val pages = o.optJSONArray("pages").list().take(200).map { p -> Page(uniq(p.optJSONArray("items").list().mapNotNull { Item.of(it) }), p.optBoolean("hide")) }.toMutableList()
             if (pages.isEmpty()) pages += Page()
             if (pages.all { it.hide }) pages[0].hide = false
-            return Home(pages, uniq(o.optJSONArray("dock").list().mapNotNull { Item.of(it) }.filter { !it.isWidget }))
+            return Home(pages, uniq(o.optJSONArray("dock").list().mapNotNull { Item.of(it) }.filter { !it.isWidget }), if (o.has("side")) uniq(o.optJSONArray("side").list().take(100).mapNotNull { Item.of(it) }.filter { it.isWidget }) else null)
         }
     }
 }
@@ -97,6 +104,17 @@ class Home(val pages: MutableList<Page> = mutableListOf(Page()), val dock: Mutab
 fun JSONArray?.list(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
 class Cell(val item: Item, val c: Int, val r: Int, val w: Int, val h: Int)
+
+/** Places on the widgets page: each widget goes to the first gap it fits in. Rows are half as high as a small widget. */
+fun flow(l: List<Item>, cols: Int): List<Cell> {
+    val used = HashSet<Pair<Int, Int>>(); val out = ArrayList<Cell>()
+    for (it in l) {
+        val w = (if (it.size == "S") 1 else 2).coerceAtMost(cols); val h = when (it.size) { "L" -> 4; "W" -> 1; else -> 2 }; var r = 0
+        while (true) { val c = (0..cols - w).firstOrNull { c -> (r until r + h).all { y -> (c until c + w).none { x -> x to y in used } } }; if (c == null) { r++; continue }
+            for (y in r until r + h) for (x in c until c + w) used += x to y; out += Cell(it, c, r, w, h); break }
+    }
+    return out
+}
 
 /** The grid of a page, and the rules for what goes where on it. */
 class Grid(val cols: Int, val rows: Int) {

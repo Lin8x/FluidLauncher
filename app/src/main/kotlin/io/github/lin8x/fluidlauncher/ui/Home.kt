@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import io.github.lin8x.fluidlauncher.*
 import io.github.lin8x.fluidlauncher.core.*
+import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -275,16 +277,33 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
 }
 
 // ---------- the page of widgets ----------
-@OptIn(ExperimentalLayoutApi::class)
 @Composable private fun TodayPage() {
-    val g = Launcher.geo; val c = Pal.onWall; val l = if (Locks.decoy) listOf("weather" to "M", "clock" to "S", "battery" to "S", "music" to "M") else listOf("calendar" to "M", "weather" to "S", "battery" to "S", "notes" to "M", "music" to "M")
-    val w = min(g.W - 36 - max(Launcher.inL, Launcher.inR) * 2, 760f); val cols = if (g.wide) 4 else 2; val s = (w - 14 * (cols - 1)) / cols
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = (g.top - 6).dp, bottom = (50 + g.inB).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.width(w.dp)) {
-            Tx(Clock.day("EEEE"), 31f, Modifier.padding(4.dp, 6.dp, 4.dp, 0.dp).semantics { heading() }, 700, c); Tx(Clock.day("MMMMd"), 17f, Modifier.padding(4.dp, 0.dp, 4.dp, 14.dp), 500, c.copy(alpha = .8f))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                for ((id, z) in l) { val ww = if (z == "M") s * 2 + 14 else s; val hh = if (z == "M") ww / 2.1f else s; Box(Modifier.size((ww - .5f).dp, hh.dp).clip(round(Store.int("widgetRadius"))).tap(Widgets.name(id)) { Touch.free { Widgets.tap(id, null, "") } }) { Face(id, ww - .5f, hh, size = z) } }
-            }
+    val L = Launcher; val g = L.geo; val c = Pal.onWall; val l = L.sideItems(); val w = min(g.W - 36 - max(L.inL, L.inR) * 2, 760f); val cols = if (g.wide) 4 else 2; val gap = 14f; val s = (w - gap * (cols - 1)) / cols; val half = (s - gap) / 2; val scroll = rememberScrollState()
+    val cells = flow(l, cols); val at = cells.associate { it.item.id to Box4(it.c * (s + gap), it.r * (half + gap), it.w * (s + gap) - gap, it.h * (half + gap) - gap) }; SideEffect { L.sideCells = at }; val high = at.values.maxOfOrNull { it.bottom } ?: 0f
+    LaunchedEffect(L.sideEnd) { if (L.sideEnd > 0) { delay(80); scroll.animateScrollTo(scroll.maxValue) } }
+    // Holding a widget at the top or bottom scrolls.
+    val held = L.D?.let { it.end == null && it.item.id in at } == true; val d = LocalDensity.current.density
+    LaunchedEffect(held) { while (held) { withFrameNanos { }; val q = L.D ?: break; val top = g.top + 40; val end = g.H - 110 - L.inB; val v = if (q.y < top) (q.y - top) / 9 else if (q.y > end) (q.y - end) / 9 else 0f; if (v != 0f) { scroll.scrollBy(v.coerceIn(-12f, 12f) * d); L.moveSide(q.x, q.y) } } }
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = (g.top - 6).dp, bottom = (60 + g.inB).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.width(w.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.fillMaxWidth()) { Tx(Clock.day("EEEE"), 31f, Modifier.padding(4.dp, 6.dp, 4.dp, 0.dp).semantics { heading() }, 700, c); Tx(Clock.day("MMMMd"), 17f, Modifier.padding(4.dp, 0.dp, 4.dp, 14.dp), 500, c.copy(alpha = .8f)); if (l.isEmpty()) Tx(t("No widgets here yet."), 17f, Modifier.padding(4.dp, 10.dp), c = c) }
+            Box(Modifier.size(w.dp, high.dp).onGloballyPositioned { L.sideBox = it }) { for (x in l) key(x.id) { SideTile(x, at.getValue(x.id), g) } }
+            val y = min(g.H - 110, g.top + 90 + high); val pane = Pal.pane(if (Theme.dark) .5f else .6f, Box4(0f, y, g.W, 60f))
+            Row(Modifier.padding(top = 20.dp).heightIn(min = 44.dp).halo(if (Theme.plain) 0f else .14f, 22f, 14f, 2f).glass(round(22), pane.fill).tap { if (L.edit) L.openSheet("gallery") else L.editMode(true) }.padding(18.dp, 9.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Gl(if (L.edit) "plus" else "pencil", 17.dp, pane.ink); Tx(if (L.edit) t("Add a widget") else t("Edit widgets"), 15.5f, w = 600, c = pane.ink) }
+        }
+    }
+}
+/** A widget on the widgets page. [Touch] handles its presses. */
+@Composable private fun SideTile(it: Item, r: Box4, g: Geo) {
+    val L = Launcher; val x = remember { UiSpring(r.x, .05f) }; val y = remember { UiSpring(r.y, .05f) }; val wide = remember { mutableFloatStateOf(g.W) }; val pop = remember { UiSpring(if (L.edit) 0f else 1f) }; LaunchedEffect(Unit) { if (pop.x < 1f) pop.go(1f, "remove") }
+    if (wide.floatValue != g.W) { wide.floatValue = g.W; x.set(r.x); y.set(r.y) } else if (x.to != r.x || y.to != r.y) { x.go(r.x, "reorder"); y.go(r.y, "reorder") }
+    val name = Widgets.name(it.now); val edit = L.edit; val eff = follow(edit, "menu"); val j = remember(it.id) { (it.id.hashCode() and 0xff) / 255f }; val fx = st("editfx"); val away = L.D?.item?.id == it.id || L.menu?.let { m -> !m.list && m.item.id == it.id } == true; val sys = Widgets.isSys(it.now)
+    Box(Modifier.offset { IntOffset((x.x * density).roundToInt(), (y.x * density).roundToInt()) }.size(r.w.dp, r.h.dp)
+        .onKeyEvent { e -> if (e.type != KeyEventType.KeyUp) false else when (e.key) { Key.Enter, Key.Spacebar, Key.DirectionCenter, Key.NumPadEnter -> { Touch.tap(it); true }; Key.Menu -> { L.rectOf(it.id)?.let { b -> L.openMenu(it, b) }; true }; else -> false } }.focusable()
+        .semantics(!sys) { contentDescription = name; role = Role.Button; if (!sys) onClick { Touch.tap(it); true }; onLongClick(t("Menu")) { L.rectOf(it.id)?.let { b -> L.openMenu(it, b) }; true }; if (edit) customActions = listOf(CustomAccessibilityAction(t("Remove")) { L.remove(it); true }) }) {
+        Slot(it, Box4(0f, 0f, r.w, r.h), L.D?.item?.id == it.id)
+        Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.ModulateAlpha; if (away) { alpha = 0f; return@graphicsLayer }; val o = pop.x; scaleX = max(0f, .7f + .3f * o); scaleY = scaleX; alpha = o.coerceIn(0f, 1f); if (L.edit && fx == "Breathe") { val b = 1 - .018f * min(3f, sz("editfx")) * pulse(j) * eff.x; scaleX *= b; scaleY *= b } }) {
+            ItemFace(it, r.w, r.h); Cross(it, Box4(0f, 0f, r.w, r.h), g.icon)
         }
     }
 }

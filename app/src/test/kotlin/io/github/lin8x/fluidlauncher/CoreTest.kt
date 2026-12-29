@@ -138,4 +138,12 @@ class CoreTest {
         assertTrue(Clear.pane(1f, .6f, .1f, .2f, 6f, false).alpha < .75f); assertTrue(Clear.contrast(0f, 1f) > 20f)
         val m = Clear.Map(2, 2, floatArrayOf(0f, .2f, .8f, 1f)); assertArrayEquals(floatArrayOf(0f, .2f, .1f), m.of(0f, 0f, 1f, .4f), .001f); assertEquals(1f, m.of(.6f, .6f, .1f, .1f)[2], .001f)
     }
+
+    @Test fun `the widgets page has no overlaps and keeps its order`() {
+        val l = listOf("M", "S", "S", "W", "L", "S", "M", "S").map { Item.widget("clock", it) }
+        for (cols in listOf(2, 4)) { val c = flow(l, cols); assertEquals(l.map { it.id }, c.map { it.item.id }); val on = HashSet<Int>(); for (x in c) for (i in 0 until x.w) for (j in 0 until x.h) { assertTrue(x.c + i < cols); assertTrue(on.add((x.r + j) * 10 + x.c + i)) } }
+        val h = Home(side = l.toMutableList()); val again = Home.of(org.json.JSONObject(h.json().toString())); assertEquals(l.map { it.id to it.size }, again.side!!.map { it.id to it.size }); assertNotNull(again.where(l[2].id)); assertEquals(8, again.widgets().size)
+        assertNull("a new home screen has the usual widgets", Home.of(org.json.JSONObject(Home().json().toString())).side)
+    }
+    @Test fun `fitting icons was a yes or no before`() { assertEquals("Off", clean("tune", false)); assertEquals("Every icon", clean("tune", true)); assertEquals("Only missing", clean("tune", "Only missing")); assertNull(clean("tune", "x")) }
 }

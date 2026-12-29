@@ -201,7 +201,7 @@ fun doRow(id: String) { val c = L.act ?: return
 }
 
 // ---------- ready-made styles ----------
-@Composable private fun IconOf(look: Look, size: Float) { val px = with(androidx.compose.ui.platform.LocalDensity.current) { (size * density).toInt().coerceIn(16, 256) }; var b by remember(look.key) { mutableStateOf(Icons.cached(look.key + "@" + px)) }
+@Composable fun IconOf(look: Look, size: Float) { val px = with(androidx.compose.ui.platform.LocalDensity.current) { (size * density).toInt().coerceIn(16, 256) }; var b by remember(look.key) { mutableStateOf(Icons.cached(look.key + "@" + px)) }
     LaunchedEffect(look.key, px) { if (b == null) b = withContext(Icons.pool) { Icons.make(look, px) } }; Box(Modifier.size(size.dp).drawBehind { b?.let { drawImage(it, dstSize = androidx.compose.ui.unit.IntSize(this.size.width.toInt(), this.size.height.toInt()), filterQuality = FilterQuality.Medium) } }) }
 
 /** A tiny home screen in some style. */
@@ -293,7 +293,7 @@ fun useStyle(set: Map<String, Any>, anim: Map<String, Anim>, say: String?, place
 private val LIKED = "heart star house music camera phone mail map-pin book-open gamepad-2 rocket leaf sun moon zap flame cat dog bird car plane bike utensils palette briefcase".split(" ")
 private val SKIP = Regex("^(chevron|arrow|circle-|x$|check$|git-|shield-|star-half|ellipsis|copy|trash|minus$|plus$)")
 private val APP_ROWS: List<Row> = ICON.map { if (it.id == "shape") Row(it.kind, it.id, it.label, it.def, it.opts, help = "Starts with the look of all your icons. What you change here is only for this app.") else it } + listOf(
-    Row(Kind.HEAD, "", "Style"), Row(Kind.CHOICE, "look", "Style", "Default", listOf("Default", "Dark", "Clear", "Tinted", "Themed")), Row(Kind.CHOICE, "pack", "Icon pack", SAME, listOf(SAME) + PACKS, help = "Take just this icon from another pack.", menu = true),
+    Row(Kind.HEAD, "", "Style"), Row(Kind.FACES, "look", "Style", "Default", LOOKS - "Automatic"), Row(Kind.CHOICE, "pack", "Icon pack", SAME, listOf(SAME) + PACKS, help = "Take just this icon from another pack.", menu = true),
     Row(Kind.HEAD, "", "Name and badge"), Row(Kind.TOGGLE, "noLabel", "Hide its name", false), Row(Kind.TOGGLE, "noBadge", "No badge", false),
     Row(Kind.HEAD, "", "Gestures"), Row(Kind.CHOICE, "up", "Swipe up on it", SAME, listOf(SAME, "Nothing", "Open its menu", "Edit icon", "Search") + ACTS.drop(2), menu = true), Row(Kind.CHOICE, "anim", "Opens with", SAME, listOf(SAME) + CAT.getValue("open").styles, menu = true))
 
@@ -323,15 +323,27 @@ private val APP_ROWS: List<Row> = ICON.map { if (it.id == "shape") Row(it.kind, 
     Box(Modifier.fillMaxWidth().height(46.dp).clip(round(13)).background(Pal.fill).then(if (on) Modifier.border(2.5.dp, Pal.acc, round(13)) else Modifier).semantics { contentDescription = n.substringBeforeLast('.').replace('_', ' '); selected = on }.tap(role = Role.RadioButton, f = f), Alignment.Center) { b?.let { Image(it, null, Modifier.size(34.dp)) } } }
 
 // ---------- icon packs ----------
+@Composable private fun Icons6(l: List<Look>) = Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { for (k in l) key(k.app) { IconOf(k, 40f) } }
 @Composable private fun PacksPage() {
-    val cur = Store.str("pack"); val sample = Apps.forUse("camera")?.key ?: Apps.all.firstOrNull()?.key ?: ""; val list = PACKS + IconPacks.list.map { it.id }; var spare by remember(cur) { mutableStateOf<String?>(null) }; var name by remember { mutableStateOf("") }; val ctx = LocalContext.current
-    fun look(k: String, pack: String, tune: Boolean = true) = Icons.look(k, null, { id -> when (id) { "pack" -> pack; "look" -> "Default"; "tune" -> tune; else -> Store.get(id) } })
-    Grp { list.forEachIndexed { i, p -> if (i > 0) Line(67.dp); val mine = p.startsWith("o:"); val sub = if (p in PACKS) t("Comes with the launcher") else { val c = remember(p, IconPacks.shown, Apps.all) { Apps.all.count { IconPacks.has(p, it) } }; if (mine) n(c, "Added by you, %s app covered", "Added by you, %s apps covered") else n(c, "Installed, %s app covered", "Installed, %s apps covered") }
-        Row(verticalAlignment = Alignment.CenterVertically) { Row(Modifier.weight(1f).semantics(true) { selected = p == cur }.tap(role = Role.RadioButton) { All.put("pack", p) }.heightIn(min = 56.dp).padding(16.dp, 9.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { key(IconPacks.shown) { IconOf(look(sample, p), 38f) }; Column(Modifier.weight(1f)) { Tx(IconPacks.nameOf(p), 16f); Tx(sub, 13.5f, c = Pal.t2) }; if (p == cur) Gl("check", 19.dp, Pal.acc) }
+    val cur = Store.str("pack"); val apps = remember(Apps.all, Store.rev, Locks.version) { val f = listOf("phone", "camera", "browser", "messages", "calendar", "photos").mapNotNull { Apps.forUse(it) }; (f + L.visible()).distinctBy { it.key }.filter { Locks.sees(it.key) } }; val list = PACKS + IconPacks.list.map { it.id }; var spare by remember(cur) { mutableStateOf<String?>(null) }; var name by remember { mutableStateOf("") }; val ctx = LocalContext.current
+    fun look(k: String, pack: String, tune: String = Store.str("tune")) = Icons.look(k, null, { id -> when (id) { "pack" -> pack; "look" -> "Default"; "tune" -> tune; else -> Store.get(id) } })
+    Grp { list.forEachIndexed { i, p -> if (i > 0) Line(); val mine = p.startsWith("o:"); val sub = if (p in PACKS) t("Comes with the launcher") else { val c = remember(p, IconPacks.shown, Apps.all) { Apps.all.count { IconPacks.has(p, it) } }; if (mine) n(c, "Added by you, %s app covered", "Added by you, %s apps covered") else n(c, "Installed, %s app covered", "Installed, %s apps covered") }
+        Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f).semantics(true) { selected = p == cur }.tap(role = Role.RadioButton) { All.put("pack", p) }.padding(16.dp, 11.dp), Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Tx(IconPacks.nameOf(p), 16f); Tx(sub, 13.5f, c = Pal.t2) }; if (p == cur) Gl("check", 19.dp, Pal.acc) }
+            // Your own apps in this pack, the ones it covers first.
+            val row = remember(p, IconPacks.shown, apps) { (if (p in PACKS) apps else apps.sortedByDescending { IconPacks.has(p, it) }).take(6) }; key(IconPacks.shown) { Icons6(row.map { look(it.key, p) }) } }
             if (mine) IconBtn("trash-2", t("Delete %s", IconPacks.nameOf(p)), c = Pal.t2, gl = 19.dp, size = 48.dp) { L.ask(t("Delete %s?", IconPacks.nameOf(p)), t("Its pictures are removed from the launcher. This can't be undone."), Btn(t("Delete"), true) { if (cur == p) L.set("pack", "Built-in"); IconPacks.remove(p) }, Btn(t("Cancel"))) } } } }
-    val strip = remember(cur, IconPacks.shown, Apps.all) { if (cur in PACKS) emptyList() else L.visible().filter { IconPacks.has(cur, it) }.take(6) }
-    if (strip.isNotEmpty()) { Gh(t("How %s is fitted", IconPacks.nameOf(cur))); Grp { Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(9.dp)) { for ((s, tune) in listOf(t("As the pack made them") to false, t("Fitted to your shape") to true)) { Tx(s, 13.5f, c = Pal.t2); Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { for (a in strip) IconOf(look(a.key, cur, tune), 42f) } } }
-        for (id in listOf("tune", "tuneBg")) { val r = ROWS.getValue(id); if (r.on?.invoke(Store.get) != false) { Line(); RowView(r, All) } } } }
+    // Each choice shows what it does to your own apps: some the pack covers, and some it doesn't.
+    val own = cur in PACKS; val covered = remember(cur, IconPacks.shown, apps) { if (own) emptyList() else apps.filter { IconPacks.has(cur, it) }.take(3) }
+    val others by produceState(emptyList<App>(), cur, IconPacks.shown, apps) { value = withContext(Icons.pool) { val l = apps.filter { own || !IconPacks.has(cur, it) }; (l.asSequence().filter { Icons.loose(it) }.take(6).toList() + l).distinctBy { it.key } } }
+    val row = covered + others.take(6 - covered.size); val how = Store.str("tune")
+    Gh(t("Fit icons automatically")); Grp {
+        for ((i, o) in (if (own) listOf("Only missing", "Off") else TUNE).withIndex()) { if (i > 0) Line(); val on = how == o || own && i == 0 && how != "Off"
+            Column(Modifier.fillMaxWidth().semantics(true) { selected = on }.tap(role = Role.RadioButton) { All.put("tune", o) }.padding(16.dp, 11.dp), Arrangement.spacedBy(9.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Tx(if (own && i == 0) t("On") else t(o), 16f); Tx(if (own && i == 0) t("Plain icons are centered, resized and get a background") else t(when (o) { "Only missing" -> "Only apps this pack doesn't cover are fitted"; "Every icon" -> "The pack's own icons are fitted too"; else -> "Every icon stays as it was made" }), 13.5f, c = Pal.t2) }; if (on) Gl("check", 19.dp, Pal.acc) }
+                key(IconPacks.shown) { Icons6(row.map { look(it.key, cur, o) }) } } }
+        val r = ROWS.getValue("tuneBg"); if (r.on?.invoke(Store.get) != false) { Line(); RowView(r, All) } }
+    if (!own) Note(if (covered.isEmpty()) t("This pack covers none of your apps.") else t("The first %s are in this pack, the others aren't.", covered.size), Modifier.padding(horizontal = 16.dp))
     if (cur.startsWith("o:")) { val left = remember(cur, IconPacks.shown, Apps.all) { IconPacks.spare(cur) }; if (left.isNotEmpty()) { Gh(t("Not matched to an app")); Grp { Column(Modifier.padding(16.dp, 12.dp)) { Tx(t("Tap a picture, then choose its app."), 13.5f, c = Pal.t2)
         Tiles(left.take(120), 44f, Modifier.padding(top = 10.dp)) { p, _ -> PackPic(cur, p, spare == p) { spare = p; Chooser.now = Choices(t("Use it for"), L.visible().sortedBy { L.nameOf(it.key).lowercase() }.map { "Open " + it.key }, null) { o -> val k = o.toString().drop(5); IconPacks.give(cur, p, k); spare = null; L.toast(t("%s has its new icon", L.nameOf(k))) } } } } } } }
     Gh(t("Add your own")); Grp { Column(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(10.dp)) { Field(name, { name = it.take(24) }, t("Name, like My icons"), Modifier.fillMaxWidth(), bg = Pal.fill)

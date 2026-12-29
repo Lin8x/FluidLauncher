@@ -98,7 +98,7 @@ object Touch {
             later(t, if (L.edit) (if (t.mouse) 90 else 160) else Store.int("hold")) { press(t, false); t.mine = true; if (L.edit) { t.kind = "drag"; L.startDrag(it, t.x, t.y) } else { t.kind = "menu"; L.folderRects[it.id]?.let { r -> L.openMenu(it, r) } } }
             return
         }
-        t.start = L.pos.x; T = t; t.side = L.sideOff() > .5f; if (t.side) return
+        t.start = L.pos.x; T = t; t.side = L.sideOff() > .5f; if (t.side) return if (L.onSide) downSide(t, c, x, y, right) else Unit
         if (g.hasDock && g.dockBox.has(x, y)) { t.dock = true; dockAt = if (g.side) y else x }
         val h = hit(x, y); val it = h?.first
         if (it == null) {
@@ -121,6 +121,13 @@ object Touch {
             if (L.edit) { t.kind = "drag"; L.startDrag(it, t.x, t.y) } else { t.kind = "menu"; L.rectOf(it.id)?.let { r -> L.openMenu(it, r) } }
         }
     }
+    /** The widgets page: the same presses as on the other pages, in a list that scrolls. */
+    private fun downSide(t: Finger, c: PointerInputChange, x: Float, y: Float, right: Boolean) {
+        val it = L.sideHit(x, y); if (it == null) { if (right) { T = null; return L.editMode(true) }; later(t, Store.int("hold") + 60) { if (!L.edit) { t.kind = "done"; t.mine = true; L.editMode(true) } }; return }
+        t.it = it; if (L.edit) { c.consume(); val r = L.rectOf(it.id); if (r != null && Store.on("removeX") && crossBox(it, r, L.geo.icon).has(x, y, 8f)) { t.kind = "cross"; return } }
+        if (right) return menuNow(t)
+        later(t, if (L.edit) (if (t.mouse) 90 else 160) else Store.int("hold")) { t.mine = true; if (L.edit) { t.kind = "sdrag"; L.startDrag(it, t.x, t.y) } else { t.kind = "menu"; L.rectOf(it.id)?.let { r -> L.openMenu(it, r) } } }
+    }
     private fun menuNow(t: Finger) { val it = t.it ?: return; drop(); (L.folderRects[it.id]?.takeIf { L.folder != null } ?: L.rectOf(it.id))?.let { r -> L.openMenu(it, r) } }
 
     private fun upOf(it: Item) = (if (it.isApp) L.custom(it.app)["up"] as? String else null) ?: Store.str("iconSwipe")
@@ -131,10 +138,11 @@ object Touch {
         val dx = x - t.x0; val dy = y - t.y0; val far = hypot(dx, dy); val g = L.geo; val H = g.H; val W = g.W
         if (dockAt != null) dockAt = if (g.side) y else x
         when (t.kind) {
-            "menu" -> if (far > 14) { val it = t.it!!; L.closeMenu(true); if (Store.on("lockLayout")) t.kind = "done" else { t.kind = "drag"; L.startDrag(it, t.x0, t.y0); L.moveDrag(x, y, t.vx) } }
+            "menu" -> if (far > 14) { val it = t.it!!; L.closeMenu(true); if (Store.on("lockLayout")) t.kind = "done" else if (t.side) { t.kind = "sdrag"; L.startDrag(it, t.x0, t.y0); L.moveSide(x, y) } else { t.kind = "drag"; L.startDrag(it, t.x0, t.y0); L.moveDrag(x, y, t.vx) } }
             "libhold" -> if (far > 14) { L.closeMenu(true); val it = Item.app(t.app!!.app); t.kind = if (L.bring(it, t.rect!!, t.x0, t.y0)) "drag" else "done"; if (t.kind == "drag") L.moveDrag(x, y, t.vx) }
             "resize" -> resize(t, dx, dy)
             "drag" -> L.moveDrag(x, y, t.vx)
+            "sdrag" -> L.moveSide(x, y)
             "folder" -> if (far > 9) { t.hold?.let { L.main.removeCallbacks(it) }; press(t, false); if (t.it != null && L.edit && t.mouse) { t.kind = "drag"; t.mine = true; L.startDrag(t.it!!, t.x0, t.y0); L.moveDrag(x, y, t.vx) } else t.kind = "fold2" }
             "home" -> if (far > 9) turnInto(t, dx, dy)
             "page" -> { var p = t.start - (x - t.sx) / W; val lo = L.lo.toFloat(); val hi = L.hi.toFloat(); if (!Store.on("loop")) { if (p < lo) p = lo + Motion.rubber(p - lo, 1f, .5f); if (p > hi) p = hi + Motion.rubber(p - hi, 1f, .5f) }; L.pos.hold(p) }
@@ -149,6 +157,7 @@ object Touch {
     /** The finger moved far enough to tell what it is doing. */
     private fun turnInto(t: Finger, dx: Float, dy: Float) {
         t.hold?.let { L.main.removeCallbacks(it) }; press(t, false); val it = t.it; t.mine = true
+        if (it != null && L.edit && t.mouse && t.side) { t.kind = "sdrag"; L.startDrag(it, t.x0, t.y0); L.moveSide(t.x, t.y); return }
         if (it != null && L.edit && t.mouse) { t.kind = "drag"; L.startDrag(it, t.x0, t.y0); L.moveDrag(t.x, t.y, t.vx); return }
         t.sx = t.x; t.sy = t.y; val sys = it != null && it.isWidget && Widgets.isSys(it.now) && !L.edit && Widgets.scrolls(it.now)
         if (abs(dx) > abs(dy)) { t.kind = "page"; t.start = L.pos.x; L.showDots() } else if (t.side || sys) { t.kind = "done"; t.mine = false }
@@ -183,6 +192,7 @@ object Touch {
             "iconup" -> if (-dy > 30) iconUp(t.it!!)
             "resize" -> L.rectOf(t.it!!.id)
             "drag" -> L.endDrag()
+            "sdrag" -> L.endSide()
             "cross" -> if (tap) L.remove(t.it!!)
             "folder" -> if (tap) { val it = t.it; if (it != null) { c.consume(); tap(it, true) } else if (!L.folderBox.has(x, y)) L.closeFolder() }
             "home" -> if (tap) {

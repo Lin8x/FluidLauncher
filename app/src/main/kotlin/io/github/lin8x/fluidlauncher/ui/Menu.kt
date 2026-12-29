@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 private class Entry(val name: String, val icon: String = "", val red: Boolean = false, val f: () -> Unit = {})
 
 private fun entries(m: MenuAt): List<Entry> {
-    val L = Launcher; val it = m.item; val a = ArrayList<Entry>(); val app = Apps.by[it.app]; val k = it.app; val name = if (it.isApp) L.nameOf(k) else ""
+    val L = Launcher; val it = m.item; val side = L.home.side?.contains(it) == true; val a = ArrayList<Entry>(); val app = Apps.by[it.app]; val k = it.app; val name = if (it.isApp) L.nameOf(k) else ""
     if (it.isApp && app != null) {
         val open = Entry(t("Open"), "external-link") { L.openApp(k, m.at, it.id.takeIf { !m.list }) }; val s = if (Locks.needs(k) || Locks.decoy || app.away) emptyList() else Apps.shortcuts(app)
         if (L.isSelf(k)) a += Entry(t("Animations"), "sparkles") { L.openSettings("animations") } else if (s.isEmpty()) a += open else for (x in s) a += Entry((x.shortLabel ?: x.longLabel ?: "").toString(), "zap") { if (!Apps.open(x, null, null)) L.toast(t("%s couldn't be opened", name)) }
@@ -46,7 +46,7 @@ private fun entries(m: MenuAt): List<Entry> {
         if (it.w.size > 1) { a += Entry(t("Next in stack"), "layers") { L.turn(it, 1) }; a += Entry(t("Take this one out"), "circle-x") { L.snap(); it.w.remove(w); it.at = it.at.coerceAtMost(it.w.size - 1); Store.changed(); Widgets.dropLater(w); L.toastUndo(t("%s removed", Widgets.name(w))) } }
         if (w != "glance") a += Entry(t("Add to stack"), "plus") { L.openSheet("gallery", it) }
     }
-    a += Entry(""); if (!m.list && !L.edit) a += Entry(t("Edit home screen"), "smartphone") { L.editMode(true) }
+    a += Entry(""); if (!m.list && !L.edit) a += Entry(if (side) t("Edit widgets") else t("Edit home screen"), if (side) "pencil" else "smartphone") { L.editMode(true) }
     if (it.isApp && app != null) {
         a += Entry(t("Edit icon"), "palette") { L.openSettings("app:$k") }; if (m.list) a += Entry(t("Add to home screen"), "plus") { L.add(k) }
         if (!L.isSelf(k) && app.shortcut == null) {
@@ -70,7 +70,7 @@ private fun entries(m: MenuAt): List<Entry> {
                 val p = L.mP.x; val q = 1 - p; val k = sz("menu"); val d = density; transformOrigin = org
                 when (style) { "Grow from icon" -> { scaleX = max(0f, .2f + .8f * p); scaleY = scaleX; alpha = (p * 1.3f).coerceIn(0f, 1f) }; "Drop down" -> { translationY = (if (below) -30 else 30) * k * q * d; scaleY = .6f + .4f * p; alpha = p.coerceIn(0f, 1f) }; "Swing" -> { cameraDistance = 600 * d / 72; rotationX = (if (below) -80 else 80) * q; alpha = p.coerceIn(0f, 1f) }; "Slide" -> { translationX = (if (r.x > L.W / 2) 80 else -80) * q * d; alpha = p.coerceIn(0f, 1f) }; else -> alpha = p.coerceIn(0f, 1f) }
             }.halo(if (Theme.plain) 0f else .3f, panel * .88f, 40f, 12f).frost(shape).block().verticalScroll(rememberScrollState()).padding(7.dp)) {
-                if (it.isWidget && !Widgets.isSys(it.now) && Widgets.BY[it.now]?.only == null) Row(Modifier.fillMaxWidth().padding(6.dp), Arrangement.spacedBy(8.dp)) { for ((s, n) in listOf("S" to t("Small"), "M" to t("Medium"), "L" to t("Large"))) { val on = it.size == s && it.wh == null; val c = if (on) Pal.onAcc else Pal.t
+                if (it.isWidget && (!Widgets.isSys(it.now) || L.home.side?.contains(it) == true) && Widgets.BY[it.now]?.only == null) Row(Modifier.fillMaxWidth().padding(6.dp), Arrangement.spacedBy(8.dp)) { for ((s, n) in listOf("S" to t("Small"), "M" to t("Medium"), "L" to t("Large"))) { val on = it.size == s && it.wh == null; val c = if (on) Pal.onAcc else Pal.t
                     Box(Modifier.weight(1f).height(52.dp).clip(round(16)).background(if (on) Pal.acc else Pal.fill).semantics { contentDescription = n; selected = on }.tap { L.closeMenu(); L.snap(); it.size = s; it.wh = null; if (Store.on("free")) L.fit(it); Store.changed() }, Alignment.Center) { Box(Modifier.size(if (s == "S") 18.dp else 34.dp, if (s == "L") 34.dp else 18.dp).border(2.dp, c, round(5))) } } }
                 val ln = Pal.ln; val body = list.dropWhile { e -> e.name.isEmpty() }
                 for (e in body) if (e.name.isEmpty()) Box(Modifier.fillMaxWidth().padding(14.dp, 5.dp).height(1.dp).background(ln)) else Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(round(20)).tap { L.closeMenu(); e.f() }.padding(14.dp, 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { val c = if (e.red) Pal.red else Pal.t; Tx(e.name, 16f, Modifier.weight(1f), c = c, lines = 2); Gl(e.icon, 20.dp, c) }

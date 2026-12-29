@@ -76,7 +76,7 @@ object Weather {
                 val ok = runCatching { @Suppress("MissingPermission") if (Build.VERSION.SDK_INT >= 30) lm.getCurrentLocation(p, stop, c.mainExecutor, one) else @Suppress("DEPRECATION") lm.requestSingleUpdate(p, object : LocationListener { override fun onLocationChanged(l: Location) = one.accept(l); override fun onProviderDisabled(p: String) = one.accept(null); override fun onProviderEnabled(p: String) = Unit; @Deprecated("Android 10 calls it") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) = Unit }, Looper.getMainLooper()) }; if (ok.isFailure) one.accept(null) }
         } catch (e: SecurityException) { Log.w(TAG, "no location", e); got(null) }
     }
-    private fun name(c: Context, p: Place, then: (String?) -> Unit = {}) = work.execute { @Suppress("DEPRECATION") val n = runCatching { Geocoder(c).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull(); main.post { Store.remember("here", n); Store.remember("hereFor", "${p.lat},${p.lon}"); then(n) } }
+    private fun name(c: Context, p: Place, then: (String?) -> Unit = {}) = work.execute { @Suppress("DEPRECATION") val n = runCatching { Geocoder(c).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull(); main.post { val spot = "${p.lat},${p.lon}"; if (n != null || Store.memo["hereAt2"] != spot) Store.remember("here", n); Store.remember("hereAt2", spot); Store.remember("hereFor", spot.takeIf { n != null }); then(n) } }
     val shownPlace get() = city ?: Store.memo["here"] ?: t("Weather")
 
     /** Looks up a typed city. */

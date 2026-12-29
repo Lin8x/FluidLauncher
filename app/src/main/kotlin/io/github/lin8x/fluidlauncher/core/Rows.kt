@@ -3,7 +3,7 @@ package io.github.lin8x.fluidlauncher.core
 /** Reads one setting: a Boolean, an Int or a String. */
 typealias Get = (String) -> Any
 
-enum class Kind { HEAD, TOGGLE, SLIDER, CHOICE, COLOR, SHAPES, WALLS, BADGES, LINK, DO, NOTE, OWN }
+enum class Kind { HEAD, TOGGLE, SLIDER, CHOICE, COLOR, SHAPES, FACES, WALLS, BADGES, LINK, DO, NOTE, OWN }
 
 /** One row on a settings page. The same list drives the pages, the search, the backups and "What you changed". */
 class Row(
@@ -42,6 +42,9 @@ val FONTS = listOf("Standard", "Round", "Bookish", "Typewriter", "Narrow")
 val PAINTED = listOf("Alpenglow", "Paper folds", "Night city", "Desert noon", "Color wash", "Forest", "Light grey", "Black")
 val WALLS = PAINTED + listOf("Your colors", "Your photo", "Phone's own")
 /** Icon packs that come with the launcher. Installed packs and your own are added to the list on the phone. */
+val TUNE = listOf("Only missing", "Every icon", "Off")
+val LOOKS = listOf("Default", "Automatic", "Dark", "Clear", "Tinted", "Themed")
+val FX = listOf("None", "Neon", "3D", "Bubble", "Long shadow", "Sticker", "Two tones", "Pixels")
 val PACKS = listOf("Built-in", "Pastel", "Line", "Ink")
 val SHAPE_NAMES = listOf("Custom corners") + SHAPES.keys
 
@@ -57,8 +60,8 @@ val ICON: List<Row> = listOf(
     N("rBL", "Bottom left", 23, 0, 50, "%", "", "corner radius") { g -> g("eachCorner") == true },
     N("smooth", "Corner smoothness", 60, 0, 100, "%", "Lets the edge ease into the corner.", "squircle") { g -> g("shape") == "Custom corners" },
     G("Picture"),
-    T("tune", "Fit other icons automatically", true, "Icons not made for these options are centered, resized and given a matching background.", "auto tune adaptive custom pack legacy"),
-    C("tuneBg", "Behind see-through icons", "Automatic", listOf("Automatic", "White", "Dark", "From the icon"), "Automatic picks a shade the icon stands out from.", "background plate") { g -> g("tune") == true },
+    C("tune", "Fit icons automatically", "Only missing", TUNE, "Centers and resizes icons and gives them a matching background. Only missing does this for apps your icon pack doesn't cover.", "auto tune adaptive custom pack legacy fit other"),
+    C("tuneBg", "Behind see-through icons", "Automatic", listOf("Automatic", "White", "Dark", "From the icon"), "Automatic picks a shade the icon stands out from.", "background plate") { g -> g("tune") != "Off" },
     N("artSize", "Picture size", 100, 40, 170, "%", "Grows or shrinks the drawing inside the shape.", "scale zoom foreground"),
     N("artTurn", "Turn", 0, -180, 180, "°", "", "rotate angle"),
     N("artX", "Move sideways", 0, -40, 40, "", "", "offset position"),
@@ -77,6 +80,11 @@ val ICON: List<Row> = listOf(
     N("iconAlpha", "Opacity", 100, 15, 100, "%", "", "transparent see-through"),
     N("iconSat", "Color strength", 100, 0, 200, "%", "0 is grey.", "saturation grayscale black white"),
     N("iconBri", "Brightness", 100, 40, 160, "%", "", ""),
+    G("Effect"),
+    C("fx", "Effect", "None", FX, "Works on every icon, with any style and any icon pack.", "neon glow 3d gloss shadow sticker outline duotone pixel retro", Kind.FACES),
+    N("fxAmt", "Effect strength", 60, 10, 100, "%", "", "") { g -> g("fx") != "None" },
+    C("fxTone", "Effect color", "From the icon", listOf("From the icon", "Accent", "Your color"), "", "neon colour") { g -> g("fx") == "Neon" || g("fx") == "Two tones" },
+    K("fxC", "Your effect color", "#ff3df0") { g -> (g("fx") == "Neon" || g("fx") == "Two tones") && g("fxTone") == "Your color" },
 )
 
 val SECTIONS: List<Sec> = listOf(
@@ -106,7 +114,7 @@ val SECTIONS: List<Sec> = listOf(
         G("Status bar"),
         T("statusBar", "Show the status bar", true, "Clock and battery along the top.", "fullscreen immersive hide"),
     )),
-    Sec("labels", "App names", "type", preview = "0.56 0.84", rows = listOf(
+    Sec("labels", "App names", "type", preview = "icons", rows = listOf(
         T("labels", "Show app names", true, "Hiding them makes icons a little larger.", "labels text titles"),
         C("labelFont", "Font", "Standard", FONTS, "", "typeface letters"),
         N("labelSize", "Size", 100, 60, 180, "%", "", "label font"),
@@ -120,16 +128,16 @@ val SECTIONS: List<Sec> = listOf(
         N("labelShadow", "Shadow", 55, 0, 100, "%", "Keeps names readable on bright wallpapers.", ""),
         T("labelPill", "Backdrop behind names", false, "", "pill background"),
     )),
-    Sec("icons", "App icons", "layout-grid", preview = "0.56 0.84", rows = listOf(
+    Sec("icons", "App icons", "layout-grid", preview = "icons", rows = listOf(
         N("iconSize", "Size", 100, 40, 180, "%", "", "bigger smaller scale"),
         Link("oneapp", "Change one app", "Its own name, picture, shape, colors and gestures.", "pencil", "single icon rename custom picture"),
-        *ICON.toTypedArray(),
         G("Style for all icons"),
-        C("look", "Style", "Default", listOf("Default", "Automatic", "Dark", "Clear", "Tinted", "Themed"), "Themed follows your accent color.", "monochrome minimal glass"),
-        C("pack", "Icon pack", "Built-in", PACKS, "Installed packs show up here by themselves.", "theme custom own", menu = true),
-        Link("packs", "Your icon packs", "Add your own, give its icons to apps, see how they are fitted.", "package", "custom import zip"),
+        C("look", "Style", "Default", LOOKS, "Goes for every icon, also the ones from your icon packs. Themed follows your accent color.", "monochrome minimal glass theme", Kind.FACES),
         N("tintHue", "Tint color", 38, 0, 360, "hue", "", "colour") { g -> g("look") == "Tinted" },
         N("tintSat", "Tint strength", 85, 0, 100, "%", "", "") { g -> g("look") == "Tinted" },
+        C("pack", "Icon pack", "Built-in", PACKS, "Installed packs show up here by themselves.", "theme custom own", menu = true),
+        Link("packs", "Your icon packs", "Add your own, give its icons to apps, see how they are fitted.", "package", "custom import zip"),
+        *ICON.toTypedArray(),
         G("Shadow"),
         N("iconShadow", "Strength", 20, 0, 100, "%", "", "shadow depth drop"),
         N("shadowDist", "Distance", 5, 0, 30, "", "", "shadow offset"),
@@ -159,7 +167,7 @@ val SECTIONS: List<Sec> = listOf(
         N("dockBorder", "Border", 0, 0, 6, "", "", "outline"),
         N("dockShadow", "Shadow", 0, 0, 100, "%", "", ""),
     )),
-    Sec("folders", "Folders", "folder", preview = "0.56 0.84", rows = listOf(
+    Sec("folders", "Folders", "folder", preview = "folders", rows = listOf(
         G("On the home screen"),
         C("folderLook", "Preview", "Grid of 9", listOf("Grid of 9", "Grid of 4", "Stack", "Fan", "Row", "First app"), "What you see before opening it.", ""),
         C("folderShape", "Shape", "Same as icons", listOf("Same as icons") + SHAPES.keys, "", ""),
@@ -398,7 +406,8 @@ fun clean(id: String, v: Any?): Any? {
     return when (r.def) {
         is Boolean -> v as? Boolean
         is Int -> (v as? Number)?.toInt()?.let { n -> if (r.kind == Kind.SLIDER) n.coerceIn(r.min, r.max) else n.takeIf { it in r.opts } }
-        else -> (v as? String)?.takeIf { s ->
+        // This was a yes or no before.
+        else -> (if (id == "tune" && v is Boolean) (if (v) "Every icon" else "Off") else v as? String)?.takeIf { s ->
             when {
                 r.kind == Kind.COLOR -> Regex("#[0-9a-fA-F]{6}").matches(s)
                 id == "pack" -> s.length <= 200

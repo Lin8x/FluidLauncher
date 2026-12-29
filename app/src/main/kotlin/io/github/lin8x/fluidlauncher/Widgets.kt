@@ -106,7 +106,7 @@ object Widgets {
 
     fun drop(w: String) { val id = idOf(w); if (isSys(w) && id > 0) { views.remove(id); runCatching { host.deleteAppWidgetId(id) } } }
     /** Waits a while first, so Undo can bring it back. */
-    fun dropLater(w: String) { if (isSys(w)) Launcher.main.postDelayed({ if (listOf(Store.mine, Store.decoy).none { x -> (x.home.pages.flatMap { it.items }).any { w in it.w } }) drop(w) }, 120_000) }
+    fun dropLater(w: String) { if (isSys(w)) Launcher.main.postDelayed({ if (listOf(Store.mine, Store.decoy).none { x -> x.home.widgets().any { w in it.w } }) drop(w) }, 120_000) }
 
     // ---------- showing one ----------
     /** The running view of a widget. There is one of each, so it leaves wherever it was. */

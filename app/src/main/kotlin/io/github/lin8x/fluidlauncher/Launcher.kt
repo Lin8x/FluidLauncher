@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.lin8x.fluidlauncher.core.*
 import io.github.lin8x.fluidlauncher.ui.*
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInRoot
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -81,7 +83,7 @@ object Launcher {
 
     val nodes = HashMap<String, Node>()
     /** Where an icon is on screen right now, or null when its page isn't showing. */
-    fun rectOf(id: String): Box4? { val k = nodes[id] ?: return null; val g = geo; return if (k.page == -2) folderRects[id] else if (k.page < 0) k.face.move(g.dockBox.x + k.x.x, g.dockBox.y + k.y.x) else if (k.page == page()) k.face.move(g.mx + k.x.to, g.top + k.y.to) else null }
+    fun rectOf(id: String): Box4? { val k = nodes[id] ?: return sideRect(id); val g = geo; return if (k.page == -2) folderRects[id] else if (k.page < 0) k.face.move(g.dockBox.x + k.x.x, g.dockBox.y + k.y.x) else if (k.page == page()) k.face.move(g.mx + k.x.to, g.top + k.y.to) else null }
     val leaving = mutableStateListOf<Leaving>()
 
     // ---------- names and lists ----------
@@ -238,7 +240,7 @@ object Launcher {
         when { setup != null || pad != null -> {}; ask != null -> ask = null; menu != null -> closeMenu(); sheet != null -> closeSheet(); topWin != null -> topWin!!.close(); folder != null -> closeFolder(); search -> closeSearch(); drawer -> closeDrawer(); edit -> editMode(false); near() != 0 && Store.str("gHome") == "First page" -> goPage(0); else -> act(Store.str("gHome")) }
     }
     /** Home was pressed in another app: whatever was left open here goes, and an app window still closes into its icon. */
-    fun homeFrom() { if (setup != null || pad != null) return; closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); cat = null; ask = null; wins.filter { !it.sent }.forEach { it.end() } }
+    fun homeFrom() { if (setup != null || pad != null) return; closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); cat = null; ask = null; if (inSettings) editMode(false); wins.filter { !it.sent }.forEach { it.end() } }
     fun closeAll() {
         closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) editMode(false)
     }
@@ -454,6 +456,30 @@ object Launcher {
             val r = (if (folder != null && !folderOut) folderRects[to.id] else null) ?: rectOf(to.id) ?: Box4(d.x - d.ox, d.y - d.oy, d.face.w, d.face.h)
             d.end = if (tg != null) Box4(r.cx - r.w * .15f, r.cy - r.h * .15f, r.w * .3f, r.h * .3f) else r; d.fly.go(1f, mv("drag").calm(.9)) { if (D === d) D = null; if (tg != null) nodes[to.id]?.let { k -> k.kind = "join"; k.hop.set(0f); k.hop.go(1f, "drag") } }
         }
+    }
+
+    // ---------- the widgets page ----------
+    /** True while the widgets page is the one you are on. */
+    val onSide get() = lo < 0 && near() == -1
+    fun sideItems(): List<Item> { Store.rev; return home.sideOr(if (Locks.decoy) listOf("weather" to "M", "clock" to "S", "battery" to "S", "music" to "M") else listOf("calendar" to "M", "weather" to "S", "battery" to "S", "notes" to "M", "music" to "M")) }
+    /** Where the list of widgets is on the screen, and where each one is in it. */
+    var sideBox: LayoutCoordinates? = null; var sideCells: Map<String, Box4> = emptyMap()
+    /** Goes up when a widget was added at the end, so the page can show it. */
+    var sideEnd by mutableIntStateOf(0); private set
+    private fun sideRect(id: String): Box4? { val r = sideCells[id] ?: return null; val o = sideBox?.takeIf { it.isAttached }?.positionInRoot() ?: return null; return r.move(o.x / den, o.y / den) }
+    fun sideHit(x: Float, y: Float): Item? = sideItems().firstOrNull { sideRect(it.id)?.has(x, y) == true }
+
+    fun addSide(it: Item) { editMode(true); if (!edit) return; closeSheet(); snap(); it.wh = null; sideItems(); home.side?.add(it); Store.changed(); sideEnd++; toastUndo(t("Widget added")); settle(it) }
+    /** Moves a held widget. The others make room once the finger rests on one of them. */
+    fun moveSide(x: Float, y: Float) {
+        val d = D ?: return; if (d.end != null) return; d.x = x; d.y = y; val it = d.item; val l = home.side ?: return; val cx = x - d.ox + d.face.w / 2; val cy = y - d.oy + d.face.h / 2
+        val over = l.firstOrNull { o -> o !== it && sideRect(o.id)?.let { r -> abs(r.cx - cx) < r.w * .4f && abs(r.cy - cy) < r.h * .4f } == true }; val end = over == null && l.last() !== it && sideRect(l.last().id)?.let { r -> cy > r.bottom } == true
+        if (over == null && !end || d.put?.let { (a, b) -> hypot(a - cx, b - cy) < 30 } == true) return wait(d, null)
+        wait(d, "s" + over?.id, 170) { val i = if (over != null) l.indexOf(over) else l.size; l.remove(it); l.add(i.coerceIn(0, l.size), it); d.put = cx to cy; changed() }
+    }
+    fun endSide() {
+        val d = D ?: return; if (d.end != null) return; d.wait?.let { main.removeCallbacks(it) }; act(d); Buzz.tick(6)
+        main.post { d.end = sideRect(d.item.id) ?: d.face; d.fly.go(1f, mv("drag").calm(.9)) { if (D === d) D = null } } // Once the new place has been laid out.
     }
 
     // ---------- small things ----------

@@ -15,6 +15,7 @@ import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
@@ -75,11 +76,15 @@ object Icons {
     private class Parts(val icon: AdaptiveIconDrawable? = null, val pic: Drawable? = null, val fit: Fit? = null, val real: Boolean = true)
 
     private fun parts(k: Look): Parts {
-        val its = try { k.photo?.let { picture(it) } ?: Apps.by[k.app]?.let { a -> IconPacks.drawable(k.pack, a) ?: own(a) } } catch (e: Exception) { Log.w(TAG, "can't read an icon", e); null }
+        var packed = false; val its = try { k.photo?.let { picture(it) } ?: Apps.by[k.app]?.let { a -> IconPacks.drawable(k.pack, a)?.also { packed = true } ?: own(a) } } catch (e: Exception) { Log.w(TAG, "can't read an icon", e); null }
         val real = its != null; val d = its ?: c.packageManager.defaultActivityIcon
         if (d is AdaptiveIconDrawable) return Parts(d, real = real)
-        return Parts(null, d, if (k.g("tune") == true) Fit.of(pixels(d), k.g("tuneBg") as String) else null, real)
+        // A style goes for every icon, so it needs the drawing on its own, also when a pack made it.
+        val how = k.g("tune"); val fits = how == "Every icon" || how == "Only missing" && !packed || k.look != "Default" || k.g("fx") == "Neon"
+        return Parts(null, d, if (fits) Fit.of(pixels(d), k.g("tuneBg") as String) else null, real)
     }
+    /** True for an app whose own icon is a plain picture, the kind that has to be fitted. Not on the main thread. */
+    fun loose(a: App) = runCatching { own(a).let { it != null && it !is AdaptiveIconDrawable } }.getOrDefault(false)
     private fun own(a: App): Drawable? = if (a.shortcut != null) Apps.shortcutIcon(a.shortcut, dpi) else a.info?.getIcon(dpi)
 
     /** A picture someone gave to an app: a file of their own, or "pack id|name" out of an icon pack. */
@@ -110,7 +115,6 @@ object Icons {
     private fun draw(k: Look, px: Int, p: Parts): Bitmap {
         val g = k.g; val shape = pathOf(shapePath(g)); val n = Fit.N
         val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val mono = k.look == "Clear" || k.look == "Tinted" || k.look == "Themed" || k.pack == "Ink" || k.pack == "Line"
         val bg = (g("iconBg") as String).takeIf { it != "Original" }; val ac = when (g("artColor")) { "White" -> -1; "Black" -> 0xff15161a.toInt(); "Accent" -> k.accent; "Your color" -> hex(g("artC") as String); else -> 0 }
 
         // The colors the icon came with.
@@ -118,9 +122,13 @@ object Icons {
         val fgFit = fgPix?.let { Fit.of(it, cut = true) }; val fit = p.fit ?: fgFit
         val main = when { p.icon != null && (fgFit == null || grey(fgFit.main)) && bgTone != 0 && !grey(bgTone) -> bgTone; fit != null -> if (p.fit?.kind == Fit.Kind.PLATE && grey(fit.main)) fit.tile(.5f, .5f) else fit.main; else -> bgTone }
 
+        val fx = g("fx") as String; val amt = (g("fxAmt") as Int) / 100f
+        val vivid = when (g("fxTone")) { "Accent" -> k.accent; "Your color" -> hex(g("fxC") as String); else -> { val h = FloatArray(3); android.graphics.Color.colorToHSV(main, h); if (main == 0 || h[1] < .15f) 0xff62dcff.toInt() else { h[1] = max(h[1], .72f); h[2] = 1f; android.graphics.Color.HSVToColor(h) } } }
+
         // One color for the drawing, or 0 to keep its own.
         val one = when {
             ac != 0 -> ac
+            fx == "Neon" -> mix(vivid, -1, .5f)
             k.look == "Tinted" || k.look == "Themed" -> k.tint
             k.look == "Clear" -> -1
             k.pack == "Ink" -> 0xff1d1d1f.toInt()
@@ -133,6 +141,11 @@ object Icons {
         val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); val cv = Canvas(out); cv.scale(px / 100f, px / 100f)
         val sat = g("iconSat") as Int; val bri = g("iconBri") as Int; val alpha = g("iconAlpha") as Int
         val whole = Paint().apply { this.alpha = alpha * 255 / 100; if (sat != 100 || bri != 100) colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(sat / 100f); postConcat(ColorMatrix().apply { setScale(bri / 100f, bri / 100f, bri / 100f, 1f) }) }) }
+        if (fx == "Two tones") { // Dark parts get one color and light parts the other.
+            val lo = mix(vivid, 0xff120a2e.toInt(), .8f); val hi = mix(vivid, -1, .55f); val m = FloatArray(20); val keep = 1 - amt
+            for ((i, sh) in listOf(16, 8, 0).withIndex()) { val a = (lo shr sh and 255).toFloat(); val b = (hi shr sh and 255).toFloat(); val w = floatArrayOf(.3f, .59f, .11f); for (j in 0..2) m[i * 5 + j] = (b - a) / 255 * w[j] * amt + if (i == j) keep else 0f; m[i * 5 + 4] = a * amt }
+            m[18] = 1f; whole.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(sat / 100f); postConcat(ColorMatrix().apply { setScale(bri / 100f, bri / 100f, bri / 100f, 1f) }); postConcat(ColorMatrix(m)) })
+        }
         cv.saveLayer(null, whole)
 
         // Background and drawing go in one layer that is then cut to the shape, so the edge stays smooth.
@@ -146,6 +159,7 @@ object Icons {
             bg == "See-through" -> glass()
             bg == "None" -> {}
             bg == "Two colors" -> { val a = Math.toRadians((g("bgAngle") as Int) - 90.0); val x = (cos(a) * 50).toFloat(); val y = (sin(a) * 50).toFloat(); fill.color = -1; fill.shader = LinearGradient(50 - x, 50 - y, 50 + x, 50 + y, hex(g("bgA") as String), hex(g("bgB") as String), Shader.TileMode.CLAMP); cv.drawPaint(fill); fill.shader = null }
+            fx == "Neon" && k.look != "Clear" -> shade(0xff191a26.toInt(), 0xff06060b.toInt())
             k.look == "Clear" -> glass()
             k.look == "Tinted" -> shade(0xff26282d.toInt(), 0xff0d0e10.toInt())
             k.look == "Themed" -> flat(k.themeBg)
@@ -158,6 +172,7 @@ object Icons {
                 if (k.pack == "Pastel") flat(0x78ffffff)
             }
         }
+        fun art(cv: Canvas) {
         cv.save(); val s = (g("artSize") as Int) / 100f
         cv.translate(50f + g("artX") as Int, 50f + g("artY") as Int); cv.rotate((g("artTurn") as Int).toFloat()); cv.scale(s, s); cv.translate(-50f, -50f)
         val tinted = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { if (one != 0) colorFilter = PorterDuffColorFilter(one, PorterDuff.Mode.SRC_IN) }
@@ -173,18 +188,47 @@ object Icons {
             p.pic != null -> { cv.scale(100f / px, 100f / px); p.pic.setBounds(0, 0, px, px); p.pic.draw(cv) }
         }
         cv.restore()
+        }
+        when (fx) {
+            "Neon", "3D", "Long shadow", "Sticker" -> {
+                // The drawing on its own, so light and shadow can follow its outline.
+                val solo = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888); art(Canvas(solo).apply { scale(px / 100f, px / 100f) }); val q = Paint(Paint.FILTER_BITMAP_FLAG)
+                fun put(x: Float, y: Float) = cv.drawBitmap(solo, null, android.graphics.RectF(x, y, 100 + x, 100 + y), q)
+                fun ink(c: Int) { q.colorFilter = PorterDuffColorFilter(c, PorterDuff.Mode.SRC_IN) }
+                fun blurred(c: Int, r: Float, dy: Float = 0f) { val at = IntArray(2); val b = solo.extractAlpha(Paint().apply { maskFilter = BlurMaskFilter(max(.5f, r * px / 100), BlurMaskFilter.Blur.NORMAL) }, at); val u = 100f / px; cv.drawBitmap(b, null, android.graphics.RectF(at[0] * u, at[1] * u + dy, (at[0] + b.width) * u, (at[1] + b.height) * u + dy), Paint(Paint.FILTER_BITMAP_FLAG).apply { color = c }); b.recycle() }
+                when (fx) {
+                    "Neon" -> { blurred(fade(vivid, .35f + .5f * amt), 6 + 10 * amt); blurred(fade(vivid, .9f), 1.5f + 3 * amt) }
+                    "3D" -> { blurred(fade(0, .5f), 3f, 3 + 7 * amt); var y = 2 + 7 * amt; q.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(.55f, .55f, .55f, 1f) }); while (y > 0) { put(0f, y); y -= .5f }; q.colorFilter = null }
+                    "Long shadow" -> { cv.saveLayer(null, Paint().apply { alpha = (255 * (.12f + .3f * amt)).toInt() }); ink(0xff000000.toInt()); var i = 1f; while (i < 100) { put(i, i); i += 1.2f }; q.colorFilter = null; cv.restore() }
+                    else -> { val r = 1.5f + 4.5f * amt; blurred(fade(0, .4f), r + 2, 2f); ink(-1); for (i in 0 until 24) { val a = i * Math.PI / 12; put((cos(a) * r).toFloat(), (sin(a) * r).toFloat()) }; q.colorFilter = null }
+                }
+                put(0f, 0f); solo.recycle()
+            }
+            else -> art(cv)
+        }
+        if (fx == "3D" && bg != "None") { // Light from above on a plate with a thick edge.
+            fill.color = -1; fill.shader = LinearGradient(0f, 0f, 0f, 100f, intArrayOf(fade(-1, .4f * amt), 0x00ffffff, fade(0, .38f * amt)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); cv.drawPaint(fill); fill.shader = null
+            val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 6 + 8 * amt; shader = LinearGradient(0f, 0f, 0f, 100f, intArrayOf(fade(-1, .75f * amt), 0x00ffffff, fade(0, .6f * amt)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP) }; cv.drawPath(shape, e)
+        }
+        if (fx == "Bubble") { // A shine on top, a dark rim and light coming back from below.
+            fill.color = -1; fill.shader = RadialGradient(50f, 42f, 72f, intArrayOf(0, 0, fade(0, .55f * amt)), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP); cv.drawPaint(fill)
+            fill.shader = RadialGradient(50f, 104f, 46f, fade(-1, .55f * amt), 0x00ffffff, Shader.TileMode.CLAMP); cv.drawPaint(fill)
+            fill.shader = LinearGradient(0f, 3f, 0f, 48f, fade(-1, .35f + .6f * amt), fade(-1, .06f), Shader.TileMode.CLAMP); cv.drawOval(android.graphics.RectF(9f, 3f, 91f, 49f), fill); fill.shader = null
+        }
         cv.drawPath(Path(shape).apply { toggleInverseFillType() }, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) })
         cv.restore()
 
         // Edges, drawn double width with the outer half cut away.
         val bw = g("borderW") as Int; val rim = g("rim") == true && k.look != "Themed" && bg != "None" && !Theme.plain
-        if (bw > 0 || rim) {
+        if (bw > 0 || rim || fx == "Neon" && bg != "None") {
             cv.saveLayer(null, null); val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
             if (rim) { e.strokeWidth = if (k.look == "Clear") 3.4f else 1.8f; e.shader = if (k.look == "Clear") LinearGradient(0f, 0f, 100f, 100f, intArrayOf(0xf2ffffff.toInt(), 0x1fffffff, 0x1affffff, 0xbfffffff.toInt()), floatArrayOf(0f, .35f, .7f, 1f), Shader.TileMode.CLAMP) else vertical(0x99ffffff.toInt(), 0x0affffff); cv.drawPath(shape, e); e.shader = null }
+            if (fx == "Neon") { e.color = -1; for ((w, a) in listOf(13f to .14f, 8f to .28f, 4f to .95f)) { e.strokeWidth = w; e.color = fade(vivid, a * (.4f + .6f * amt)); cv.drawPath(shape, e) } }
             if (bw > 0) { e.strokeWidth = bw * 2f; e.color = hex(g("borderC") as String); cv.drawPath(shape, e) }
             cv.drawPath(Path(shape).apply { toggleInverseFillType() }, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }); cv.restore()
         }
         cv.restore()
+        if (fx == "Pixels") { val m = (34 - 22 * amt).roundToInt(); val small = Bitmap.createScaledBitmap(out, m, m, true).copy(Bitmap.Config.ARGB_8888, false); cv.drawColor(0, PorterDuff.Mode.CLEAR); cv.drawBitmap(small, null, android.graphics.RectF(0f, 0f, 100f, 100f), Paint().apply { isFilterBitmap = false; isAntiAlias = false }) }
         if (k.lock) mark(cv, "lock", 0xf0202228.toInt()) else if ('@' in k.app) mark(cv, "briefcase", 0xff2f6fe0.toInt())
         return out
     }

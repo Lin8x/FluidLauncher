@@ -185,6 +185,14 @@ fun hexOf(c: Int) = "#%06x".format(c and 0xffffff)
                 }
             }
             Kind.COLOR -> Column(col) { Head(r, x); ColorPick(t(r.label), x.get(r.id) as String) { x.put(r.id, it) } }
+            // Each choice is shown on real icons, over your wallpaper, because some of them let it through.
+            Kind.FACES -> Column(col) { val v = x.get(r.id); Head(r, x); val one = (x as? One)?.app; val apps = sampleApps().take(4); val wall = Walls.pic
+                Tiles(r.opts.map { it as String }, 88f, Modifier.padding(top = 10.dp), 10f) { o, w -> val on = o == v; val ic = if (one != null) w * .56f else w * .33f
+                    fun look(k: String) = Icons.look(k, if (one != null) Launcher.custom(one) + (r.id to o) else null, { id -> if (id == r.id) o else Store.get(id) })
+                    Column(Modifier.semantics(true) { selected = on }.tap(role = Role.RadioButton, fill = Color.Transparent) { x.put(r.id, o) }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
+                        Box(Modifier.size(w.dp).then(if (on) Modifier.border(3.dp, Pal.acc, round(22)).padding(5.dp) else Modifier).clip(round(18)).background(Color(0xff404858)), Alignment.Center) { if (wall != null) Image(wall, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            if (one != null) IconOf(look(one), ic) else Column(verticalArrangement = Arrangement.spacedBy((w * .07f).dp)) { for (q in apps.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy((w * .07f).dp)) { for (a in q) key(a.key) { IconOf(look(a.key), ic) } } } }
+                        Tx(t(o), 13f, w = if (on) 600 else 400, align = TextAlign.Center, lines = 2) } } }
             Kind.SHAPES -> Column(col) { val v = x.get(r.id); Tiles(r.opts.map { it as String }, 66f, gap = 4f) { o, _ -> val on = o == v
                 Column(Modifier.fillMaxWidth().clip(round(16)).background(if (on) Pal.fill else Color.Transparent).semantics(true) { selected = on }.tap(role = Role.RadioButton) { x.put(r.id, o) }.padding(2.dp, 9.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
                     PathPic(if (o == "Custom corners") shapePath { k -> if (k == "shape") "Custom corners" else x.get(k) } else SHAPES.getValue(o), 40.dp, if (on) Pal.acc else Pal.t2); Tx(if (o == "Custom corners") t("Your corners") else t(o), 12f, w = if (on) 600 else 400, lines = 1) } } }

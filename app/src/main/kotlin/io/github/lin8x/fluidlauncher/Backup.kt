@@ -138,7 +138,7 @@ object Backup {
             keep(); for (f in dir?.walkTopDown()?.filter { it.isFile }.orEmpty()) { val to = File(Disk.dir, f.relativeTo(dir!!).path); to.parentFile!!.mkdirs(); f.copyTo(to, true) }; dir?.deleteRecursively()
             w.home.keep { !it.isApp || it.app in Apps.by }; if (w.home.pages.isEmpty()) w.home.pages += Page()
             // Another phone numbers its widgets differently, so those have to be connected again.
-            for (i in w.home.pages.flatMap { it.items } + w.home.dock) if (i.isWidget) for (n in i.w.indices) { val x = i.w[n]; if (Widgets.isSys(x) && Widgets.info(x)?.provider != Widgets.provider(x)) i.w[n] = "sys:0|" + x.substringAfter('|') }
+            for (i in w.home.widgets()) for (n in i.w.indices) { val x = i.w[n]; if (Widgets.isSys(x) && Widgets.info(x)?.provider != Widgets.provider(x)) i.w[n] = "sys:0|" + x.substringAfter('|') }
             if (Launcher.edit) Launcher.editMode(false); if (Locks.decoy) Store.replace(null, w) else Store.replace(w, null); Store.remember("home", "1"); o.optString("note").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("note"), it) }; o.optString("photo").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("photo"), it) }
             val had = Store.styles.map { it.name }; Store.saveStyles(Store.styles + o.optJSONArray("styles").list().map { s -> Saved(s.optString("name").take(40), Store.settings(s.optJSONObject("set")), Store.anims(s.optJSONObject("anim"))) }.filter { it.name.isNotEmpty() && it.name !in had })
             Launcher.assign(code.first, code.second); Store.remember("photoN", System.currentTimeMillis().toString()); Thread({ IconPacks.scan() }, "packs").start(); Launcher.arriveNew(); Launcher.toast(t("Your setup is in place")); then()

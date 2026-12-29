@@ -114,7 +114,7 @@ private class Shelf(val title: String, val icon: String?, val app: String?, val 
     Column(Modifier.fillMaxSize().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Field(q, { q = it }, t("Search widgets"), Modifier.width(W.dp), "search", Pal.p, h = 46.dp)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = (40 + L.inB).dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            item { Row(Modifier.width(W.dp).padding(4.dp, 12.dp, 4.dp, 4.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { if (stack == null) Gl("hand", 20.dp, Pal.t2); Tx(if (stack != null) t("Tap one to add it to the stack.") else t("Hold a widget and drag it to its place, or tap it and then tap the spot."), 15f, c = Pal.t2) } }
+            item { Row(Modifier.width(W.dp).padding(4.dp, 12.dp, 4.dp, 4.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { if (stack == null) Gl("hand", 20.dp, Pal.t2); Tx(if (stack != null) t("Tap one to add it to the stack.") else if (L.onSide) t("Tap one to add it to the widgets page.") else t("Hold a widget and drag it to its place, or tap it and then tap the spot."), 15f, c = Pal.t2) } }
             if (list.isEmpty()) item { Tx(t("No widget has that name."), 16f, Modifier.padding(24.dp)) }
             items(list, key = { (it.app ?: "own") + it.title }) { s -> Column(Modifier.width(W.dp)) {
                 Row(Modifier.padding(top = 18.dp, bottom = 8.dp).semantics { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { if (s.icon != null) Gl(s.icon, 18.dp) else if (s.app != null) AppIcon(s.app, 22f, plain = true, shadow = false); Tx(s.title, 15f, w = 700) }
@@ -129,7 +129,7 @@ private class Shelf(val title: String, val icon: String?, val app: String?, val 
     val L = Launcher; val d = LocalDensity.current.density; var at by remember { mutableStateOf<LayoutCoordinates?>(null) }; val press = remember { UiSpring(0f) }
     fun choose() {
         if (stack != null) { L.snap(); val x = p.item(); stack.w += x.now; stack.at = stack.w.lastIndex; L.closeSheet(); Store.changed(); L.toastUndo(t("Added to the stack. Swipe up or down on it.")); L.settle(stack) }
-        else if (Store.on("lockLayout")) L.toast(t("The layout is locked. Unlock it in Settings, Home screen.")) else { val x = p.item(); L.closeSheet(); L.editMode(true); if (L.near() !in 0 until L.n) L.goPage(L.page()); L.place = x }
+        else if (Store.on("lockLayout")) L.toast(t("The layout is locked. Unlock it in Settings, Home screen.")) else if (L.onSide) L.addSide(p.item()) else { val x = p.item(); L.closeSheet(); L.editMode(true); if (L.near() !in 0 until L.n) L.goPage(L.page()); L.place = x }
     }
     val now by rememberUpdatedState(::choose)
     Column(Modifier.width(p.w.dp).graphicsLayer { scaleX = 1 - .04f * press.x; scaleY = scaleX }.semantics(true) { contentDescription = "$title, ${p.name}"; role = Role.Button; onClick { now(); true } }.tapKeys { now() }.pointerInput(p.key, stack) {
@@ -140,7 +140,7 @@ private class Shelf(val title: String, val icon: String?, val app: String?, val 
                 val c = e.changes.firstOrNull { it.id == f.id } ?: break; time = c.uptimeMillis; if (c.isConsumed) break; last = c.position; val far = hypot(last.x - f.position.x, last.y - f.position.y) / d
                 if (!c.pressed) { c.consume(); tapped = far < 12; break }; if (mouse && stack == null && far > 6) { drag = true; break }; if (!mouse && far > 10) break; if (!mouse && time >= end && stack == null) { drag = true; break }
             }
-            press.go(0f, "press"); if (tapped) now() else if (drag) { val a = at; if (a != null && a.isAttached) { val o = a.positionInRoot(); val x = o.x / d + last.x / d; val y = o.y / d + last.y / d; val it = p.item(); if (L.bring(it, Box4(o.x / d, o.y / d, p.w, p.h), x, y)) Touch.adopt("drag", f.id.value, x, y) } }
+            press.go(0f, "press"); if (tapped || drag && L.onSide) now() else if (drag) { val a = at; if (a != null && a.isAttached) { val o = a.positionInRoot(); val x = o.x / d + last.x / d; val y = o.y / d + last.y / d; val it = p.item(); if (L.bring(it, Box4(o.x / d, o.y / d, p.w, p.h), x, y)) Touch.adopt("drag", f.id.value, x, y) } }
         }
     }) {
         Box(Modifier.size(p.w.dp, p.h.dp).onGloballyPositioned { at = it }.halo(if (Theme.plain) 0f else .13f, Store.int("widgetRadius").toFloat(), 16f, 4f)) {

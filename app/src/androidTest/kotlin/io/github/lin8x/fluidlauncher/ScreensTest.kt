@@ -186,4 +186,25 @@ class ScreensTest {
         main { L.closeAll() }; shot("wall-2-launcher"); main { L.set("wallpaper", "Phone's own") }; nap(2500); assertEquals(now, id(home)); shot("wall-3-phone")
         main { L.set("wallpaper", "Forest"); L.set("phoneWall", "Home and lock screen") }; until("both", 20_000) { id(home) != now }; nap(3000); assertTrue("the lock screen has it too", id(lock) < 0 || id(lock) != locked); main { Store.put("phoneWall", "No") }
     }
+    /** The widgets page: hold to edit, add, move, resize and remove, with real fingers where it matters. Leaving the settings ends editing. */
+    @Test fun s_widgetsPageCanBeEdited() { fresh(); main { L.home.side = null; Store.changed(); L.goPage(-1) }; nap(1500); shot("side-1-page"); val l = main { L.sideItems().toList() }; assertEquals(5, l.size)
+        fun touch(x: Float, y: Float, x2: Float, y2: Float, ms: Int) { val d = L.den; sh("input swipe ${(x * d).toInt()} ${(y * d).toInt()} ${(x2 * d).toInt()} ${(y2 * d).toInt()} $ms"); nap(900) }
+        val r = main { L.rectOf(l[1].id)!! }; touch(r.cx, r.cy, r.cx, r.cy, 900); main { assertSame("holding opens its menu", l[1], L.menu?.item) }; shot("side-2-menu"); main { L.closeMenu(true); L.editMode(true) }; nap(900); shot("side-3-edit")
+        val a = main { L.rectOf(l[0].id)!! }; val b = main { L.rectOf(l[2].id)!! }; main { L.startDrag(l[0], a.cx, a.cy) }; repeat(25) { i -> main { L.moveSide(b.cx + i % 3 - 1, b.cy + i % 2) }; nap(40) }; shot("side-4-drag"); main { L.endSide() }; until("drop") { L.D == null }; main { assertEquals("it moved", 2, L.home.side!!.indexOf(l[0])) }
+        val x = main { val q = L.rectOf(l[1].id)!!; crossBox(l[1], q, L.geo.icon) }; sh("input tap ${(x.cx * L.den).toInt()} ${(x.cy * L.den).toInt()}"); nap(900); main { assertNull("the cross removes it", L.home.where(l[1].id)); L.undo(); assertNotNull("undo brings it back", L.home.where(l[1].id)) }
+        main { L.openSheet("gallery") }; shot("side-5-picker"); main { L.addSide(Item.widget("clock", "L")) }; nap(1500); main { assertEquals(6, L.home.side!!.size); assertTrue("still on the page", L.onSide); val again = core().home; assertEquals("it is kept", L.home.side!!.map { it.id }, again.side!!.map { it.id }) }; shot("side-6-added")
+        main { L.openSettings("icons") }; nap(1200); main { assertTrue(L.edit); while (L.topWin != null) L.back() }; nap(900); main { assertFalse("leaving the settings ends editing", L.edit); assertTrue(L.onSide) }; shot("side-7-done")
+        touch(L.W / 2, L.H * .8f, L.W / 2, L.H * .3f, 250); shot("side-8-scrolled"); main { L.goPage(0) }
+    }
+    private fun core() = io.github.lin8x.fluidlauncher.World.of(org.json.JSONObject(Store.world.json().toString()))
+    /** Every style and effect on real icons and on an icon pack, and the page that shows what fitting does. */
+    @Test fun t_iconLooks() { fresh(); main { Store.put("cols", 4); L.home.pages.clear(); L.home.pages += Page(Apps.all.filter { it.user == Apps.me }.take(16).map { Item.app(it.key) }.toMutableList()); Store.changed() }; nap(1200)
+        for (f in FX) { main { L.set("fx", f) }; nap(1200); shot("fx-${f.lowercase().replace(' ', '-')}") }
+        main { L.set("fx", "Neon"); L.set("pack", "Line") }; nap(900); shot("fx-neon-line"); main { L.set("fx", "3D"); L.set("look", "Themed"); L.set("pack", "Built-in") }; nap(900); shot("fx-3d-themed")
+        main { L.set("fx", "None"); L.set("look", "Default"); L.openSettings("icons") }; nap(1500); shot("looks-1-settings"); main { L.openSettings("icons", "fx") }; nap(1500); shot("looks-2-effects"); main { L.openSettings("folders") }; shot("looks-3-folders")
+        // A made-up pack: it has a round picture for the first three apps only.
+        val dir = java.io.File(act.cacheDir, "made").apply { mkdirs() }; val us = main { Apps.all.filter { it.user == Apps.me }.take(3) }.mapIndexed { i, a -> val b = android.graphics.Bitmap.createBitmap(192, 192, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val p = android.graphics.Paint(1); p.color = listOf(0xffd64545, 0xff3f8f5f, 0xff4a63c8)[i].toInt(); c.drawCircle(96f, 96f, 80f, p); p.color = -1; c.drawCircle(96f, 96f, 34f, p); java.io.File(dir, a.label + ".png").also { f -> f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }.let { android.net.Uri.fromFile(it) } }
+        val pack = IconPacks.add("Made up", us)!!; main { L.set("pack", pack.id); L.openSettings("packs") }; nap(2000); shot("looks-4-packs"); main { L.closeAll() }; for (o in TUNE) { main { L.set("tune", o) }; nap(900); shot("tune-${o.lowercase().replace(' ', '-')}") }
+        main { L.set("tune", "Only missing"); L.set("look", "Tinted") }; nap(900); shot("tune-tinted"); main { L.set("look", "Default"); L.set("fx", "Sticker") }; nap(900); shot("tune-sticker"); main { Store.assign(emptyMap(), emptyMap()); IconPacks.remove(pack.id) }
+    }
 }

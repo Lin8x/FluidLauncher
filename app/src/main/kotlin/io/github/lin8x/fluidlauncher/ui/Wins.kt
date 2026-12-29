@@ -64,7 +64,7 @@ class Win(val id: String, private val from: Box4?, val item: String?) {
         live = true; p.go(1f, "open"); x.go(W / 2, "open"); y.go(H / 2, "open"); m.go(1f, "open")
     }
     fun close() {
-        if (closing) return; closing = true; pad = null; Launcher.act?.hideKeys(); if (stage != "app" || !sent) Locks.left(id); val s = st("close")
+        if (closing) return; closing = true; pad = null; Launcher.act?.hideKeys(); if (id == SELF) Launcher.editMode(false); if (stage != "app" || !sent) Locks.left(id); val s = st("close")
         if (s == "Back into icon") { r = rect(); p.go(0f, "close") { end() }; x.go(r.cx, "close"); y.go(r.cy, "close"); m.go(1f, "close") } else { p.set(1f); x.set(Launcher.W / 2); y.set(Launcher.H / 2); mod = "c:$s"; m.set(1f); m.go(0f, mv("close").calm(1.0)) { end() } }
     }
     fun end() { if (!closing) Locks.left(id); closing = true; for (s in listOf(p, x, y, m)) s.set(s.x); Launcher.wins.remove(this) }
