@@ -196,7 +196,6 @@ fun doRow(id: String) { val c = L.act ?: return
     when (id) {
         "pages" -> L.openSheet("pages"); "libraryTry" -> home { if (Store.str("library") == "Last page") L.goPage(L.hi) else if (Store.str("library") == "Off") L.toast(t("All apps is turned off")) else L.openDrawer() }; "searchTry" -> home { L.openSearch() }
         "widget" -> home { L.editMode(true); if (L.edit) L.openSheet("gallery") }; "badge" -> L.testBadge(); "setup" -> { L.closeAll(); Setup.start(again = true) }
-        "wallset" -> L.ask(t("Use it for the whole phone?"), t("This replaces the phone's own wallpaper. The launcher can't bring the old one back."), Btn(t("Use it")) { Icons.pool.executor.execute { val ok = Walls.share(); L.main.post { L.toast(if (ok) t("Your phone uses this wallpaper now") else t("The phone didn't accept the wallpaper")) } } }, Btn(t("Cancel")))
         "diag" -> copy(c, Backup.diagnostics(c), t("Diagnostics copied")); "reset" -> L.ask(t("Reset all settings?"), t("Your pages, folders, widgets and hidden apps stay."), Btn(t("Reset"), true) { swapAll(emptyMap(), emptyMap(), t("Everything is back to how it came")) }, Btn(t("Cancel")))
     }
 }

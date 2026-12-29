@@ -271,13 +271,14 @@ object Launcher {
             "gUp" -> if (Store.str("library") in listOf("Both", "Last page")) Store.put("library", if (v == "All apps") "Both" else "Last page")
             "free" -> if (v == true) geo.grid.freeze(home) else home.pages.forEach { p -> p.items.forEach { it.cell = null } }
         }
-        Store.put(k, v); if (k == "free") Store.changed(); clampPage(); act?.applied(k)
+        Store.put(k, v); if (k == "free") Store.changed(); clampPage(); act?.applied(k); if (k in listOf("wallpaper", "wA", "wB", "wallSat", "phoneWall")) Walls.chosen()
     }
 
     /** Trades all settings at once: a ready-made style, a settings code, a reset. */
     fun assign(set: Map<String, Any>, anim: Map<String, Anim>) {
-        val was = Store.on("free"); if (!was && set["free"] == true) geo.grid.freeze(home); Store.assign(set, anim)
+        val wall = Store.str("wallpaper"); val was = Store.on("free"); if (!was && set["free"] == true) geo.grid.freeze(home); Store.assign(set, anim)
         if (was && !Store.on("free")) home.pages.forEach { p -> p.items.forEach { it.cell = null } }; Store.changed(); clampPage(); act?.applied("")
+        if ("wallpaper" in set && set["wallpaper"] != wall) Walls.chosen()
     }
 
     // ---------- arriving after unlocking ----------

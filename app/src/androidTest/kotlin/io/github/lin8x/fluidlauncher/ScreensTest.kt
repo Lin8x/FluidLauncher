@@ -37,7 +37,7 @@ class ScreensTest {
         until("apps") { Apps.ready && L.W > 0 && Store.memo["home"] != null }
     }
     @After fun close() { main { L.closeAll(); if (Locks.decoy) Locks.leave(); Locks.off(); Store.assign(emptyMap(), emptyMap()); act.finish() }; sh("wm size reset"); sh("wm density reset"); nap(500) }
-    private fun fresh() = main { L.closeAll(); L.setup = null; Store.remember("setup", "1"); Store.remember("seen", BuildConfig.VERSION_NAME); Store.remember("homeAsk", java.time.LocalDate.now().toString()); L.goPage(0) }
+    private fun fresh() = main { L.closeAll(); Store.put("phoneWall", "No"); L.setup = null; Store.remember("setup", "1"); Store.remember("seen", BuildConfig.VERSION_NAME); Store.remember("homeAsk", java.time.LocalDate.now().toString()); L.goPage(0) }
 
     private class Size(val name: String, val w: Int, val h: Int, val dpi: Int)
     @Test fun a_everyScreenAtEverySize() {
@@ -177,5 +177,13 @@ class ScreensTest {
         }
         sh("cmd uimode night yes"); main { Store.put("theme", "System"); L.set("wallpaper", "Alpenglow") }; until("the phone's dark mode") { Theme.dark }; sh("cmd uimode night no"); until("the phone's light mode") { !Theme.dark }
         android.util.Log.i("TestRunner", "finished: blur behind the window: " + main { Walls.mist })
+    }
+    /** A picture chosen in the launcher becomes the phone's own too, and the page you are on stays open. */
+    @Test fun r_wallpaperGoesToThePhone() { fresh(); val m = android.app.WallpaperManager.getInstance(ins.targetContext); val home = android.app.WallpaperManager.FLAG_SYSTEM; val lock = android.app.WallpaperManager.FLAG_LOCK; fun id(w: Int) = m.getWallpaperId(w)
+        val was = id(home); main { L.set("wallpaper", "Forest") }; nap(3000); assertEquals("turned off, the phone keeps its own", was, id(home))
+        main { L.openSettings("appearance"); L.set("phoneWall", "Home screen"); L.set("wallpaper", "Desert noon") }; until("the phone's wallpaper", 20_000) { id(home) != was }; nap(4000); val now = id(home); val locked = id(lock)
+        main { assertNotNull("the settings stay open", L.topWin); assertNotNull(L.act); assertEquals("Desert noon", Store.str("wallpaper")) }; shot("wall-1-settings"); assertNotEquals("the lock screen keeps the old one", now, locked)
+        main { L.closeAll() }; shot("wall-2-launcher"); main { L.set("wallpaper", "Phone's own") }; nap(2500); assertEquals(now, id(home)); shot("wall-3-phone")
+        main { L.set("wallpaper", "Forest"); L.set("phoneWall", "Home and lock screen") }; until("both", 20_000) { id(home) != now }; nap(3000); assertTrue("the lock screen has it too", id(lock) < 0 || id(lock) != locked); main { Store.put("phoneWall", "No") }
     }
 }

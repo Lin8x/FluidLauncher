@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.lin8x.fluidlauncher.core.Clear
 import java.io.File
@@ -80,8 +79,7 @@ object Walls {
         }
         work.execute {
             try {
-                val s = min(1f, 1440f / min(w, h)); val bmp = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); paint(Canvas(bmp), name, bmp.width.toFloat(), bmp.height.toFloat(), a, b)
-                if (sat != 100) { val o = bmp.copy(Bitmap.Config.ARGB_8888, false); Canvas(bmp).drawBitmap(o, 0f, 0f, Paint().apply { colorFilter = saturate(sat / 100f) }); o.recycle() }
+                val bmp = picture(name, w, h, sat, a, b)
                 if (dark) Canvas(bmp).drawColor(0x47000000)
                 val sm = small(bmp); val m = measure(sm); val bl = blur(sm, sm.width * much / 510); val mp = map(bl); bmp.prepareToDraw()
                 main.post { if (key == k) { pic = bmp.asImageBitmap(); soft = bl.asImageBitmap(); map = mp; lum = m[0]; top = m[1]; hue = m[2].roundToInt() } }
@@ -113,8 +111,23 @@ object Walls {
     private val thumbs = LruCache<String, ImageBitmap>(16)
     fun thumb(name: String): ImageBitmap { val k = name + if (name == "Your colors") Store.str("wA") + Store.str("wB") else if (name == "Your photo") photo.lastModified().toString() else ""; return thumbs.get(k) ?: Bitmap.createBitmap(120, 218, Bitmap.Config.ARGB_8888).also { paint(Canvas(it), name, 120f, 218f, hex(Store.str("wA")), hex(Store.str("wB"))) }.asImageBitmap().also { thumbs.put(k, it) } }
 
-    /** Makes the picture the phone's own wallpaper too. Not on the main thread. */
-    fun share(): Boolean = pic?.let { p -> runCatching { WallpaperManager.getInstance(c).setBitmap(p.asAndroidBitmap()) }.isSuccess } == true
+    /** Someone chose a picture, so the phone gets it too. Waits a moment, because colors change with every move of a finger. */
+    fun chosen() { main.removeCallbacks(send); if (Store.str("phoneWall") != "No" && Store.str("wallpaper") != "Phone's own" && !Locks.decoy && Launcher.setup == null) main.postDelayed(send, 900) }
+    private val send = Runnable {
+        val name = Store.str("wallpaper"); val lock = Store.str("phoneWall") == "Home and lock screen"; val sat = Store.int("wallSat"); val a = hex(Store.str("wA")); val b = hex(Store.str("wB")); val w = lastW; val h = lastH
+        if (name != "Phone's own" && w > 0 && h > 0) work.execute {
+            val ok = try {
+                val m = WallpaperManager.getInstance(c); val bmp = picture(name, w, h, sat, a, b)
+                m.isWallpaperSupported && m.isSetWallpaperAllowed && m.setBitmap(bmp, null, true, if (lock) WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM) != 0
+            } catch (e: Throwable) { Log.w(TAG, "can't set the phone's wallpaper", e); false }
+            main.post { if (!ok) Launcher.toast(t("The phone didn't accept the wallpaper")) else if (Store.memo["phoneWall"] == null) { Store.remember("phoneWall", "1"); Launcher.toast(if (lock) t("Your phone's home and lock screen have it too") else t("Your phone's home screen has it too")) } }
+        }
+    }
+    private fun picture(name: String, w: Int, h: Int, sat: Int, a: Int, b: Int): Bitmap {
+        val s = min(1f, 1440f / min(w, h)); val bmp = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); paint(Canvas(bmp), name, bmp.width.toFloat(), bmp.height.toFloat(), a, b)
+        if (sat != 100) { val o = bmp.copy(Bitmap.Config.ARGB_8888, false); Canvas(bmp).drawBitmap(o, 0f, 0f, Paint().apply { colorFilter = saturate(sat / 100f) }); o.recycle() }
+        return bmp
+    }
 
     // ---------- the paintings ----------
     private class Hill(val a: String, val b: String, val base: Float, val amp: Float, val seed: Double)

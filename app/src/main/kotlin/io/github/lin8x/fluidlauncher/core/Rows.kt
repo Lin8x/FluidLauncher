@@ -282,7 +282,7 @@ val SECTIONS: List<Sec> = listOf(
         N("wallDim", "Darken", 0, 0, 80, "%", "", "dim"),
         N("wallSat", "Color strength", 100, 0, 200, "%", "", "saturation"),
         T("wallDark", "Darker in the dark theme", true, "", ""),
-        Do("wallset", "Use it for the whole phone", "Sets this picture as the phone's own wallpaper, so the lock screen matches.", "smartphone", "lock screen system"),
+        C("phoneWall", "Set it on the phone too", "Home screen", listOf("Home screen", "Home and lock screen", "No"), "What you pick here becomes the phone's own wallpaper as well. The launcher can't bring the old one back.", "lock screen system android whole phone") { g -> g("wallpaper") != "Phone's own" },
         G("Colors"),
         C("theme", "Theme", "System", listOf("System", "Light", "Dark", "True black"), "", "dark mode night oled"),
         T("accentAuto", "Take the accent from the wallpaper", false, "", "dynamic color"),
