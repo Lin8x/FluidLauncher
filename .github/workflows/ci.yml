@@ -5,12 +5,18 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      what:
+        description: What to test on the emulator
+        type: choice
+        options: [setup, everything]
+        default: setup
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -64,7 +70,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Instrumented tests, then the release app is installed, opened and photographed
+      - name: Release build, and the version people have now
+        if: inputs.what != 'everything'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          ./gradlew --console=plain -q assembleRelease
+          gh release download -R "$GITHUB_REPOSITORY" -p FluidLauncher.apk -O released.apk
+      - name: On the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -72,7 +84,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./scripts/test.sh --device
+          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --before released.apk' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:

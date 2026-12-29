@@ -56,5 +56,6 @@ object LauncherIcon {
     fun current(c: Context) = ALL.drop(1).firstOrNull { c.packageManager.getComponentEnabledSetting(cn(c, it.alias)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }?.alias ?: ALL[0].alias
     /** The new one goes on before the others go off, so there is always one. */
     fun use(c: Context, alias: String) { for (a in ALL.sortedBy { it.alias != alias }) c.packageManager.setComponentEnabledSetting(cn(c, a.alias), if (a.alias == alias) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) }
-    fun pic(c: Context, x: One): ImageBitmap { val n = 192; val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); c.getDrawable(x.res)?.let { it.setBounds(0, 0, n, n); it.draw(Canvas(b)) }; return b.asImageBitmap() }
+    fun pic(c: Context, alias: String, n: Int) = pic(c, ALL.first { it.alias == alias }, n)
+    fun pic(c: Context, x: One, n: Int = 192): ImageBitmap { val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); c.getDrawable(x.res)?.let { it.setBounds(0, 0, n, n); it.draw(Canvas(b)) }; return b.asImageBitmap() }
 }

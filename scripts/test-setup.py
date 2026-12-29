@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Goes through first-time setup on a connected phone or emulator, tapping every button the way a finger does.
+
+  ./scripts/test-setup.py new.apk                  every step and button must work
+  ./scripts/test-setup.py new.apk --before old.apk first shows what the same taps do in an older version (never fails)
+
+A finger always moves a few pixels during a tap, so every tap here does too. It removes FluidLauncher from the device before
+and after, so use an emulator. Pictures go to build/smoke/setup/.
+"""
+import argparse, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+APP = "io.github.lin8x.fluidlauncher"; OUT = "build/smoke/setup"; bad = []
+
+
+def adb(*a, raw=False, ok=True):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=120)
+    if ok and r.returncode: raise SystemExit(f"adb {' '.join(a)}: {r.stderr.decode()}")
+    return r.stdout if raw else r.stdout.decode(errors="replace")
+
+
+def nodes():
+    """Everything on screen that has words: (words, x, y)."""
+    for _ in range(6):
+        adb("shell", "rm -f /sdcard/w.xml", ok=False); adb("shell", "uiautomator dump /sdcard/w.xml", ok=False); x = adb("exec-out", "cat", "/sdcard/w.xml", ok=False)
+        if x.lstrip().startswith("<?xml"):
+            out = []
+            for n in ET.fromstring(x).iter("node"):
+                w = n.get("text") or n.get("content-desc") or ""; b = [int(v) for v in re.findall(r"\d+", n.get("bounds", ""))]
+                if w and len(b) == 4 and b[2] > b[0] and b[3] > b[1]: out.append((w, (b[0] + b[2]) // 2, (b[1] + b[3]) // 2))
+            return out
+        time.sleep(.5)
+    return []
+
+
+def find(label): return next(((x, y) for w, x, y in nodes() if w == label), None)
+def sees(label, secs=8.0):
+    end = time.time() + secs
+    while True:
+        if any(label in w for w, _, _ in nodes()): return True
+        if time.time() > end: return False
+def tap(label, moving=True):
+    p = find(label)
+    if p is None: return False
+    x, y = p; adb("shell", f"input swipe {x} {y} {x + 5} {y + 4} 90" if moving else f"input tap {x} {y}"); return True
+def shot(name):
+    os.makedirs(OUT, exist_ok=True); open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+def step(label, then, name=None):
+    """Taps [label] and expects to see [then]."""
+    hit = tap(label); good = hit and sees(then); print(("ok   " if good else "BAD  ") + f"{label!r} -> {then!r}" + ("" if hit else " (button not on screen)"), flush=True)
+    if name: time.sleep(1.2); shot(name)
+    if not good: bad.append(label); shot(f"bad-{len(bad)}")
+    return good
+def fresh(apk):
+    adb("uninstall", APP, ok=False); adb("install", apk); adb("logcat", "-c", ok=False); adb("shell", f"am start -W -n {APP}/.MainActivity")
+def again():
+    adb("shell", f"pm clear {APP}"); adb("shell", f"am start -W -n {APP}/.MainActivity"); sees("Welcome to FluidLauncher", 15)
+
+
+def before(apk):
+    print(f"== the older version: {apk}"); fresh(apk); shot("old-first-moment"); print("welcome page:", sees("Welcome to FluidLauncher", 15)); shot("old-hi")
+    tap("Start", True); print("a tap with a slightly moving finger opens step 1:", sees("Pick a look", 4))
+    if not sees("Pick a look", 0): tap("Start", False); print("a perfectly still tap opens step 1:          ", sees("Pick a look", 4))
+
+
+def walk(apk):
+    print(f"== {apk}"); fresh(apk)
+    for i in range(6): shot(f"open-{i}")
+    if not sees("Welcome to FluidLauncher", 15): bad.append("welcome")
+    time.sleep(1); shot("hi")
+    step("Bring my home screen over", "Bring your setup over", "bring"); step("Copy your current home screen", "Copy the home screen of", "copy-question"); step("Not now", "Bring your setup over"); step("Back", "Welcome to FluidLauncher")
+    step("Bring my home screen over", "Set up as new"); step("Set up as new", "Pick a look")
+    step("Back", "Welcome to FluidLauncher"); step("Start", "Pick a look", "0-look"); step("Soft squares", "Next"); step("Signature", "Next"); step("Dark", "Next", "0-dark"); step("Light", "Next"); step("System", "Next")
+    step("Next", "Choose how it moves", "1-feel"); step("Snappy", "Next"); step("Fluid", "Next"); step("Swipe up", "Next"); step("Both", "Next")
+    step("Next", "Show what's waiting", "2-badges"); step("Back", "Choose how it moves"); step("Next", "Show what's waiting")
+    if tap("Allow"):  # the phone's own settings page
+        time.sleep(2.5); there = not any(w == "Not now" for w, _, _ in nodes()); print(("ok   " if there else "BAD  ") + "'Allow' opens the phone's settings"); shot("2-settings"); there or bad.append("Allow (notifications)"); adb("shell", "input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    step("Not now", "Find people in search", "3-people")
+    if tap("Allow"):
+        there = sees("access your contacts", 6); print(("ok   " if there else "BAD  ") + "'Allow' asks for contacts"); there or bad.append("Allow (contacts)"); shot("3-ask")
+        if there: step("Allow", "Weather where you are", "4-weather")
+    else: bad.append("Allow (contacts)")
+    if tap("Allow"):
+        there = sees("location", 6) and not find("Not now"); print(("ok   " if there else "BAD  ") + "'Allow' asks for the location"); there or bad.append("Allow (location)"); shot("4-ask"); adb("shell", "input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    step("Not now", "Make it your home screen", "5-home")
+    if tap("Choose home app"):
+        time.sleep(2.5); there = not find("Not now"); print(("ok   " if there else "BAD  ") + "'Choose home app' opens the phone's question"); there or bad.append("Choose home app"); shot("5-ask"); adb("shell", "input keyevent KEYCODE_BACK"); time.sleep(1.5)
+    step("Not now", "You're ready", "end"); tap("Go to my home screen"); time.sleep(2.5); gone = not find("Go to my home screen"); print(("ok   " if gone else "BAD  ") + "'Go to my home screen' closes setup"); gone or bad.append("Go to my home screen"); shot("home")
+    again(); tap("Skip setup"); time.sleep(2.5); gone = not find("Skip setup"); print(("ok   " if gone else "BAD  ") + "'Skip setup' closes setup"); gone or bad.append("Skip setup")
+    for label, then in (("Lock private apps", "App locks"), ("Set up decoy mode", "Decoy"), ("Check permissions", "Permissions")):
+        again(); step("Start", "Pick a look")
+        for t in ("Choose how it moves", "Show what's waiting"): step("Next", t)
+        for t in ("Find people in search", "Weather where you are", "Make it your home screen", "You're ready"): step("Not now", t)
+        step(label, then, "after-" + label.split()[0].lower())
+    # The animations: a few pictures in a row right after a tap.
+    again(); tap("Start"); [shot(f"move-{i}") for i in range(5)]
+    crash = adb("logcat", "-d", "-b", "crash", ok=False); open(f"{OUT}/crash.txt", "w").write(crash)
+    if APP in crash: bad.append("a crash"); print(crash[:3000])
+
+
+a = argparse.ArgumentParser(); a.add_argument("apk"); a.add_argument("--before"); o = a.parse_args()
+if o.before: before(o.before)
+walk(o.apk); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)

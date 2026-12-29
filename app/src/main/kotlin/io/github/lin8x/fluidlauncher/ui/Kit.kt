@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -243,5 +244,8 @@ private fun Modifier.onFocus(f: (Boolean) -> Unit) = this.onFocusEvent { f(it.is
 fun Modifier.onFocusOf(f: (Boolean) -> Unit) = this.onFocusEvent { f(it.isFocused) }
 fun Modifier.onEnter(f: () -> Unit) = this.onKeyEvent { e -> if (e.key == Key.Enter || e.key == Key.DirectionCenter || e.key == Key.Spacebar) { if (e.type == KeyEventType.KeyUp) f(); true } else false }
 fun Modifier.focusableOnly() = this.focusable()
-/** Keeps touches from reaching what is behind. */
-fun Modifier.block() = this.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
+/**
+ * Keeps touches from reaching what is behind. Only the start of a touch is taken: taking the small movements every finger makes
+ * during a tap would cancel the button under it.
+ */
+fun Modifier.block() = this.pointerInput(Unit) { awaitPointerEventScope { while (true) for (c in awaitPointerEvent().changes) if (c.changedToDown()) c.consume() } }

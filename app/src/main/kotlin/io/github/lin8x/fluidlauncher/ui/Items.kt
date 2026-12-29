@@ -51,8 +51,9 @@ private val sameLook = object : SnapshotMutationPolicy<Look> { override fun equi
 }
 fun shineOf(b: Float) = if (b == 1f) null else if (b < 1) ColorFilter.lighting(Color(b, b, b), Color.Black) else (b - 1).coerceAtMost(1f).let { ColorFilter.lighting(Color.White, Color(it, it, it)) }
 
-/** The launcher's own icon. */
-@Composable fun SelfIcon(size: Float) { val k = Apps.all.firstOrNull { Launcher.isSelf(it.key) }?.key; if (k != null) AppIcon(k, size, shadow = false) else Box(Modifier.size(size.dp).background(Pal.acc), Alignment.Center) { Gl("settings", (size * .5f).dp, Pal.onAcc) } }
+/** The app's own icon. It comes from the app itself, so it is there from the first moment, before the list of apps is read. */
+@Composable fun OwnIcon(size: Float, m: Modifier = Modifier) { val c = androidx.compose.ui.platform.LocalContext.current; val px = (size * Launcher.den).toInt().coerceIn(48, 640); val b = remember(px) { LauncherIcon.pic(c, LauncherIcon.current(c), px) }; androidx.compose.foundation.Image(b, null, m.size(size.dp)) }
+@Composable fun SelfIcon(size: Float) { val k = Apps.all.firstOrNull { Launcher.isSelf(it.key) }?.key; if (k != null) AppIcon(k, size, shadow = false) else OwnIcon(size) }
 
 fun folderColor(): Color { val a = Store.int("folderGlass") / 100f; val kind = Store.str("folderTone"); return if (kind == "Light" && Theme.dark) Color(200, 205, 220).copy(alpha = a * .75f) else tone(kind, Store.str("folderC")).copy(alpha = a) }
 
