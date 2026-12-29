@@ -63,13 +63,18 @@ object IconPacks {
 
     fun open(ctx: Context) { c = ctx; Thread({ scan() }, "packs").start() }
     fun nameOf(id: String) = list.firstOrNull { it.id == id }?.name ?: if (id.startsWith("p:") || id.startsWith("o:")) t("Missing pack") else t(id)
-    private fun bump() { version++; shown = version }
+    /** The first look at the packs changes nothing about the icons, so it doesn't draw them again. */
+    private var scanned = false
+    private val stamps = ConcurrentHashMap<String, String>()
+    /** Changes when the pack does. */
+    fun stamp(id: String) = if (id.startsWith("p:") || id.startsWith("o:")) stamps.getOrPut(id) { runCatching { if (id.startsWith("p:")) c.packageManager.getApplicationInfo(id.drop(2), 0).sourceDir else File(File(root, id.drop(2)), "pack.json").lastModified().toString() }.getOrNull() ?: "gone" } else id
+    private fun bump() { stamps.clear(); version++; shown = version }
 
     fun scan() {
         val pm = c.packageManager; val out = ArrayList<Pack>()
         THEME.flatMap { runCatching { pm.queryIntentActivities(Intent(it), 0) }.getOrDefault(emptyList()) }.distinctBy { it.activityInfo.packageName }.forEach { out += Pack("p:" + it.activityInfo.packageName, it.loadLabel(pm).toString()) }
         root.listFiles()?.filter { File(it, "pack.json").exists() }?.forEach { d -> own(d.name)?.let { out += Pack("o:" + d.name, it.name) } }
-        val l = out.sortedBy { it.name.lowercase() }; android.os.Handler(android.os.Looper.getMainLooper()).post { list = l; bump() }
+        val l = out.sortedBy { it.name.lowercase() }; android.os.Handler(android.os.Looper.getMainLooper()).post { list = l; if (scanned) bump(); scanned = true }
     }
     fun changed(pkg: String) { if (filters.remove(pkg) != null || list.any { it.id == "p:$pkg" } || THEME.any { runCatching { c.packageManager.queryIntentActivities(Intent(it).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false) }) Thread({ scan() }, "packs").start() }
 

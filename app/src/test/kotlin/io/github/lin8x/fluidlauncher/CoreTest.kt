@@ -146,4 +146,9 @@ class CoreTest {
         assertNull("a new home screen has the usual widgets", Home.of(org.json.JSONObject(Home().json().toString())).side)
     }
     @Test fun `fitting icons was a yes or no before`() { assertEquals("Off", clean("tune", false)); assertEquals("Every icon", clean("tune", true)); assertEquals("Only missing", clean("tune", "Only missing")); assertNull(clean("tune", "x")) }
+    @Test fun `the list in the app names the city around you`() {
+        fun at(lat: Double, lon: Double) = java.io.File("src/main/assets/cities.txt").useLines { Cities.near(it, lat, lon) }
+        assertEquals("Paris", at(48.86, 2.34)); assertEquals("Denver", at(39.74, -104.98)); assertEquals("Nairobi", at(-1.29, 36.82)); assertEquals("Suva", at(-18.13, 178.44)); assertNull("the middle of the sea", at(-40.0, -120.0))
+        assertEquals("over the date line", "B", Cities.near(sequenceOf("0\t17000\t0\tA", "0\t-17995\t0\tB"), 0.0, 179.95))
+    }
 }

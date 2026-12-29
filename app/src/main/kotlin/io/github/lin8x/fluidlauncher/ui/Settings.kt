@@ -186,7 +186,7 @@ fun web(c: android.content.Context, u: String) { runCatching { c.startActivity(I
         if (s.isNotEmpty()) Tx(s, 14.5f, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, c = Pal.t2, align = TextAlign.Center)
         if (managed) Tx(t("The app you installed it with brings updates."), 14f, Modifier.fillMaxWidth(), c = Pal.t2, align = TextAlign.Center) else if (u.release != null) Big(t("Update to %s", u.release!!.version)) { u.open() } else Soft(t("Check for updates"), Modifier.fillMaxWidth()) { u.checkNow(ctx) }
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Soft(t("What's new"), Modifier.weight(1f)) { L.openSheet("news") }; Soft(t("Source code"), Modifier.weight(1f)) { web(ctx, "https://github.com/" + BuildConfig.REPO) } }
-        Note(t("Free and open source, Apache License 2.0. Fonts: Inter, Nunito and Atkinson Hyperlegible (OFL). Drawings: Lucide (ISC). Weather: Open-Meteo (CC BY 4.0)."), Modifier, TextAlign.Center)
+        Note(t("Free and open source, Apache License 2.0. Fonts: Inter, Nunito and Atkinson Hyperlegible (OFL). Drawings: Lucide (ISC). Weather: Open-Meteo (CC BY 4.0). Cities: GeoNames (CC BY 4.0)."), Modifier, TextAlign.Center)
     }
 }
 

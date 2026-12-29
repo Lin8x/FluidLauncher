@@ -15,6 +15,10 @@ It includes:
 
 Weather data comes from Open-Meteo.com (CC BY 4.0).
 
+The list of cities (app/src/main/assets/cities.txt) comes from GeoNames
+(https://www.geonames.org, CC BY 4.0), cut down to names, places and sizes by
+scripts/cities.py.
+
 The download buttons in docs/images come from FluidMessages
 (https://github.com/Lin8x/FluidMessages), Apache-2.0, by the same maintainer.
 The tests use JUnit 4 (EPL-1.0) and org.json (Public Domain).

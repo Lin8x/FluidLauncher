@@ -21,6 +21,8 @@ import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -28,7 +30,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import io.github.lin8x.fluidlauncher.core.*
 import kotlinx.coroutines.asCoroutineDispatcher
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -37,7 +42,8 @@ import kotlin.math.sin
 /** Everything that decides how one icon looks. [key] is the same for icons that come out the same. */
 class Look(val app: String, val v: Map<String, Any>, val look: String, val pack: String, val glyph: String?, val photo: String?, val dark: Boolean, val accent: Int, val tint: Int, val themeBg: Int, val lock: Boolean) {
     val g: Get = { v.getValue(it) }
-    val key = "$app|${v.values.joinToString(",")}|$look|$pack|$glyph|$photo|$dark|$accent|$tint|$themeBg|$lock|${IconPacks.version}"
+    val base = "$app|${v.values.joinToString(",")}|$look|$pack|$glyph|$photo|$dark|$accent|$tint|$themeBg|$lock"
+    val key = "$base|${IconPacks.version}"
 }
 
 /** Draws app icons with the icon settings. Pictures that weren't made for them are taken apart first (core/Fit.kt). */
@@ -48,7 +54,7 @@ object Icons {
     val pool = Executors.newFixedThreadPool(3) { Thread(it, "icons").apply { priority = Thread.NORM_PRIORITY - 1 } }.asCoroutineDispatcher()
     private val cache = object : LruCache<String, ImageBitmap>(28 shl 20) { override fun sizeOf(k: String, v: ImageBitmap) = v.width * v.height * 4 }
 
-    fun open(ctx: Context) { c = ctx; dpi = max(320, (c.resources.displayMetrics.densityDpi * 1.4f).roundToInt()).coerceAtMost(640) }
+    fun open(ctx: Context) { c = ctx; dpi = max(320, (c.resources.displayMetrics.densityDpi * 1.4f).roundToInt()).coerceAtMost(640); dir = File(c.cacheDir, "icons").apply { mkdirs() }; dir.list()?.forEach { n -> kept[n.substringBeforeLast('_').substringBeforeLast('_')] = n } }
     fun cached(k: String) = cache.get(k)
     fun trim(all: Boolean) { if (all) cache.evictAll() else cache.trimToSize(cache.maxSize() / 3) }
     fun forget(pkg: String) { for (k in cache.snapshot().keys) if (k.startsWith("$pkg/") || k.startsWith("s:$pkg|")) cache.remove(k) }
@@ -63,12 +69,44 @@ object Icons {
             if (dark) hsl(hue, 25, 20) else hsl(hue, 70, 91), !plain && Locks.marked(app))
     }
 
-    fun make(k: Look, px: Int): ImageBitmap {
+    // ---------- finished icons, kept on the phone ----------
+    // After a restart the home screen shows them at once. One file for each app and size, named after the app, its look and its version.
+    private lateinit var dir: File
+    private val kept = ConcurrentHashMap<String, String>()
+    private val waiting = ConcurrentHashMap<String, Pair<String, Bitmap>>()
+    private val writer = Executors.newSingleThreadScheduledExecutor { Thread(it, "kept icons").apply { priority = Thread.MIN_PRIORITY } }
+    private fun h(s: String) = UUID.nameUUIDFromBytes(s.toByteArray()).toString().replace("-", "").take(16)
+    private fun slot(k: Look, px: Int) = h(k.app) + "_" + px
+    private fun looks(k: Look) = h(k.base + "|" + BuildConfig.VERSION_CODE)
+    private fun read(n: String): Bitmap? = runCatching { BitmapFactory.decodeFile(File(dir, n).path) }.getOrNull()
+    /** The icon from last time, for while the apps are being read. Not on the main thread. */
+    fun saved(k: Look, px: Int): ImageBitmap? = kept[slot(k, px)]?.takeIf { it.startsWith(slot(k, px) + "_" + looks(k)) }?.let { read(it) }?.asImageBitmap()?.also { if (!told) { told = true; Log.i(TAG, "first icon from last time ${since()} ms after the start") } }
+    private var told = false
+    fun since() = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
+    private fun keep(slot: String, name: String, b: Bitmap) {
+        // Waits a moment, so moving a slider doesn't write every step.
+        waiting[slot] = name to b
+        writer.schedule({
+            if (waiting[slot]?.first == name) { waiting.remove(slot)
+                try { val t = File(dir, "$slot.new"); t.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; if (t.renameTo(File(dir, name))) { val was = kept.put(slot, name); if (was != null && was != name) File(dir, was).delete() } } catch (e: Exception) { Log.w(TAG, "can't keep an icon", e) }
+            }
+        }, 1500, TimeUnit.MILLISECONDS)
+    }
+    /** Forgets apps that are gone, and the oldest when there are too many. */
+    fun sweep(apps: Set<String>) {
+        val on = apps.mapTo(HashSet()) { h(it) }; val l = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
+        l.forEachIndexed { i, f -> if (i >= 1200 || f.name.substringBefore('_') !in on) { kept.values.remove(f.name); f.delete() } }
+    }
+
+    /** [home] is for icons as they are on the home screen, which are worth keeping. */
+    fun make(k: Look, px: Int, home: Boolean = false): ImageBitmap {
         val id = k.key + "@" + px; cache.get(id)?.let { return it }
+        val a = if (home) Apps.by[k.app] else null; val slot = slot(k, px); val name = a?.let { slot + "_" + looks(k) + "_" + h(it.stamp + "|" + IconPacks.stamp(k.pack) + "|" + Build.FINGERPRINT) }
+        if (name != null && kept[slot] == name) read(name)?.let { b -> b.prepareToDraw(); return b.asImageBitmap().also { cache.put(id, it) } }
         // A stand-in is never kept: it would stay after the app is known, because the name it is kept under is the same.
         val p = parts(k)
         val b = try { draw(k, px, p) } catch (e: Exception) { Log.w(TAG, "can't draw an icon", e); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }
-        b.prepareToDraw(); return b.asImageBitmap().also { if (p.real) cache.put(id, it) }
+        b.prepareToDraw(); return b.asImageBitmap().also { if (p.real) { cache.put(id, it); if (name != null) keep(slot, name, b) } }
     }
 
     // ---------- where a picture comes from ----------

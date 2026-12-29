@@ -12,10 +12,12 @@ import android.content.pm.PackageManager
 import android.content.pm.ShortcutInfo
 import android.graphics.Rect
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.os.UserHandle
 import android.os.UserManager
 import android.provider.AlarmClock
@@ -24,13 +26,15 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /**
  * One app you can open. The key is "package/activity", with "@serial" after it in a work or other profile.
  * A pinned shortcut has the key "s:package|id".
  */
-class App(val key: String, val label: String, val pkg: String, val cls: String, val user: UserHandle, val cat: String, val added: Long, val system: Boolean, val away: Boolean = false, val info: LauncherActivityInfo? = null, val shortcut: ShortcutInfo? = null)
+class App(val key: String, val label: String, val pkg: String, val cls: String, val user: UserHandle, val cat: String, val added: Long, val system: Boolean, val away: Boolean = false, val info: LauncherActivityInfo? = null, val shortcut: ShortcutInfo? = null, /** Changes with every update of the app. */ val stamp: String = "")
 
 val CATEGORIES = listOf("Suggestions", "Recently added", "Social", "Productivity", "Entertainment", "Photos and video", "Games", "Utilities", "Travel", "Health and fitness", "Information", "Finance", "Shopping", "Work")
 
@@ -61,41 +65,52 @@ object Apps {
             override fun onPackagesUnsuspended(p: Array<out String>, u: UserHandle) = refresh(null)
             override fun onShortcutsChanged(p: String, s: MutableList<ShortcutInfo>, u: UserHandle) = refresh(null)
         }, main)
+        Disk.read("apps").let { o -> if (o.optString("for") == phone()) o.optJSONObject("apps")?.let { m -> known = m.keys().asSequence().mapNotNull { k -> m.optJSONArray(k)?.takeIf { it.length() == 4 }?.let { k to Known(it.optString(0), it.optString(1), it.optString(2), it.optLong(3)) } }.toMap() } }
         Installs.open(la, main); refresh(null)
     }
+
+    // What was read last time. Asking every app for its name takes seconds on a full phone, and it only changes with an update.
+    private class Known(val stamp: String, val label: String, val cat: String, val added: Long)
+    @Volatile private var known: Map<String, Known> = emptyMap()
+    private fun phone() = Build.FINGERPRINT + "|" + c.resources.configuration.locales.toLanguageTags()
+    /** An app's name from last time, while the apps are still being read. */
+    fun nameBefore(k: String) = known[k]?.label.orEmpty()
 
     /** Back to the moment before the apps have been read, for the tests. */
     @androidx.annotation.VisibleForTesting fun lose() { by = emptyMap(); all = emptyList(); ready = false; Icons.trim(true) }
 
-    private val again = Runnable { work.execute { val l = read(); main.post { got(l) } } }
+    private val again = Runnable { work.execute { val t = SystemClock.elapsedRealtime(); val l = read(); Log.i(TAG, "${l.size} apps read in ${SystemClock.elapsedRealtime() - t} ms, ${Icons.since()} ms after the start"); main.post { got(l) } } }
     fun refresh(pkg: String?) { if (pkg != null) { Icons.forget(pkg); IconPacks.changed(pkg) }; main.removeCallbacks(again); main.postDelayed(again, if (ready) 250 else 0) }
 
     private fun got(l: List<App>) {
         // An app is gone for a moment while it is being updated. Its icon and name stay.
         val m = LinkedHashMap<String, App>(); for (a in by.values) if (Installs.busy(a.pkg, a.user)) m[a.key] = a; for (a in l) m[a.key] = a
         by = m; all = l.filter { it.shortcut == null }; val first = !ready; ready = true
-        Launcher.appsChanged(first)
+        Launcher.appsChanged(first); if (first) main.postDelayed({ val keys = m.keys.toSet(); work.execute { Icons.sweep(keys) } }, 20_000)
     }
 
     fun key(cn: ComponentName, u: UserHandle) = cn.packageName + "/" + cn.className + if (u == me) "" else "@" + um.getSerialNumberForUser(u)
 
     private fun read(): List<App> {
-        val out = ArrayList<App>()
+        val out = ArrayList<App>(); val lang = phone(); val old = if (lang == knownFor) known else if (knownFor == null) known else emptyMap(); knownFor = lang; val now = HashMap<String, Known>()
         for (u in la.profiles) try {
             val quiet = u != me && um.isQuietModeEnabled(u)
             for (a in la.getActivityList(null, u)) {
                 if (a.componentName.packageName == c.packageName && u != me) continue
-                val i = a.applicationInfo
-                out += App(key(a.componentName, u), a.label?.toString()?.trim().orEmpty().ifEmpty { i.packageName }, i.packageName, a.componentName.className, u,
-                    if (u != me) "Work" else category(i), a.firstInstallTime, i.flags and ApplicationInfo.FLAG_SYSTEM != 0, quiet, a)
+                val i = a.applicationInfo; val k = key(a.componentName, u); val st = Integer.toHexString((i.sourceDir ?: "").hashCode())
+                val n = old[k]?.takeIf { it.stamp == st && st != "0" } ?: Known(st, a.label?.toString()?.trim().orEmpty().ifEmpty { i.packageName }, if (u != me) "Work" else category(i), a.firstInstallTime); now[k] = n
+                out += App(k, n.label, i.packageName, a.componentName.className, u, n.cat, n.added, i.flags and ApplicationInfo.FLAG_SYSTEM != 0, quiet, a, stamp = st)
             }
             if (canPin() && !quiet && um.isUserUnlocked(u)) la.getShortcuts(LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED), u)?.forEach { s ->
-                out += App("s:${s.`package`}|${s.id}", (s.shortLabel ?: s.longLabel ?: s.id).toString(), s.`package`, "", u, "", 0, false, false, null, s)
+                out += App("s:${s.`package`}|${s.id}", (s.shortLabel ?: s.longLabel ?: s.id).toString(), s.`package`, "", u, "", 0, false, false, null, s, s.lastChangedTimestamp.toString()).also { now[it.key] = Known(it.stamp, it.label, "", 0) }
             }
         } catch (e: Exception) { Log.w(TAG, "a profile can't be read", e) }
+        if (now.size != old.size || now.any { (k, v) -> old[k].let { it == null || it.stamp != v.stamp || it.label != v.label } }) Disk.write("apps", JSONObject().put("for", lang).put("apps", JSONObject(now.mapValues { (_, v) -> JSONArray(listOf(v.stamp, v.label, v.cat, v.added)) } as Map<*, *>)))
+        known = now
         return out.distinctBy { it.key }.sortedBy { it.label.lowercase() }
     }
 
+    private var knownFor: String? = null
     fun canPin() = runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)
 
     /** The long-press shortcuts an app offers. */

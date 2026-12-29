@@ -253,7 +253,7 @@
     if (Motion.style("dock") === "Hop on open" && src && src.closest(".dock")) { Motion.play(src.closest(".in"), [{ translate: "0 0" }, { translate: `0 ${-26 * Motion.size("dock")}px`, offset: .4 }, { translate: "0 0" }], "dock"); }
     if (old) { if (src) { old.show(); old.src = src; } Locks.guard(old); return old.open(); } const a = new App(id, src); R.apps.push(a); Locks.guard(a); a.open(); return a;
   }
-  function goHome(vx, vy) { const a = topApp(); if (a) { a.close(vx, vy); return true; } }
+  function goHome(vx, vy) { const a = topApp(); if (a) { if (a.id === "settings" && R.edit) setEdit(false); a.close(vx, vy); return true; } }
 
   // ---------- folders ----------
   const fP = new Value(0, drawFolder);
@@ -552,7 +552,7 @@
   E.dock.addEventListener("pointerleave", () => $$(".in", E.dock).forEach((i) => { i.style.scale = ""; i.style.translate = ""; }));
 
   // ---------- keyboard ----------
-  function back() { if (Setup.back()) return; if ($(".padl.on", dev)) { const c = $(".padl [data-f=no]", dev); return c && c.click(); } if (E.alert.classList.contains("on")) { $(".ab button:last-child", E.alert).click(); return; } if (R.menu) return closeMenu(); if (R.sheet) return closeSheet(); const a = topApp(); if (a) { if (a.id === "settings" && Settings.back()) return; return a.close(); } if (R.search) return closeSearch(); if (R.cat) return R.cat(); if (R.drawer) return closeDrawer(); if (R.folder) return closeFolder(); if (R.place) return unplace(); if (R.edit) return setEdit(false); if (near() !== 0) goPage(0); }
+  function back() { if (Setup.back()) return; if ($(".padl.on", dev)) { const c = $(".padl [data-f=no]", dev); return c && c.click(); } if (E.alert.classList.contains("on")) { $(".ab button:last-child", E.alert).click(); return; } if (R.menu) return closeMenu(); if (R.sheet) return closeSheet(); const a = topApp(); if (a) { if (a.id === "settings") { if (Settings.back()) return; if (R.edit) setEdit(false); } return a.close(); } if (R.search) return closeSearch(); if (R.cat) return R.cat(); if (R.drawer) return closeDrawer(); if (R.folder) return closeFolder(); if (R.place) return unplace(); if (R.edit) return setEdit(false); if (near() !== 0) goPage(0); }
   window.addEventListener("keydown", (e) => {
     if (document.body.dataset.tab !== "launcher") return; const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName), cmd = e.ctrlKey || e.metaKey; if (cmd && e.key.toLowerCase() === "k") { e.preventDefault(); goHome(); openSearch(); setTimeout(() => $("#spot-in").focus(), 80); return; } if (cmd && e.key === ",") { e.preventDefault(); return openSettings(); } if (typing && document.activeElement.type !== "range") return; if (cmd && e.key.toLowerCase() === "z") { e.preventDefault(); return undo(); }
     if (e.key === "Escape") { e.preventDefault(); return back(); } if (topApp() || document.activeElement.type === "range") return; const it = document.activeElement.closest && document.activeElement.closest(".it");

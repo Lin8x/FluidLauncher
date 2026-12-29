@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.lin8x.fluidlauncher.core.Cities
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -59,14 +60,14 @@ object Weather {
         val lm = c.getSystemService(LocationManager::class.java)
         val l = try { lm.getProviders(true).mapNotNull { @Suppress("MissingPermission") lm.getLastKnownLocation(it) }.maxByOrNull { it.time } } catch (e: SecurityException) { null }
         if (l == null) { Store.memo["hereAt"]?.split(',')?.takeIf { it.size == 2 }?.let { return Place("", it[0].toDouble(), it[1].toDouble()) }; locate(c) { if (it != null) wanted(c, true) }; return null }
-        val p = Place("", r1(l.latitude), r1(l.longitude)); if (Store.memo["hereFor"] != "${p.lat},${p.lon}") name(c, p); return p
+        val p = Place("", r1(l.latitude), r1(l.longitude)); if (Store.memo["here"] == null || Store.memo["hereFor"] != "${p.lat},${p.lon}") name(c, p, l); return p
     }
 
     /** Finds where the phone is, roughly, and what the place is called. The name is empty when the phone can't tell. */
     fun locate(c: Context, then: (Place?) -> Unit) {
         if (!Perms.has(c, Perms.LOCATION)) return then(null)
         val lm = c.getSystemService(LocationManager::class.java); var over = false; val stop = CancellationSignal()
-        fun got(l: Location?) { if (over) return; over = true; stop.cancel(); if (l == null) return then(null); val p = Place("", r1(l.latitude), r1(l.longitude)); Store.remember("hereAt", "${p.lat},${p.lon}"); name(c, p) { then(Place(it ?: "", p.lat, p.lon)) } }
+        fun got(l: Location?) { if (over) return; over = true; stop.cancel(); if (l == null) return then(null); val p = Place("", r1(l.latitude), r1(l.longitude)); Store.remember("hereAt", "${p.lat},${p.lon}"); name(c, p, l) { then(Place(it ?: "", p.lat, p.lon)) } }
         try {
             val on = lm.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }; val last = lm.getProviders(true).mapNotNull { @Suppress("MissingPermission") lm.getLastKnownLocation(it) }.maxByOrNull { it.time }
             if (last != null && System.currentTimeMillis() - last.time < 6 * 3600_000L || on.isEmpty()) return got(last)
@@ -76,7 +77,8 @@ object Weather {
                 val ok = runCatching { @Suppress("MissingPermission") if (Build.VERSION.SDK_INT >= 30) lm.getCurrentLocation(p, stop, c.mainExecutor, one) else @Suppress("DEPRECATION") lm.requestSingleUpdate(p, object : LocationListener { override fun onLocationChanged(l: Location) = one.accept(l); override fun onProviderDisabled(p: String) = one.accept(null); override fun onProviderEnabled(p: String) = Unit; @Deprecated("Android 10 calls it") override fun onStatusChanged(p: String?, s: Int, e: android.os.Bundle?) = Unit }, Looper.getMainLooper()) }; if (ok.isFailure) one.accept(null) }
         } catch (e: SecurityException) { Log.w(TAG, "no location", e); got(null) }
     }
-    private fun name(c: Context, p: Place, then: (String?) -> Unit = {}) = work.execute { @Suppress("DEPRECATION") val n = runCatching { Geocoder(c).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull(); main.post { val spot = "${p.lat},${p.lon}"; if (n != null || Store.memo["hereAt2"] != spot) Store.remember("here", n); Store.remember("hereAt2", spot); Store.remember("hereFor", spot.takeIf { n != null }); then(n) } }
+    // The phone names the place if it can. If not, the list in the app does.
+    private fun name(c: Context, p: Place, l: Location, then: (String?) -> Unit = {}) = work.execute { @Suppress("DEPRECATION") val n = runCatching { Geocoder(c).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.let { it.locality ?: it.subAdminArea ?: it.adminArea } }.getOrNull() ?: runCatching { c.assets.open("cities.txt").bufferedReader().useLines { Cities.near(it, l.latitude, l.longitude) } }.getOrNull(); main.post { val spot = "${p.lat},${p.lon}"; if (n != null || Store.memo["hereAt2"] != spot) Store.remember("here", n); Store.remember("hereAt2", spot); Store.remember("hereFor", spot.takeIf { n != null }); then(n) } }
     val shownPlace get() = city ?: Store.memo["here"] ?: t("Weather")
 
     /** Looks up a typed city. */

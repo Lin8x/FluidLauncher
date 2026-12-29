@@ -134,4 +134,4 @@ Please report problems privately: [SECURITY.md](SECURITY.md).
 
 # License
 
-[Apache License 2.0](LICENSE). Icons by Lucide (ISC), fonts under the SIL Open Font License, weather by Open-Meteo (CC BY 4.0). See [NOTICE](NOTICE).
+[Apache License 2.0](LICENSE). Icons by Lucide (ISC), fonts under the SIL Open Font License, weather by Open-Meteo (CC BY 4.0), city names by GeoNames (CC BY 4.0). See [NOTICE](NOTICE).
