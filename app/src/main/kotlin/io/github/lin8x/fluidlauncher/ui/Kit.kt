@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.*
@@ -194,6 +195,9 @@ val panel get() = Store.int("uiRadius")
     })
 }
 
+/** Every hue from left to right, as a picture: a gradient with this many colors made the graphics driver of the Android 14 emulator crash. */
+private val rainbow by lazy { val n = 360; android.graphics.Bitmap.createBitmap(IntArray(n) { Color.hsl(it.toFloat(), .9f, .55f).toArgb() }, n, 1, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }
+
 /** Drag anywhere along it, tap to jump, or use the keys of a screen reader. */
 @Composable fun Slide(value: Int, min: Int, max: Int, step: Int, label: String, m: Modifier = Modifier, hue: Boolean = false, set: (Int) -> Unit) {
     val acc = Pal.acc; val fill = Pal.fill; val now by rememberUpdatedState(set); val cur by rememberUpdatedState(value)
@@ -207,10 +211,10 @@ val panel get() = Store.int("uiRadius")
                 if (c == null) { val up = currentEvent.changes.firstOrNull { it.id == d.id }; if (up != null && !up.isConsumed && !up.pressed) put(up.position.x) } else { put(c.position.x); horizontalDrag(c.id) { put(it.position.x); if (it.positionChange() != Offset.Zero) it.consume() } }
             }
         }.drawWithCache {
-            val rainbow = Brush.horizontalGradient(List(7) { Color.hsl(it * 60f % 360, .9f, .55f) })
+            val strip = if (hue) Path().apply { val y = size.height / 2; val k = 3.dp.toPx(); addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, y - k, size.width, y + k, CornerRadius(k))) } else null
             onDrawBehind {
                 val th = 34.dp.toPx(); val y = size.height / 2; val tk = 6.dp.toPx(); val r = CornerRadius(tk / 2); val k = if (max == min) 0f else ((value - min).toFloat() / (max - min)).coerceIn(0f, 1f); val x = th / 2 + (size.width - th) * k
-                if (hue) drawRoundRect(rainbow, Offset(0f, y - tk / 2), Size(size.width, tk), r) else { drawRoundRect(fill, Offset(0f, y - tk / 2), Size(size.width, tk), r); val z = if (min < 0 && max > 0) th / 2 + (size.width - th) * (-min.toFloat() / (max - min)) else 0f; drawRoundRect(acc, Offset(minOf(x, z), y - tk / 2), Size(kotlin.math.abs(x - z), tk), r) }
+                if (strip != null) clipPath(strip) { drawImage(rainbow, dstOffset = IntOffset(0, (y - tk / 2).toInt()), dstSize = IntSize(size.width.toInt() + 1, tk.toInt() + 2)) } else { drawRoundRect(fill, Offset(0f, y - tk / 2), Size(size.width, tk), r); val z = if (min < 0 && max > 0) th / 2 + (size.width - th) * (-min.toFloat() / (max - min)) else 0f; drawRoundRect(acc, Offset(minOf(x, z), y - tk / 2), Size(kotlin.math.abs(x - z), tk), r) }
                 val h = 24.dp.toPx(); drawRoundRect(Color.Black.copy(alpha = .16f), Offset(x - th / 2 - 1, y - h / 2 + 1.5.dp.toPx()), Size(th + 2, h), CornerRadius(h / 2)); drawRoundRect(Color.White, Offset(x - th / 2, y - h / 2), Size(th, h), CornerRadius(h / 2))
             }
         })

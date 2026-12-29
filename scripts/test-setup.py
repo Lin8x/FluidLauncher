@@ -75,6 +75,7 @@ def icons(apk):
     print("== icon colors"); fresh(apk)
     # The app's own icon, in each color.
     tap("Skip setup"); time.sleep(2); shot("icon-home"); adb("shell", f"am start -a android.intent.action.APPLICATION_PREFERENCES -n {APP}/.MainActivity"); time.sleep(2)
+    if not sees("Wallpaper and colors", 5): adb("shell", f"am start -a android.intent.action.APPLICATION_PREFERENCES -n {APP}/.MainActivity"); time.sleep(2)
     if step('Wallpaper and colors', 'Wallpaper and colors'):
         time.sleep(1); w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
         for i in range(12):

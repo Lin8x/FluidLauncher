@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i); setIntent(i); if (i.action == Intent.ACTION_MAIN && i.hasCategory(Intent.CATEGORY_HOME)) { if (hasWindowFocus() && i.flags and Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT == 0) L.homePressed() else L.homeFrom() } else opened(i)
     }
-    private fun opened(i: Intent) { if (L.setup != null) return; when (i.action) { Intent.ACTION_APPLICATION_PREFERENCES -> L.openSettings(); LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT, LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET -> pin(i) } }
+    private fun opened(i: Intent) { if (L.setup != null && Setup.end.to != 0f) return; when (i.action) { Intent.ACTION_APPLICATION_PREFERENCES -> L.openSettings(); LauncherApps.ACTION_CONFIRM_PIN_SHORTCUT, LauncherApps.ACTION_CONFIRM_PIN_APPWIDGET -> pin(i) } }
     /** Another app wants to put a shortcut or a widget on the home screen. */
     private fun pin(i: Intent) {
         val r = getSystemService(LauncherApps::class.java).getPinItemRequest(i)?.takeIf { it.isValid } ?: return; val s = r.shortcutInfo
