@@ -76,7 +76,7 @@ object Launcher {
     var dotsOn by mutableStateOf(false); private set
     private val hideDots = Runnable { dotsOn = false }
     fun showDots() { dotsOn = true; main.removeCallbacks(hideDots); main.postDelayed(hideDots, 1100) }
-    fun goPage(i0: Int, v: Float = 0f) { val i = if (Store.on("loop")) i0 else i0.coerceIn(lo, hi); if (pos.to.roundToInt() != i) Buzz.tick(4); pos.go(i.toFloat(), "page", v); showDots() }
+    fun goPage(i0: Int, v: Float = 0f) { val i = if (Store.on("loop")) i0 else i0.coerceIn(lo, hi); if (pos.to.roundToInt() != i && Store.on("hapticPage")) Buzz.tick(4); pos.go(i.toFloat(), "page", v); showDots() }
 
     val nodes = HashMap<String, Node>()
     /** Where an icon is on screen right now, or null when its page isn't showing. */
@@ -314,7 +314,7 @@ object Launcher {
     /** Finds room for something that got bigger, when icons may be placed anywhere. */
     fun fit(it: Item) { val p = home.pages.firstOrNull { p -> p.items.any { x -> x.id == it.id } } ?: return; val c = it.cell ?: return; val g = geo.grid; if (g.putFree(p.items, it, c % 100, c / 100)) return; val spill = ArrayList<Item>(); g.putFree(p.items, it, c % 100, c / 100, null, spill); for (x in spill) { p.items.remove(x); g.putNext(home, x, home.pages.indexOf(p) + 1) } }
     /** Turns a stack of widgets. */
-    fun turn(it: Item, d: Int) { if (it.w.size < 2) return; it.at = (it.at + d + it.w.size) % it.w.size; turned = it.id to d; Buzz.tick(4); Store.changed() }
+    fun turn(it: Item, d: Int) { if (it.w.size < 2) return; it.at = (it.at + d + it.w.size) % it.w.size; turned = it.id to d; if (Store.on("hapticPage")) Buzz.tick(4); Store.changed() }
     var turned: Pair<String, Int> = "" to 1
 
     // ---------- dragging ----------

@@ -168,7 +168,7 @@
     blur("side", off); const ds = E.dock.style, o = 1 - smooth(off * 1.6); ds.opacity = E.dots.style.opacity = o; ds.transform = G.side ? `translateX(${off * 60}px)` : `translateY(${off * 60}px)`; ds.pointerEvents = E.dots.style.pointerEvents = o < .5 ? "none" : "";
     R.off = off; moveDots(x); wallMove();
   }
-  function goPage(i, v = 0) { i = S.loop ? i : clamp(i, lo(), hi()); if (Math.round(pos.to) !== i) haptic(4); pos.go(i, "page", { v }); showDots(); }
+  function goPage(i, v = 0) { i = S.loop ? i : clamp(i, lo(), hi()); if (Math.round(pos.to) !== i && S.hapticPage) haptic(4); pos.go(i, "page", { v }); showDots(); }
 
   // ---------- page dots and search button ----------
   let dotT;
@@ -439,7 +439,7 @@
     const r = rectOf($(".ico", el)), done = () => { d.c.remove(); el.classList.remove("ghost"); if (tg) Motion.play($(".ico", el), [{ scale: 1.18 }, { scale: 1 }], "drag"); }; haptic(6);
     const sc = tg ? .3 : 1, x = r.x + (tg ? r.w / 2 - d.w / 2 : 0), y = r.y + (tg ? r.h / 2 - d.h / 2 : 0); Motion.play(d.c, [{ transform: d.c.style.transform }, { transform: `translate3d(${x}px,${y}px,0) scale(${sc * r.w / d.w})`, opacity: tg ? .3 : 1 }], "drag", { fill: "forwards" }).onfinish = done; if (d.fresh) toast(d.it.k === "app" ? `${nameOf(d.it.app)} added` : "Widget added", true);
   }
-  function turn(it, d) { if (it.w.length < 2) return; const el = els.get(it.id), clip = $(".wclip", el), old = clip.firstElementChild; it.at = (it.at + d + it.w.length) % it.w.length; const w = Data.WID[it.w[it.at]], nw = h(`<div class="wg ${w.cls}">${w.html(w.only || it.size)}</div>`); clip.append(nw); const st = Motion.style("widget"), k = Motion.size("widget"), y = d * 100; haptic(4);
+  function turn(it, d) { if (it.w.length < 2) return; const el = els.get(it.id), clip = $(".wclip", el), old = clip.firstElementChild; it.at = (it.at + d + it.w.length) % it.w.length; const w = Data.WID[it.w[it.at]], nw = h(`<div class="wg ${w.cls}">${w.html(w.only || it.size)}</div>`); clip.append(nw); const st = Motion.style("widget"), k = Motion.size("widget"), y = d * 100; if (S.hapticPage) haptic(4);
     const F = { "Slide": [{ transform: `translateY(${y}%)` }, { transform: `translateY(${-y}%)` }], "Flip": [{ transform: "perspective(600px) rotateX(-180deg)", backfaceVisibility: "hidden" }, { transform: "perspective(600px) rotateX(180deg)", backfaceVisibility: "hidden" }], "Fade": [{ opacity: 0 }, { opacity: 0 }], "Zoom": [{ transform: `scale(${1 + .4 * k})`, opacity: 0 }, { transform: `scale(${1 - .3 * k})`, opacity: 0 }], "Cube": [{ transform: `perspective(600px) translateY(${y}%) rotateX(${-d * 80}deg)`, transformOrigin: d > 0 ? "50% 0" : "50% 100%" }, { transform: `perspective(600px) translateY(${-y}%) rotateX(${d * 80}deg)`, transformOrigin: d > 0 ? "50% 100%" : "50% 0" }] }[st];
     Motion.play(nw, [F[0], { transform: "none", opacity: 1 }], "widget"); Motion.play(old, [{ transform: "none", opacity: 1 }, F[1]], "widget", { fill: "forwards" }).onfinish = () => { old.remove(); dress(el, it, true); }; $$(".wd i", el).forEach((x, i) => x.classList.toggle("on", i === it.at)); $(".lb", el).textContent = w.name; }
 

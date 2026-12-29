@@ -253,6 +253,7 @@ val SECTIONS: List<Sec> = listOf(
         N("hold", "Long press", 420, 150, 1000, "ms", "How long to hold before something happens.", "touch hold delay", 10),
         N("swipe", "Swipe sensitivity", 100, 40, 250, "%", "Higher turns pages with a smaller flick.", ""),
         T("haptics", "Vibration", true, "", "haptic feedback"),
+        T("hapticPage", "Vibrate when pages turn", false, "Also when you swipe through a stack of widgets.", "haptic swipe page") { g -> g("haptics") == true },
         N("hapticStrength", "Vibration strength", 100, 20, 200, "%", "", "") { g -> g("haptics") == true },
     )),
     Sec("animations", "Animations", "sparkles", rows = listOf(
