@@ -199,7 +199,7 @@ object Icons {
                 when (fx) {
                     "Neon" -> { blurred(fade(vivid, .35f + .5f * amt), 6 + 10 * amt); blurred(fade(vivid, .9f), 1.5f + 3 * amt) }
                     "3D" -> { blurred(fade(0, .5f), 3f, 3 + 7 * amt); var y = 2 + 7 * amt; q.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setScale(.55f, .55f, .55f, 1f) }); while (y > 0) { put(0f, y); y -= .5f }; q.colorFilter = null }
-                    "Long shadow" -> { cv.saveLayer(null, Paint().apply { alpha = (255 * (.12f + .3f * amt)).toInt() }); ink(0xff000000.toInt()); var i = 1f; while (i < 100) { put(i, i); i += 1.2f }; q.colorFilter = null; cv.restore() }
+                    "Long shadow" -> { cv.saveLayer(null, Paint().apply { this.alpha = (255 * (.12f + .3f * amt)).toInt() }); ink(0xff000000.toInt()); var i = 1f; while (i < 100) { put(i, i); i += 1.2f }; q.colorFilter = null; cv.restore() }
                     else -> { val r = 1.5f + 4.5f * amt; blurred(fade(0, .4f), r + 2, 2f); ink(-1); for (i in 0 until 24) { val a = i * Math.PI / 12; put((cos(a) * r).toFloat(), (sin(a) * r).toFloat()) }; q.colorFilter = null }
                 }
                 put(0f, 0f); solo.recycle()

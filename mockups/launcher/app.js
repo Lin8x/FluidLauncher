@@ -32,9 +32,10 @@
   const accent = () => `hsl(${S.accentAuto ? Art.hue : S.accentHue} ${S.accentSat}% ${isDark() ? 62 : 46}%)`;
   const isDark = () => S.theme === "Dark" || S.theme === "True black" || (S.theme === "System" && matchMedia("(prefers-color-scheme: dark)").matches);
 
+  const iconWith = (id, over) => appSvg(id, over);
   function iconSvg(id, plain) { const s = appSvg(id), m = plain ? "" : Locks.mark(id); return m ? s.replace(/<\/svg>$/, m + "</svg>") : s; }
-  function appSvg(id) {
-    const c = R.custom[id] || {}, a = appOf(id), g = {}; Settings.IKEYS.forEach((k) => g[k] = c[k] != null ? c[k] : S[k]); let look = c.look || S.look; if (look === "Automatic") look = isDark() ? "Dark" : "Default"; const hue = S.accentAuto ? Art.hue : S.accentHue;
+  function appSvg(id, over) {
+    const c = { ...R.custom[id], ...over }, a = appOf(id), g = {}; Settings.IKEYS.forEach((k) => g[k] = c[k] != null ? c[k] : S[k]); let look = c.look || S.look; if (look === "Automatic") look = isDark() ? "Dark" : "Default"; const hue = S.accentAuto ? Art.hue : S.accentHue;
     const tint = look === "Themed" ? (isDark() ? `hsl(${hue} 80% 82%)` : `hsl(${hue} 65% 32%)`) : `hsl(${S.tintHue} ${S.tintSat}% 68%)`;
     const pk = c.pack || S.pack, own = c.glyph || c.photo;
     return Art.icon(a, { ...g, look, pack: pk, tint, acc: accent(), glyph: c.glyph, photo: c.photo || (own ? null : Packs.get(pk, a)), themeBg: isDark() ? `hsl(${hue} 25% 20%)` : `hsl(${hue} 70% 91%)` });
@@ -599,5 +600,5 @@
   function load(size) { Locks.drop(); Locks.hide(); closeAll(); R.size = size; H = Data.home(size); R.undo = []; R.hidden.clear(); R.gone.clear(); R.custom = {}; els.forEach((e) => e.remove()); els.clear(); side.lib._built = false; render({ still: true }); pos.set(0); if (R.off) buildSides(); }
 
   document.body.append(h(`<div style="position:absolute;width:0;height:0;overflow:hidden">${Art.defs()}</div>`));
-  window.L = { world, refit, badgeHtml, S, R, E, dev, $, $$, h, esc, gl, set, applyNow, resize, load, lock, unlock, arrive, badge, openApp, goHome, openFolder, closeFolder, openSearch, closeSearch, openDrawer, closeDrawer, goPage, near, setEdit, gallery, setApp, preview, wallInto, clock: clockText, putFree, pagesSheet, quickPanel, openSettings, toast, undo, turn, tick, back, closeAll, iconSvg, ACTIONS, els, visible, nameOf, rectOf, ask, topApp, closeSheet, render, get H() { return H; }, get G() { return G; }, get n() { return n; }, unhide(id) { R.hidden.delete(id); side.lib._built = false; } };
+  window.L = { world, refit, badgeHtml, S, R, E, dev, $, $$, h, esc, gl, set, applyNow, resize, load, lock, unlock, arrive, badge, openApp, goHome, openFolder, closeFolder, openSearch, closeSearch, openDrawer, closeDrawer, goPage, near, setEdit, gallery, setApp, preview, wallInto, clock: clockText, putFree, pagesSheet, quickPanel, openSettings, toast, undo, turn, tick, back, closeAll, iconWith, iconSvg, ACTIONS, els, visible, nameOf, rectOf, ask, topApp, closeSheet, render, get H() { return H; }, get G() { return G; }, get n() { return n; }, unhide(id) { R.hidden.delete(id); side.lib._built = false; } };
 })();
