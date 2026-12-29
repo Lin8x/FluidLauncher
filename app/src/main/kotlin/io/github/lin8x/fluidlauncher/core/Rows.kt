@@ -291,7 +291,7 @@ val SECTIONS: List<Sec> = listOf(
         G("Panels and text"),
         C("font", "Font", "Standard", FONTS, "Everywhere in the launcher.", "typeface letters"),
         N("uiRadius", "Corner radius of panels", 32, 0, 40, "", "Menus, sheets and settings.", "round"),
-        N("uiBlur", "Panel blur", 34, 0, 60, "", "", "glass frost"),
+        N("uiBlur", "Blur", 34, 0, 60, "", "How soft the wallpaper gets behind glass and open folders.", "glass frost panel"),
         N("uiAlpha", "Panel opacity", 72, 20, 100, "%", "", "transparent"),
         G("Launcher icon"),
         Own("appicon", "Icon color", "Your app list and settings show the one you pick.", "app icon alternate"),

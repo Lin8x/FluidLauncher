@@ -44,7 +44,7 @@ private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
 
 @Composable fun FolderView() {
     val L = Launcher; val it = L.folder ?: return; val g = L.geo; Store.rev; val style = L.folderStyle; val pop = style == "Popup window"; val from = L.folderFrom; val items = it.items.toList(); val f = remember(items.size, pop, g, Store.int("folderCols"), Store.int("folderRows"), Store.on("folderNames")) { FoldGeo(items.size, pop, from, g) }
-    val pager = rememberPagerState { f.pages }; val kind = Store.str("folderTone"); val a = Store.int("panelAlpha") / 100f; val shape = round(Store.int("panelRadius")); val bg = if (pop) Pal.frost else if (kind == "Light" && Theme.dark) Color(120, 125, 145).copy(alpha = min(1f, a + .07f)) else tone(kind, Store.str("folderC")).copy(alpha = a)
+    val pager = rememberPagerState { f.pages }; val kind = Store.str("folderTone"); val a = Store.int("panelAlpha") / 100f; val shape = round(Store.int("panelRadius")); val pane = if (pop) Pal.Pane(Pal.frost, Pal.t) else if (kind == "Light" && Theme.dark) Pal.pane(min(1f, a + .2f), Box4(f.x, f.y, f.w, f.h), Behind.left(), Color(44, 47, 58), true) else Pal.pane(a, Box4(f.x, f.y, f.w, f.h), Behind.left(), tone(kind, Store.str("folderC")), true, null); val bg = pane.fill; val ink = if (pop || Store.str("labelColor") == "Automatic") pane.ink else labelColor()
     L.folderBox = Box4(f.x, f.y, f.w, f.h)
     val rects = HashMap<String, Box4>(); items.forEachIndexed { i, x -> if (i / f.per == pager.currentPage) rects[x.id] = f.face(i).move(f.x, f.y) }; SideEffect { L.folderRects.clear(); L.folderRects.putAll(rects) }; DisposableEffect(Unit) { onDispose { L.folderRects.clear() } }
     Box(Modifier.fillMaxSize()) {
@@ -57,9 +57,9 @@ private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
             }
         }.then(if (pop) Modifier.halo(.3f, Store.int("panelRadius").toFloat(), 40f, 16f).frost(shape, bg) else Modifier.clip(shape).background(bg).border(.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .4f), Color.White.copy(alpha = .06f))), shape))) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = f.pages > 1 && L.D == null) { pg ->
-                Box(Modifier.fillMaxSize()) { for (i in pg * f.per until min(items.size, (pg + 1) * f.per)) items.getOrNull(i)?.let { x -> key(x.id) { FoldItem(x, i, pg, f, from, style, pop) } } }
+                Box(Modifier.fillMaxSize()) { for (i in pg * f.per until min(items.size, (pg + 1) * f.per)) items.getOrNull(i)?.let { x -> key(x.id) { FoldItem(x, i, pg, f, from, style, pop, ink) } } }
             }
-            if (f.pages > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp), Arrangement.spacedBy(7.dp)) { repeat(f.pages) { i -> Box(Modifier.size(6.dp).clip(round(6)).background((if (pop) Pal.t else Color.White).copy(alpha = if (i == pager.currentPage) 1f else .45f))) } }
+            if (f.pages > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp), Arrangement.spacedBy(7.dp)) { repeat(f.pages) { i -> Box(Modifier.size(6.dp).clip(round(6)).background(ink.copy(alpha = if (i == pager.currentPage) 1f else .45f))) } }
         }
         if (Store.on("folderTitle")) NameField(it, f.nameY, pop)
     }
@@ -70,14 +70,14 @@ private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
     LaunchedEffect(L.nameFolder) { if (L.nameFolder) { runCatching { fr.requestFocus() }; L.nameFolder = false } }
     fun keep() { val n = v.trim().ifEmpty { t("Folder") }; if (n != it.name) { L.snap(); it.name = n; Store.changed() }; v = n }
     DisposableEffect(it.id) { onDispose { if (focus) keep() } }
-    val c = if (pop) Pal.t else Pal.onWall
+    val c = if (pop) Pal.t else Pal.over(Behind.left())
     Box(Modifier.offset(0.dp, y.dp).fillMaxWidth().padding(horizontal = (L.W * .08f).dp).graphicsLayer { alpha = smooth((L.fP.x - .4f) * 2) }, Alignment.Center) {
         BasicTextField(v, { s -> v = s.take(24) }, Modifier.own("name").widthIn(max = 520.dp).fillMaxWidth().clip(round(14)).background(if (focus) Color.White.copy(alpha = .2f) else Color.Transparent).focusRequester(fr).onFocusChanged { s -> if (focus && !s.isFocused) keep(); focus = s.isFocused }.semantics { contentDescription = t("Folder name") }.padding(vertical = 5.dp),
-            textStyle = style(if (pop) 18f else 33f, 700, c, align = TextAlign.Center).copy(shadow = if (pop) null else labelShade()), singleLine = true, cursorBrush = SolidColor(c), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { fm.clearFocus() })
+            textStyle = style(if (pop) 18f else 33f, 700, c, align = TextAlign.Center).copy(shadow = if (pop || c != Color.White) null else labelShade()), singleLine = true, cursorBrush = SolidColor(c), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions { fm.clearFocus() })
     }
 }
 
-@Composable private fun FoldItem(it: Item, i: Int, pg: Int, f: FoldGeo, from: Box4, style: String, pop: Boolean) {
+@Composable private fun FoldItem(it: Item, i: Int, pg: Int, f: FoldGeo, from: Box4, style: String, pop: Boolean, ink: Color) {
     val L = Launcher; val r = f.face(i); val me = remember { Any() }; val k = remember(it.id) { Node(it, r.x, r.y).also { k -> k.page = -2 } }; k.owner = me
     DisposableEffect(it.id) { val old = L.nodes[it.id]; if (old == null || old.page == -2) L.nodes[it.id] = k; onDispose { if (L.nodes[it.id] === k) L.nodes.remove(it.id) } }
     if (k.x.to != r.x || k.y.to != r.y) { k.x.go(r.x, "reorder"); k.y.go(r.y, "reorder") }; k.face = r
@@ -93,7 +93,7 @@ private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
             if (L.edit) { val s = sz("editfx"); if (fx == "Breathe") { val b = 1 - .08f * min(3f, s) * pulse(j); scaleX *= b; scaleY *= b } else if (fx == "Float") translationY += (pulse(j) * 8 - 4) * s * d }
         }) {
         CompositionLocalProvider(LocalShine provides bright) { Box(Modifier.graphicsLayer { pressed(k.press.x, press) }) { AppIcon(it.app, r.w) } }
-        if (f.names && L.custom(it.app)["noLabel"] != true) Label(name, f.label, f.cell - 4, Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).offset(0.dp, (r.h + f.gap).dp), if (pop) Pal.t else labelColor(), if (pop) null else labelShade())
+        if (f.names && L.custom(it.app)["noLabel"] != true) Label(name, f.label, f.cell - 4, Modifier.wrapContentWidth(Alignment.CenterHorizontally, unbounded = true).offset(0.dp, (r.h + f.gap).dp), ink, if (pop || ink != Color.White) null else labelShade())
         if (!edit) Badge(badgeCount(it), r.w, Locks.quiet(it.app)); Cross(it, Box4(0f, 0f, r.w, r.h), r.w)
     }
 }

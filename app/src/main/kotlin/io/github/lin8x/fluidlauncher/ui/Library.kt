@@ -37,7 +37,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
 
-private val inkOf: Color get() = if (Store.str("libBg") == "Solid" || Store.int("libDim") > 50) Color.White else Pal.onWall
+private val inkOf: Color get() = Pal.over(Behind.left(true))
+/** What groups of apps and the search field lie on. */
+private fun plate(a: Float = if (Theme.dark) .5f else .6f) = Pal.pane(a, left = Behind.left(true), open = true)
 private val light get() = inkOf != Color.White
 private var catFrom = Box4(0f, 0f, 100f, 100f)
 
@@ -65,7 +67,7 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
     val got = remember(q, apps, Store.rev) { val z = Store.on("sFuzzy"); if (q.isBlank()) apps else apps.filter { score(q, L.nameOf(it.key), z) > 0 } }; val state = rememberLazyListState(); LaunchedEffect(q) { state.scrollToItem(0) }
     if (drawer) { val top by remember { derivedStateOf { !state.canScrollBackward } }; SideEffect { L.drawerTop = top }; LaunchedEffect(Unit) { if (Store.on("libKeyboard")) { withFrameNanos { }; runCatching { fr.requestFocus() } } } }
     val field: @Composable () -> Unit = { Box(Modifier.fillMaxWidth().padding(18.dp, if (where == "Bottom") 10.dp else 0.dp, 18.dp, if (where == "Bottom") 24.dp else 12.dp), Alignment.Center) {
-        Field(q, { if (drawer) L.drawerQ = it else L.libQ = it }, if (drawer) t("Search apps") else t("All apps"), Modifier.widthIn(max = 604.dp).fillMaxWidth().focusRequester(fr).onFocusChanged { focus = it.hasFocus }, "search", if (light) Color.White.copy(alpha = .55f) else Color.White.copy(alpha = .24f), c, ime = ImeAction.Go, h = 44.dp) { if (q.isNotBlank()) L.sorted(got).firstOrNull()?.let { L.openApp(it.key, null) } } } }
+        Field(q, { if (drawer) L.drawerQ = it else L.libQ = it }, if (drawer) t("Search apps") else t("All apps"), Modifier.widthIn(max = 604.dp).fillMaxWidth().focusRequester(fr).onFocusChanged { focus = it.hasFocus }, "search", plate().fill, plate().ink, ime = ImeAction.Go, h = 44.dp) { if (q.isNotBlank()) L.sorted(got).firstOrNull()?.let { L.openApp(it.key, null) } } } }
     Box(Modifier.fillMaxSize().padding(start = L.inL.dp, end = L.inR.dp)) {
         Column(Modifier.fillMaxSize().then(if (where == "Hidden" && !drawer) Modifier else Modifier.imePadding())) {
             if (where == "Top") field()
@@ -73,7 +75,7 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
                 val typing = q.isNotBlank() || focus
                 when {
                     apps.isEmpty() -> Tx(t("No apps installed yet. Install one and it shows up here."), 16f, Modifier.padding(24.dp), c = c, align = TextAlign.Center)
-                    got.isEmpty() -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) { Tx(t("No app matches “%s”.", q), 16f, c = c, align = TextAlign.Center); Row(Modifier.heightIn(min = 46.dp).clip(round(23)).background(Pal.plate).tap { fm.clearFocus(); L.closeDrawer(); L.openSearch(0f, q) }.padding(18.dp, 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Gl("search", 18.dp, c); Tx(t("Search everything"), 15.5f, w = 600, c = c) } }
+                    got.isEmpty() -> Column(Modifier.padding(24.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) { Tx(t("No app matches “%s”.", q), 16f, c = c, align = TextAlign.Center); Row(Modifier.heightIn(min = 46.dp).clip(round(23)).background(plate().fill).tap { fm.clearFocus(); L.closeDrawer(); L.openSearch(0f, q) }.padding(18.dp, 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { Gl("search", 18.dp, plate().ink); Tx(t("Search everything"), 15.5f, w = 600, c = plate().ink) } }
                     typing || look == "A to Z list" -> AzList(got, q.isBlank(), state, c)
                     look == "Grid" -> AppGrid(got, W, state, c, names, drawer)
                     look == "Shelves" -> Shelves(got, W, state, c, names, drawer)
@@ -82,7 +84,7 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
             }
             if (where == "Bottom") field()
         }
-        CatView(drawer, W, c, names)
+        CatView(drawer, W, names)
     }
 }
 
@@ -100,12 +102,12 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
         val more = s.apps.size > cols * 2; var at = Box4(0f, 0f, 1f, 1f)
         Column(Modifier.cascade(i * 6, drawer).onGloballyPositioned { val p = it.positionInRoot(); at = Box4(p.x / d, p.y / d, it.size.width / d, it.size.height / d) }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics { heading() }.tap(on = more) { catFrom = at; L.cat = s.name to drawer }.padding(horizontal = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Tx(t(s.name), 17f, w = 650, c = c); if (more) Row(verticalAlignment = Alignment.CenterVertically) { Tx(t("All %s", s.apps.size), 14f, c = c.copy(alpha = .85f)); Gl("chevron-right", 16.dp, c.copy(alpha = .85f)) } }
-            Column(Modifier.fillMaxWidth().clip(round((panel * .8f).toInt())).background(if (light) Color.White.copy(alpha = .5f) else Color.White.copy(alpha = .14f)).padding(4.dp, 14.dp), Arrangement.spacedBy(12.dp)) { for (r in s.apps.take(cols * 2).chunked(cols)) Row { for (a in r) key(a.key) { AppCell(a.key, ic, cw, names = names, c = c) } } }
+            Column(Modifier.fillMaxWidth().clip(round((panel * .8f).toInt())).background(plate().fill).padding(4.dp, 14.dp), Arrangement.spacedBy(12.dp)) { for (r in s.apps.take(cols * 2).chunked(cols)) Row { for (a in r) key(a.key) { AppCell(a.key, ic, cw, names = names, c = plate().ink) } } }
         } } }
 }
 
 @Composable private fun Groups(l: List<App>, W: Float, state: LazyListState, c: Color, drawer: Boolean) {
-    val L = Launcher; val g = L.geo; val n = max(1, ((W - 40 + 18) / (150 * g.unit + 18)).toInt()); val w = (W - 40 - 18 * (n - 1)) / n; val gs = remember(l, Store.rev) { groups(l, false, 4) }; val s = w * .351f; val plate = if (light) Color.White.copy(alpha = .55f) else if (Theme.dark) Color(120, 125, 145).copy(alpha = .32f) else Color.White.copy(alpha = .25f); val d = LocalDensity.current.density
+    val L = Launcher; val g = L.geo; val n = max(1, ((W - 40 + 18) / (150 * g.unit + 18)).toInt()); val w = (W - 40 - 18 * (n - 1)) / n; val gs = remember(l, Store.rev) { groups(l, false, 4) }; val s = w * .351f; val plate = if (Theme.dark) Color(0xff1e2027).copy(alpha = .46f) else Color.White.copy(alpha = .38f); val d = LocalDensity.current.density
     LazyColumn(Modifier.width(W.dp).fillMaxHeight(), state, PaddingValues(20.dp, 4.dp, 20.dp, (60 + L.inB).dp), verticalArrangement = Arrangement.spacedBy(18.dp)) { itemsIndexed(gs.chunked(n), key = { _, r -> r[0].name }) { i, r -> Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         r.forEachIndexed { j, x -> key(x.name) {
             val four = x.name == "Suggestions" || x.apps.size <= 4; var at = Box4(0f, 0f, 1f, 1f); val open = { catFrom = at; L.cat = x.name to drawer }
@@ -136,12 +138,12 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
 }
 
 /** One group with all of its apps. */
-@Composable private fun CatView(drawer: Boolean, W: Float, c: Color, names: Boolean) {
+@Composable private fun CatView(drawer: Boolean, W: Float, names: Boolean) { val pane = Pal.pane(.7f, open = true); val c = pane.ink
     val L = Launcher; val now = L.cat?.takeIf { it.second == drawer }?.first; var last by remember { mutableStateOf(now) }; if (now != null) last = now; val p = remember { UiSpring(0f) }; LaunchedEffect(now) { p.go(if (now != null) 1f else 0f, "library") }; val on by remember { derivedStateOf { p.x > .005f } }; val name = last; if (now == null && !on || name == null) return
     val apps = L.visible(); val l = remember(name, apps) { when (name) { "Suggestions" -> L.used(apps).take(12); "Recently added" -> apps.sortedByDescending { it.added }.take(12); else -> apps.filter { it.cat == name } } }; val style = st("library"); val from = remember(name) { catFrom }; val d = LocalDensity.current.density; var at by remember { mutableStateOf(Offset.Zero) }
     Column(Modifier.fillMaxSize().onGloballyPositioned { if (p.x > .99f) at = it.positionInRoot() }.graphicsLayer {
         val x = p.x; alpha = x.coerceIn(0f, 1f); if (style == "Slide up") translationY = (1 - x) * size.height * .6f else if (style != "Fade") { val s0 = max(.3f, from.w * d / size.width); transformOrigin = TransformOrigin(((from.cx * d - at.x) / size.width).coerceIn(0f, 1f), ((from.cy * d - at.y) / size.height).coerceIn(0f, 1f)); scaleX = s0 + (1 - s0) * x; scaleY = scaleX }
-    }.clip(round(28)).frost(round(28), if (light) Color(240, 241, 246).copy(alpha = .7f) else Color(40, 44, 62).copy(alpha = if (Theme.solid) 1f else .6f), false).block()) {
+    }.clip(round(28)).frost(round(28), pane.fill, false).block()) {
         Row(Modifier.fillMaxWidth().padding(8.dp, 6.dp, 18.dp, 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { IconBtn("chevron-left", t("Back"), c = c) { L.cat = null }; Tx(t(name), 24f, Modifier.weight(1f).semantics { heading() }, 700, c); Tx(t("%s apps", l.size), 14f, c = c.copy(alpha = .8f)) }
         AppGrid(l, W, rememberLazyListState(), c, names, false)
     }

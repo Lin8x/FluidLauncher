@@ -122,12 +122,24 @@ object Pal {
     val onAcc get() = if (lum(Theme.accent) > .68f) Color(0xff101014) else Color.White
     val red get() = c(0xffd3302a, 0xffff6f66)
     val good get() = c(0xff1c7a3e, 0xff5fd08a)
-    val frost: Color get() = if (Theme.solid) p else c(0xfff6f6fa, 0xff26262a).copy(alpha = if (Walls.soft == null) maxOf(.92f, Store.int("uiAlpha") / 100f) else Store.int("uiAlpha") / 100f)
+    val frost: Color get() = if (Theme.solid) p else pane(maxOf(if (Walls.soft == null) .92f else 0f, Store.int("uiAlpha") / 100f), tint = c(0xfff6f6fa, 0xff26262a)).fill
     /** Bright wallpapers need dark writing. */
-    val lightWall get() = Walls.lum * (1 - Store.int("wallDim") / 100f) > .7f
+    val lightWall get() = Walls.lum * (1 - Store.int("wallDim") / 100f) > .62f
     val onWall get() = if (lightWall) Color(0xff111111) else Color.White
-    /** Plates on top of the blurred wallpaper: search results, groups of apps. */
-    val plate get() = if (lightWall) Color.White.copy(alpha = .55f) else Color.White.copy(alpha = .2f)
+
+    /** A piece of glass and the writing on it. */
+    class Pane(val fill: Color, val ink: Color)
+    /**
+     * Glass that follows the light or dark theme. It is as see-through as [alpha] says, or less if the writing on it would be hard to read
+     * over what is behind [at]. [left] is how much light still comes through what darkens the wallpaper. Another [tint] picks its own writing.
+     */
+    fun pane(alpha: Float, at: Box4? = null, left: Float = 1 - Store.int("wallDim") / 100f, tint: Color? = null, open: Boolean = left < .99f, white: Boolean? = Theme.dark, want: Float = 6f): Pane {
+        val t = tint ?: c(0xffffffff, 0xff1e2027); val b = Walls.behind(at, open)
+        val r = Clear.pane(lum(t.toArgb()), if (Theme.solid) maxOf(alpha, .92f) else alpha, b[0] * left, b[1] * left, if (Store.on("contrast")) maxOf(want, 9f) else want, white)
+        return Pane(t.copy(alpha = r.alpha), if (r.white) Color.White else Color(0xff111111))
+    }
+    /** Writing straight on the blurred and darkened wallpaper. */
+    fun over(left: Float) = if (Walls.lum * left > .55f) Color(0xff111111) else Color.White
 }
 val String.col get() = Color(hex(this))
 /** The color chosen for the dock or folders. */

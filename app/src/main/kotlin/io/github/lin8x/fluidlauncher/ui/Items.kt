@@ -93,7 +93,10 @@ fun folderColor(): Color { val a = Store.int("folderGlass") / 100f; val kind = S
 
 // ---------- names ----------
 @Composable fun labelColor(): Color = when (Store.str("labelColor")) { "White" -> Color.White; "Black" -> Color(0xff111111); "Accent" -> Pal.acc; "Your color" -> Store.str("labelC").col; else -> Pal.onWall }
-@Composable fun labelShade(): Shadow? { val s = Store.int("labelShadow"); val d = LocalDensity.current.density; return if (s == 0) null else if (Store.str("labelColor") == "Black" || Store.str("labelColor") == "Automatic" && Pal.lightWall) Shadow(Color.White.copy(alpha = min(1f, s / 80f)), Offset.Zero, 6 * d) else Shadow(Color.Black.copy(alpha = s / 100f), Offset(0f, d), (3 + if (Walls.lum > .42f) 4 + Walls.lum * 4 else 0f) * d) }
+/** The shadow under a name. Where the wallpaper is close to the name's own color, it gets as strong as it has to. */
+@Composable fun labelShade(behind: Float = Walls.lum): Shadow? { val s = Store.int("labelShadow"); val d = LocalDensity.current.density; if (s == 0) return null; val l = behind * (1 - Store.int("wallDim") / 100f)
+    return if (Store.str("labelColor") == "Black" || Store.str("labelColor") == "Automatic" && Pal.lightWall) Shadow(Color.White.copy(alpha = max(min(1f, s / 80f), ((.7f - l) * 4).coerceIn(0f, 1f))), Offset.Zero, 6 * d)
+    else Shadow(Color.Black.copy(alpha = max(s / 100f, ((l - .3f) * 3.2f).coerceIn(0f, .95f))), Offset(0f, d), (3 + if (l > .42f) 2 + l * 4 else 0f) * d) }
 
 @Composable fun Label(s: String, size: Float, w: Float, m: Modifier = Modifier, c: Color = labelColor(), shade: Shadow? = labelShade(), lines: Int = 1, pill: Boolean = false) {
     val case = Store.str("labelCase"); val text = if (case == "lowercase") s.lowercase() else if (case == "UPPERCASE") s.uppercase() else s

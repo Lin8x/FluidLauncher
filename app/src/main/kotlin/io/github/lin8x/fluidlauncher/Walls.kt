@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.lin8x.fluidlauncher.core.Clear
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.PI
@@ -45,6 +46,17 @@ object Walls {
     var lum by mutableFloatStateOf(.4f); private set
     var top by mutableFloatStateOf(.3f); private set
     var hue by mutableIntStateOf(212); private set
+    /** How bright each part of the blurred picture is. Null for the phone's own wallpaper, which no app may look at. */
+    private var map by mutableStateOf<Clear.Map?>(null)
+    /** Whether Android can blur what is behind the window. Some phones can't, and saving battery turns it off. */
+    var mist by mutableStateOf(false)
+
+    /** The darkest, brightest and usual brightness behind a part of the screen. [open] means something covers the home screen, so all of it is blurred. */
+    fun behind(b: Box4?, open: Boolean = false): FloatArray {
+        val m = map; val w = Launcher.W; val h = Launcher.H
+        if (m == null) { val d = if (open && mist && Store.int("uiBlur") > 8) .14f else .3f; return floatArrayOf((lum - d).coerceAtLeast(0f), (lum + d).coerceAtMost(1f), lum) }
+        return if (b == null || w <= 0f || h <= 0f) m.of(0f, 0f, 1f, 1f) else m.of(b.x / w, b.y / h, b.w / w, b.h / h)
+    }
     private lateinit var c: Context
     private val main = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { Thread(it, "wallpaper") }
@@ -58,19 +70,21 @@ object Walls {
     /** Paints again if anything that matters changed. */
     fun update(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return; lastW = w; lastH = h
-        val name = Store.str("wallpaper"); val dark = Theme.dark && Store.on("wallDark"); val sat = Store.int("wallSat"); val a = hex(Store.str("wA")); val b = hex(Store.str("wB"))
-        val k = listOf(name, w, h, dark, sat, a, b, if (name == "Your photo") photo.lastModified() else 0).joinToString(); if (k == key) return; key = k
+        val name = Store.str("wallpaper"); val dark = Theme.dark && Store.on("wallDark"); val sat = Store.int("wallSat"); val a = hex(Store.str("wA")); val b = hex(Store.str("wB")); val much = Store.int("uiBlur")
+        val k = listOf(name, w, h, dark, sat, a, b, much, if (name == "Your photo") photo.lastModified() else 0).joinToString(); if (k == key) return; key = k
         if (name == "Phone's own") {
             val cl = runCatching { WallpaperManager.getInstance(c).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull(); val p = cl?.primaryColor?.toArgb() ?: 0xff404858.toInt()
-            pic = null; soft = null; lum = lum(p); top = lum; val f = FloatArray(3); android.graphics.Color.colorToHSV(p, f); hue = f[0].roundToInt(); return
+            pic = null; soft = null; map = null; val all = listOfNotNull(cl?.primaryColor, cl?.primaryColor, cl?.secondaryColor, cl?.tertiaryColor).map { lum(it.toArgb()) }; val usual = if (all.isEmpty()) lum(p) else all.average().toFloat()
+            // Android looked at the picture itself and says when dark writing suits it.
+            lum = if (android.os.Build.VERSION.SDK_INT >= 31 && cl != null && cl.colorHints and android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0) max(usual, .75f) else usual; top = lum; val f = FloatArray(3); android.graphics.Color.colorToHSV(p, f); hue = f[0].roundToInt(); return
         }
         work.execute {
             try {
                 val s = min(1f, 1440f / min(w, h)); val bmp = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); paint(Canvas(bmp), name, bmp.width.toFloat(), bmp.height.toFloat(), a, b)
                 if (sat != 100) { val o = bmp.copy(Bitmap.Config.ARGB_8888, false); Canvas(bmp).drawBitmap(o, 0f, 0f, Paint().apply { colorFilter = saturate(sat / 100f) }); o.recycle() }
                 if (dark) Canvas(bmp).drawColor(0x47000000)
-                val sm = small(bmp); val m = measure(sm); val bl = blur(sm); bmp.prepareToDraw()
-                main.post { if (key == k) { pic = bmp.asImageBitmap(); soft = bl.asImageBitmap(); lum = m[0]; top = m[1]; hue = m[2].roundToInt() } }
+                val sm = small(bmp); val m = measure(sm); val bl = blur(sm, sm.width * much / 510); val mp = map(bl); bmp.prepareToDraw()
+                main.post { if (key == k) { pic = bmp.asImageBitmap(); soft = bl.asImageBitmap(); map = mp; lum = m[0]; top = m[1]; hue = m[2].roundToInt() } }
             } catch (e: Throwable) { Log.w(TAG, "can't paint the wallpaper", e) }
         }
     }
@@ -83,8 +97,10 @@ object Walls {
         return floatArrayOf(sum / n, if (tn == 0) sum / n else tp / tn, ((atan2(hy, hx) * 180 / PI + 360) % 360).toFloat())
     }
 
+    private fun map(b: Bitmap): Clear.Map { val c = 12; val r = 24; val s = Bitmap.createScaledBitmap(b, c, r, true); val p = IntArray(c * r); s.getPixels(p, 0, c, 0, 0, c, r); return Clear.Map(c, r, FloatArray(c * r) { lum(p[it]) }) }
+
     /** Three passes of averaging along rows and columns look like a real blur, and on an eighth of the size cost next to nothing. */
-    fun blur(src: Bitmap, r: Int = max(3, src.width / 22)): Bitmap {
+    fun blur(src: Bitmap, r: Int = max(3, src.width / 15)): Bitmap {
         val w = src.width; val h = src.height; var a = IntArray(w * h); src.getPixels(a, 0, w, 0, 0, w, h); var b = IntArray(w * h)
         fun pass(n: Int, m: Int, at: (Int, Int) -> Int) { for (j in 0 until m) { var sr = 0; var sg = 0; var sb = 0; val d = 2 * r + 1
             for (i in -r..r) { val q = a[at(i.coerceIn(0, n - 1), j)]; sr += q shr 16 and 255; sg += q shr 8 and 255; sb += q and 255 }

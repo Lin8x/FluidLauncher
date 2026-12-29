@@ -24,6 +24,7 @@ object Theme {
     /** The phone's own setting for removing animations. */
     var sysStill by mutableStateOf(false)
     var lowRam = false
+    fun read(c: android.content.res.Configuration) { sysDark = c.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES }
 
     val dark get() = when (Store.str("theme")) { "Dark", "True black" -> true; "Light" -> false; else -> sysDark }
     val black get() = Store.str("theme") == "True black"

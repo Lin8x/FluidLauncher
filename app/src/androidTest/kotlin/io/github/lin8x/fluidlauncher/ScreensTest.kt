@@ -7,6 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lin8x.fluidlauncher.core.*
@@ -165,5 +166,16 @@ class ScreensTest {
         // Not quite in the middle of the other one, which has another size.
         val q = main { L.rectOf(v.id)!! }; main { L.rectOf(w.id)!!.let { L.startDrag(w, it.cx, it.cy) } }; rest(q.cx + 20, q.cy - 15); shot("widgets-3-over"); main { assertSame(v, L.D?.target) }; drop(); main { assertEquals("a stack", listOf("calendar", "clock"), v.w.toList()); assertEquals("the new one shows", "clock", v.now); assertNull(L.home.where(w.id)) }; whole()
         main { L.editMode(false) }; shot("widgets-4-stack"); main { L.turn(v, 1) }; shot("widgets-5-turned"); main { val x = L.home.pages[0].items.first { it.isApp }; val at = L.home.pages[0].items.filter { it !== x }.associate { it.id to it.cell }; L.home.take(x.id); Store.changed(); assertEquals("the rest stays", at, L.home.pages[0].items.associate { it.id to it.cell }) }
+    }
+    /** Everything made of glass, in light and dark, over a dark, a bright and a loud wallpaper and over the phone's own. */
+    @Test fun q_glassIsReadable() { fresh(); val apps = main { L.home.apps().take(6).map { Item.app(it.app) } }; val f = main { Item.folder("Folder", apps).also { L.home.pages[0].items.add(0, it); Store.changed() } }
+        fun ok(what: String, p: Pal.Pane, left: Float) { val b = Walls.behind(null, left < 1f); val white = p.ink == androidx.compose.ui.graphics.Color.White; val back = lum(p.fill.toArgb()) * p.fill.alpha + b[if (white) 1 else 0] * left * (1 - p.fill.alpha); assertTrue("$what can't be read", Clear.contrast(if (white) 1f else Clear.INK, back) > 4.4f) }
+        for (wall in listOf("Alpenglow", "Light grey", "Color wash", "Phone's own")) for (dark in listOf("Light", "Dark")) {
+            val n = wall.lowercase().filter { it.isLetter() } + "-" + dark.lowercase(); main { L.closeAll(); Store.put("theme", dark); L.set("wallpaper", wall) }; until("the wallpaper") { (Walls.pic == null) == (wall == "Phone's own") }; nap(900)
+            main { assertEquals(dark == "Dark", Theme.dark); ok("glass on $n", Pal.pane(.5f), 1f); ok("search on $n", Pal.pane(.5f, left = Behind.left()), Behind.left()); L.editMode(true) }; shot("glass-$n-1-edit"); main { L.editMode(false); L.openFolder(f) }; shot("glass-$n-2-folder"); main { L.closeAll() }; nap(700)
+            main { L.openSearch() }; shot("glass-$n-3-search"); main { L.closeAll() }; nap(700); main { L.openDrawer() }; shot("glass-$n-4-apps"); main { L.closeAll() }; nap(700); val i = main { L.dock.first() }; main { L.openMenu(i, L.rectOf(i.id)!!) }; shot("glass-$n-5-menu"); main { L.closeAll() }; nap(500)
+        }
+        sh("cmd uimode night yes"); main { Store.put("theme", "System"); L.set("wallpaper", "Alpenglow") }; until("the phone's dark mode") { Theme.dark }; sh("cmd uimode night no"); until("the phone's light mode") { !Theme.dark }
+        android.util.Log.i("TestRunner", "finished: blur behind the window: " + main { Walls.mist })
     }
 }

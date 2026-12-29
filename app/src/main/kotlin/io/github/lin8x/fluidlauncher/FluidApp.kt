@@ -43,7 +43,7 @@ class FluidApp : Application() {
     }
 
     private fun configured(c: Configuration) {
-        Theme.sysDark = c.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES; Ts.phone = c.fontScale
+        Theme.read(c); Ts.phone = c.fontScale
         Theme.sysStill = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
     override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); configured(c); Words.load(this) }

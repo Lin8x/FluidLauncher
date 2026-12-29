@@ -59,13 +59,13 @@ private class Short(val name: String, val icon: String, val f: () -> Unit)
 private fun shorts(): List<Short> { val L = Launcher; return listOf(Short(t("Edit home screen"), "pencil") { L.editMode(true) }, Short(t("Animations"), "sparkles") { L.openSettings("animations") }, Short(t("App icons"), "palette") { L.openSettings("icons") }, Short(t("Wallpaper"), "image") { L.openSettings("appearance") }, Short(t("Add a widget"), "blocks") { L.act("Add a widget") }, Short(t("Quick panel"), "sliders-horizontal") { L.openSheet("quick") }) }
 
 @Composable fun SearchView() {
-    val L = Launcher; val on by remember { derivedStateOf { L.search || L.sP.x > .004f } }; if (!on) return; val g = L.geo; val style = st("search"); val low = Store.str("sPos") == "Bottom"; val c = Pal.onWall; val fr = remember { FocusRequester() }
+    val L = Launcher; val on by remember { derivedStateOf { L.search || L.sP.x > .004f } }; if (!on) return; val g = L.geo; val style = st("search"); val low = Store.str("sPos") == "Bottom"; val left = Behind.left(); val c = Pal.over(left); val pane = Pal.pane(if (Theme.dark) .5f else .6f, left = left, open = true); val fr = remember { FocusRequester() }
     LaunchedEffect(L.search, L.typing) { if (L.search && L.typing) { androidx.compose.runtime.withFrameNanos { }; runCatching { fr.requestFocus() } } }
     LaunchedEffect(L.query) { Locks.typed(L.query.trim()) }
     var first by remember { mutableStateOf<(() -> Unit)?>(null) }
     val field: @Composable () -> Unit = {
         Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(16.dp, if (low) 10.dp else 0.dp, 16.dp, if (low) 6.dp else 10.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-            Field(L.query, { L.query = it }, t("Search"), Modifier.weight(1f).focusRequester(fr), "search", if (Pal.lightWall) Color.White.copy(alpha = .55f) else Color.White.copy(alpha = .24f), c, Store.int("sRadius"), ime = ImeAction.Go) { first?.invoke() }
+            Field(L.query, { L.query = it }, t("Search"), Modifier.weight(1f).focusRequester(fr), "search", pane.fill, pane.ink, Store.int("sRadius"), ime = ImeAction.Go) { first?.invoke() }
             Quiet(t("Cancel"), c = c) { L.closeSearch() }
         }
     }
@@ -73,17 +73,17 @@ private fun shorts(): List<Short> { val L = Launcher; return listOf(Short(t("Edi
         .then(if (L.search) Modifier.pointerInput(Unit) { detectTapGestures { L.closeSearch() } } else Modifier).imePadding().padding(start = L.inL.dp, end = L.inR.dp, top = max(8f, g.top - 4).dp, bottom = (if (low) max(8f, L.inB) else 0f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (!low) field()
         val sc = rememberScrollState(); LaunchedEffect(L.query) { sc.scrollTo(0) }
-        Column(Modifier.weight(1f).widthIn(max = 680.dp).fillMaxWidth().verticalScroll(sc).padding(16.dp, 4.dp, 16.dp, 26.dp)) { Results(L.query.trim(), c) { first = it } }
+        Column(Modifier.weight(1f).widthIn(max = 680.dp).fillMaxWidth().verticalScroll(sc).padding(16.dp, 4.dp, 16.dp, 26.dp)) { Results(L.query.trim(), c, pane) { first = it } }
         if (low) field()
     }
 }
 
-@Composable private fun Results(q: String, c: Color, setFirst: ((() -> Unit)?) -> Unit) {
+@Composable private fun Results(q: String, out: Color, pane: Pal.Pane, setFirst: ((() -> Unit)?) -> Unit) {
     val L = Launcher; val ctx = LocalContext.current; Store.rev; val seen = L.visible(); val W = min(L.W - L.inL - L.inR, 680f) - 32; val cols = if (L.geo.wide) 6 else 4; val ic = min(L.geo.icon, (W - 12) / cols * .74f)
-    var firstDo: (() -> Unit)? = null; val done: () -> Unit = { L.main.postDelayed({ L.closeSearch(true) }, (420 * slow).toLong()) }
-    @Composable fun Head(s: String, more: String = "") = Row(Modifier.fillMaxWidth().padding(6.dp, 12.dp, 6.dp, 8.dp).semantics { heading() }, Arrangement.SpaceBetween) { Tx(s, 15f, w = 600, c = c.copy(alpha = .9f)); if (more.isNotEmpty()) Tx(more, 15f, c = c.copy(alpha = .75f)) }
-    @Composable fun Grid(l: List<String>) = Column(Modifier.fillMaxWidth().clip(round(26)).background(Pal.plate).padding(6.dp, 14.dp), Arrangement.spacedBy(12.dp)) { for (r in l.chunked(cols)) Row { for (k in r) key(k) { AppCell(k, ic, (W - 12) / cols, c = c, open = done) } } }
-    @Composable fun Lines(f: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(round(22)).background(Pal.plate), content = f)
+    val c = pane.ink; var firstDo: (() -> Unit)? = null; val done: () -> Unit = { L.main.postDelayed({ L.closeSearch(true) }, (420 * slow).toLong()) }
+    @Composable fun Head(s: String, more: String = "") = Row(Modifier.fillMaxWidth().padding(6.dp, 12.dp, 6.dp, 8.dp).semantics { heading() }, Arrangement.SpaceBetween) { Tx(s, 15f, w = 600, c = out); if (more.isNotEmpty()) Tx(more, 15f, c = out.copy(alpha = .85f)) }
+    @Composable fun Grid(l: List<String>) = Column(Modifier.fillMaxWidth().clip(round(26)).background(pane.fill).padding(6.dp, 14.dp), Arrangement.spacedBy(12.dp)) { for (r in l.chunked(cols)) Row { for (k in r) key(k) { AppCell(k, ic, (W - 12) / cols, c = c, open = done) } } }
+    @Composable fun Lines(f: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().clip(round(22)).background(pane.fill), content = f)
     @Composable fun Line(i: Int, glyph: String?, s: String, sub: String = "", end: String = "", letter: String? = null, act: (() -> Unit)? = null, f: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 50.dp).drawBehind { if (i > 0) drawRect(c.copy(alpha = .2f), size = Size(size.width, 1f)) }.tap(f = f).padding(start = 16.dp, end = if (act != null) 6.dp else 16.dp, top = 7.dp, bottom = 7.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             if (letter != null) Box(Modifier.size(32.dp).clip(CircleShape).background(c.copy(alpha = .3f)), Alignment.Center) { Tx(letter, 16f, w = 600, c = c, scale = false) } else if (glyph != null) Gl(glyph, 22.dp, c)
@@ -110,6 +110,6 @@ private fun shorts(): List<Short> { val L = Launcher; return listOf(Short(t("Edi
     if (Store.on("sSettings")) { val l = remember(q) { findSettings(q).take(5) }; if (l.isNotEmpty()) { any = true; Head(t("Settings")); Lines { l.forEachIndexed { i, r -> Line(i, r.icon, t(r.label), t(r.where)) { L.closeSearch(); L.openSettings(r.page, r.row.ifEmpty { null }) } } }; if (firstDo == null) firstDo = { L.closeSearch(); L.openSettings(l[0].page, l[0].row.ifEmpty { null }) } } }
     if (Store.on("sShort")) { val l = shorts().filter { score(q, it.name, false) > 0 }; if (l.isNotEmpty()) { any = true; Head(t("Shortcuts")); Lines { l.forEachIndexed { i, s -> Line(i, s.icon, s.name) { L.closeSearch(); s.f() } } } } }
     if (Store.on("sWeb")) { any = true; Head(t("Web")); Lines { Line(0, "globe", t("Search the web for “%s”", q)) { L.web(q) } }; if (firstDo == null) firstDo = { L.web(q) } }
-    if (!any) Tx(t("Nothing matches “%s”. Turn on more places to look in Settings, Search.", q), 16f, Modifier.fillMaxWidth().padding(24.dp), c = c, align = TextAlign.Center)
+    if (!any) Tx(t("Nothing matches “%s”. Turn on more places to look in Settings, Search.", q), 16f, Modifier.fillMaxWidth().padding(24.dp), c = out, align = TextAlign.Center)
     val f = firstDo; SideEffect { setFirst(f) }
 }

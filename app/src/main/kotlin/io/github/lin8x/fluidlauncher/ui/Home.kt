@@ -60,6 +60,8 @@ object Behind {
     private fun most() = maxOf(app(), fold(), max(L.sP.x, lib())).coerceIn(0f, 1f)
     fun blur(): Float { val m = most(); val l = lib(); val see = Store.str("libBg") == "See-through"; val w = Store.int("wallBlur") / 100f; return if (l > 0 && l == m && see) w else maxOf(m * Store.int("bhBlur") / 100f, w, if (see) 0f else l).coerceIn(0f, 1f) }
     fun dim(): Float { val m = most(); val l = lib(); return (m * .32f * Store.int("bhDim") / 100f + Store.int("wallDim") / 100f + l * (if (Store.str("libBg") == "Solid") .9f else (Store.int("libDim") - 28) / 100f) + if (Walls.soft == null) m * .25f else 0f).coerceIn(0f, .95f) }
+    /** How much of the wallpaper's light is left once something is open all the way. */
+    fun left(lib: Boolean = false) = 1 - (.32f * Store.int("bhDim") / 100f + Store.int("wallDim") / 100f + (if (lib) if (Store.str("libBg") == "Solid") .9f else (Store.int("libDim") - 28) / 100f else 0f) + if (Walls.soft == null) .25f else 0f).coerceIn(0f, .95f)
     fun zoom(): Float { val z = Store.int("bhZoom") / 100f; val f = L.dP.x; return (1 - app() * .12f * sz("open") * z) * (1 - fold() * .1f * sz("folder") * z) * (1 - L.sP.x.coerceIn(0f, 1.2f) * .06f * sz("search") * z) * (1 - f * .08f * z) }
     fun show(): Float = ((1 - smooth(fold() * 1.8f)) * (1 - smooth(L.sP.x * 1.5f)) * (1 - smooth(L.dP.x * 1.6f))).coerceIn(0f, 1f)
     fun wall() = maxOf(app(), fold().coerceIn(0f, 1f) * .5f, L.wz.x)
@@ -85,7 +87,7 @@ object Behind {
 // ---------- wallpaper ----------
 @Composable private fun Wallpaper() {
     val L = Launcher; val w = L.W; val h = L.H; val dark = Theme.dark; Store.rev
-    val name = Store.str("wallpaper"); LaunchedEffect(w, h, name, dark, Store.on("wallDark"), Store.int("wallSat"), Store.str("wA"), Store.str("wB"), Store.memo["photoN"]) { Walls.update((w * L.den).roundToInt(), (h * L.den).roundToInt()) }
+    val name = Store.str("wallpaper"); LaunchedEffect(w, h, name, dark, Store.on("wallDark"), Store.int("wallSat") to Store.int("uiBlur"), Store.str("wA"), Store.str("wB"), Store.memo["photoN"]) { Walls.update((w * L.den).roundToInt(), (h * L.den).roundToInt()) }
     val style = st("wall"); var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }; val ctx = LocalContext.current; val busy = L.wins.any { !it.closing }
     DisposableEffect(style, L.front, busy) {
         if (style == "Drift" && L.front && !busy) { var t = 0.0; Ticker.loop("drift") { t += it * .17 * Store.int("speed") / 100; dx = sin(t).toFloat(); dy = cos(t * .7).toFloat() } }
@@ -218,7 +220,7 @@ fun shine(p: Float, style: String) = when (style) { "Dim" -> 1 - .38f * p.coerce
                 Box(Modifier.offset(f.x.dp, f.y.dp).graphicsLayer { pressed(k.press.x, press); val s = 1 + .14f * tg.x; scaleX *= s; scaleY *= s }.then(if (target && it.isApp) Modifier.drawBehind { val o = size.width * .09f; drawRoundRect(Color.White.copy(alpha = .4f * tg.x.coerceIn(0f, 1f)), Offset(-o, -o), Size(size.width + o * 2, size.height + o * 2), CornerRadius(size.width * .3f)) } else Modifier)) { ItemFace(it, f.w, f.h) }
             }
             val lab = if (dock) Store.on("dockLabels") else g.labels && (!it.isWidget || Store.on("widgetLabels") && it.now != "glance"); if (lab && !(it.isApp && L.custom(it.app)["noLabel"] == true)) {
-                val lw = if (dock) g.step.coerceAtMost(g.dockIcon * 1.5f) else if (it.isWidget || it.big) f.w else g.cw - 4; Label(name, if (dock) min(12f, g.dockIcon * .19f) * Ts.all.coerceAtMost(1.3f) else g.labelSize, lw, Modifier.offset((f.cx - lw / 2).dp, (f.bottom + if (dock) 2f else g.labelGap).dp), lines = if (dock) 1 else Store.int("labelLines"), pill = !dock && Store.on("labelPill")) }
+                val lw = if (dock) g.step.coerceAtMost(g.dockIcon * 1.5f) else if (it.isWidget || it.big) f.w else g.cw - 4; Label(name, if (dock) min(12f, g.dockIcon * .19f) * Ts.all.coerceAtMost(1.3f) else g.labelSize, lw, Modifier.offset((f.cx - lw / 2).dp, (f.bottom + if (dock) 2f else g.labelGap).dp), lines = if (dock) 1 else Store.int("labelLines"), pill = !dock && Store.on("labelPill"), shade = labelShade(if (dock) Walls.lum else Walls.behind(Box4(x + f.cx - lw / 2, y + f.bottom, lw, 22f))[2])) }
             if (!it.isWidget && !it.big && !edit) Box(Modifier.offset(f.x.dp, f.y.dp)) { Badge(badgeCount(it), f.w, it.isApp && Locks.quiet(it.app)) }
             Cross(it, f, if (dock) g.dockIcon else g.icon)
             if (edit && it.isWidget) Box(Modifier.offset((f.right - 9).dp, (f.bottom - 9).dp).size(18.dp).drawBehind { drawCircle(Color.Black.copy(alpha = .3f), size.width / 2 + 1.dp.toPx()); drawCircle(Color.White) })
@@ -239,16 +241,16 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
 @Composable private fun DockView(g: Geo) {
     val L = Launcher; val b = g.dockBox; val s = Store.str("dockStyle"); val kind = Store.str("dockTone"); val a = Store.int("dockGlass") / 100f; val line = Store.int("dockBorder"); val rad = if (s == "Full width") 0f else min(Store.int("dockRadius").toFloat(), min(b.w, b.h) / 2); val shape = round(rad.roundToInt())
     val tone = if (kind == "Light" && Theme.dark) Color(70, 72, 84).copy(alpha = min(1f, a + .12f)) else tone(kind, Store.str("dockC")).copy(alpha = a); val solid = if (kind == "Light") Pal.p else tone(kind, Store.str("dockC"))
-    val off by remember { derivedStateOf { L.sideOff() > .5f } }
+    val off by remember { derivedStateOf { L.sideOff() > .5f } }; val pane = Pal.pane(min(1f, tone.alpha + if (Walls.soft == null) .16f else 0f), b, tint = tone.copy(alpha = 1f), white = null, want = 3f)
     Box(Modifier.offset(b.x.dp, b.y.dp).size(b.w.dp, b.h.dp).graphicsLayer { val o = L.sideOff(); compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = 1 - smooth(o * 1.6f); if (g.side) translationX = o * 60 * density else translationY = o * 60 * density; val z = Behind.zoom(); scaleX = z; scaleY = z }.then(if (off) Modifier.clearAndSetSemantics { } else Modifier)) {
         if (s != "None") Box(Modifier.fillMaxSize().halo(Store.int("dockShadow") / 100f * if (Theme.plain) 0f else 1f, rad).then(when (s) {
             "Solid" -> Modifier.clip(shape).background(solid); "Outline" -> Modifier.border(2.dp, (if (kind == "Light") Color.White else solid).copy(alpha = .7f), shape)
             "Clear" -> Modifier.clip(shape).background(tone.copy(alpha = tone.alpha * .3f)).border(1.2.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .75f), Color.White.copy(alpha = .2f), Color.White.copy(alpha = .45f))), shape)
-            else -> if (Theme.solid) Modifier.clip(shape).background(tone.copy(alpha = max(.55f, tone.alpha))) else Modifier.glass(shape, tone, Store.int("dockBlur") / 20f).border(.7.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .45f), Color.White.copy(alpha = .14f))), shape)
+            else -> if (Theme.solid) Modifier.clip(shape).background(tone.copy(alpha = max(.55f, tone.alpha))) else Modifier.glass(shape, pane.fill, Store.int("dockBlur") / 20f).border(.7.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .45f), Color.White.copy(alpha = .14f))), shape)
         }).then(if (line > 0) Modifier.border(line.dp, Color.White.copy(alpha = .85f), shape) else Modifier))
         L.dock.forEachIndexed { i, it -> key(it.id) { val r = g.dockAt(i); HomeItem(it, -1, r.x, r.y, r.w, g.dCell, Box4(0f, 0f, r.w, r.h), g) } }
         if (g.search != "Off") { val r = g.searchAt(); val path = remember(Store.rev, Store.str("shape"), Store.int("radius"), Store.int("smooth")) { PathParser().parsePathString(shapePath(Store.get)).toPath() }
-            Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp).drawBehind { scale(size.width / 100, Offset.Zero) { drawPath(path, Color.White.copy(alpha = .26f)) } }.semantics { contentDescription = t("Search"); role = Role.Button; onClick { L.openSearch(); true } }, Alignment.Center) { Gl("search", (r.w * .42f).dp, Color.White, w = 2.4f) } }
+            Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp).drawBehind { scale(size.width / 100, Offset.Zero) { drawPath(path, pane.ink.copy(alpha = if (pane.ink == Color.White) .26f else .1f)) } }.semantics { contentDescription = t("Search"); role = Role.Button; onClick { L.openSearch(); true } }, Alignment.Center) { Gl("search", (r.w * .42f).dp, pane.ink, w = 2.4f) } }
     }
 }
 
@@ -257,7 +259,7 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
     val L = Launcher; val kind = Store.str("pageMark"); if (kind == "Nothing") return; val n = L.n; val c = if (Store.str("markColor") == "Accent") Pal.acc else Pal.onWall; val style = st("dots")
     val p = follow(L.dotsOn || L.edit || kind != "Search button", "dots"); val pill by remember { derivedStateOf { p.x < .99f } }; val sc = Store.int("markSize") / 100f * if (g.tiny) .8f else 1f; val lab = t("Page %s of %s", L.page() + 1, n)
     Box(Modifier.offset(0.dp, g.dotsY.dp).size(g.W.dp, 30.dp).graphicsLayer { val o = L.sideOff(); compositingStrategy = CompositingStrategy.ModulateAlpha; alpha = 1 - smooth(o * 1.6f); translationY = o * 60 * density; val z = Behind.zoom() * sc; scaleX = z; scaleY = z }, Alignment.Center) {
-        if (kind == "Search button" && pill) Row(Modifier.graphicsLayer { alpha = (1 - p.x).coerceIn(0f, 1f); scaleX = 1 - .2f * p.x; scaleY = scaleX }.clip(round(20)).background(if (Pal.lightWall) Color.Black.copy(alpha = .09f) else Color.White.copy(alpha = .22f)).semantics { role = Role.Button; onClick { L.act(Store.str("gDots")); true } }.padding(13.dp, 6.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Gl("search", 12.dp, c, w = 3f); Tx(t("Search"), 13f, w = 600, c = c, scale = false) }
+        val pane = Pal.pane(if (Theme.dark) .4f else .5f, Box4(g.W / 2 - 60, g.dotsY, 120f, 30f)); if (kind == "Search button" && pill) Row(Modifier.graphicsLayer { alpha = (1 - p.x).coerceIn(0f, 1f); scaleX = 1 - .2f * p.x; scaleY = scaleX }.glass(round(20), pane.fill).semantics { role = Role.Button; onClick { L.act(Store.str("gDots")); true } }.padding(13.dp, 6.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Gl("search", 12.dp, pane.ink, w = 3f); Tx(t("Search"), 13f, w = 600, c = pane.ink, scale = false) }
         Box(Modifier.graphicsLayer { alpha = p.x.coerceIn(0f, 1f); scaleX = .8f + .2f * p.x; scaleY = scaleX }.semantics { contentDescription = lab }) {
             val at by remember { derivedStateOf { L.page() } }
             if (kind == "Numbers" || n > 12 && kind != "Line") Tx(t("%s of %s", at + 1, n), 13f, w = 600, c = c, scale = false, shadow = labelShade())
@@ -296,7 +298,7 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
     if (!on && !drop) return; val y = L.inT + 4; val m = Modifier.fillMaxWidth().padding(start = (14 + L.inL).dp, end = (14 + L.inR).dp, top = y.dp)
     if (drop) Box(m.height(44.dp).clip(round(22)).background(Color(0xb8141418)), Alignment.Center) { Tx(t("Drop here to cancel"), 15f, w = 600, c = Color.White) }
     else Row(m.graphicsLayer { alpha = p.x.coerceIn(0f, 1f); translationY = -30 * (1 - p.x) * density }, Arrangement.SpaceBetween) {
-        val c = Pal.onWall; @Composable fun B(s: String, id: String, f: () -> Unit) = Box(Modifier.own(id).heightIn(min = 38.dp).glass(round(20), if (Pal.lightWall) Color.White.copy(alpha = .5f) else Color.White.copy(alpha = .3f)).tap(f = f).padding(17.dp, 8.dp), Alignment.Center) { Tx(s, 15f, w = 600, c = c) }
+        val pane = Pal.pane(if (Theme.dark) .55f else .66f, Box4(0f, y, L.W, 44f)); @Composable fun B(s: String, id: String, f: () -> Unit) = Box(Modifier.own(id).heightIn(min = 38.dp).halo(if (Theme.plain) 0f else .16f, 20f, 14f, 2f).glass(round(20), pane.fill).tap(f = f).padding(17.dp, 8.dp), Alignment.Center) { Tx(s, 15f, w = 600, c = pane.ink) }
         B(t("Edit"), "edit") { L.openSheet("edit") }; B(t("Done"), "done") { L.editMode(false) }
     }
 }

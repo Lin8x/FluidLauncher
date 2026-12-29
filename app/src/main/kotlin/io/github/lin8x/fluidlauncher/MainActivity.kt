@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -52,7 +53,10 @@ class MainActivity : ComponentActivity() {
                 Screen()
             }
             // Dark clock and battery on a light page or wallpaper, and no screenshots of a PIN pad.
-            val page = L.setup != null || L.topWin != null; val light = if (page) !Theme.dark else Pal.lightWall; LaunchedEffect(light) { bars(light) }
+            val page = L.setup != null || L.topWin != null; val light = if (page) !Theme.dark else Walls.top * (1 - Store.int("wallDim") / 100f) > .62f; LaunchedEffect(light) { bars(light) }
+            // The phone's own wallpaper can't be blurred by an app, but Android can blur it behind the window.
+            val mist = Build.VERSION.SDK_INT >= 31 && Store.str("wallpaper") == "Phone's own" && !Theme.solid && Walls.mist; val far = Store.int("uiBlur")
+            LaunchedEffect(mist, far) { if (!mist) mist(0f) else androidx.compose.runtime.snapshotFlow { ceil(maxOf(Behind.blur(), L.mP.x.coerceIn(0f, 1f)) * 6) / 6 }.collect { mist(it * far * 1.4f) } }
             val secret = L.pad != null || L.wins.any { it.pad != null }; LaunchedEffect(secret) { if (secret) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
         }
         applied(""); if (Store.memo["setup"] == null) Setup.resume(); if (b == null) opened(intent)
@@ -67,6 +71,11 @@ class MainActivity : ComponentActivity() {
     }
     private companion object { var passed: Intent? = null }
 
+    private fun mist(dp: Float) {
+        if (Build.VERSION.SDK_INT < 31) return; val px = (dp * L.den).toInt(); val a = window.attributes; val f = WindowManager.LayoutParams.FLAG_BLUR_BEHIND; val on = a.flags and f != 0; if (px == 0 && !on || on && a.blurBehindRadius == px) return
+        a.blurBehindRadius = px; a.flags = if (px > 0) a.flags or f else a.flags and f.inv(); window.attributes = a
+    }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); Theme.read(c) }
     private fun bars(light: Boolean) { val s = if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0); enableEdgeToEdge(s, s); window.isNavigationBarContrastEnforced = false }
     /** After a setting changed. Empty means any of them. */
     fun applied(k: String) {
@@ -77,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); L.act = this; L.front = true; Widgets.listen(true); Clock.listen(this, true); Watch.stop() }
     override fun onResume() {
-        super.onResume(); if (toHome()) return; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
+        super.onResume(); if (toHome()) return; Theme.read(resources.configuration); Walls.mist = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
     }
     override fun onPause() { super.onPause(); covered = true }
     override fun onStop() { super.onStop(); Store.flush(); if (L.act !== this) return; L.front = false; Widgets.listen(false); Clock.listen(this, false); Watch.update(this) }

@@ -68,7 +68,7 @@ class Coat(val bg: Brush, val t: Color, val t2: Color, val red: Color, val line:
 @Composable private fun coat(w: String): Coat {
     val glass = Store.int("widgetGlass") / 100f; val look = Store.str("look").let { if (it == "Automatic") "Default" else it }
     if (look == "Tinted") { val c = Color(hsl(Store.int("tintHue"), Store.int("tintSat"), 70)); return Coat(Brush.verticalGradient(listOf(Color(0xff2a2c31), Color(0xff101114))), c, c.copy(alpha = .75f), c, true) }
-    if (glass > 0 || look == "Clear") { val c = Pal.onWall; return Coat(Brush.verticalGradient(listOf(Color.White.copy(alpha = .42f - glass * .25f), Color.White.copy(alpha = .28f - glass * .2f))), c, c.copy(alpha = .8f), c, true) }
+    if (glass > 0 || look == "Clear") { val p = Pal.pane(.36f - glass * .22f, want = 4.5f); val c = p.ink; return Coat(Brush.verticalGradient(listOf(p.fill.copy(alpha = min(1f, p.fill.alpha + .08f)), p.fill)), c, c.copy(alpha = .8f), c, true) }
     val dark = Theme.dark; fun lin(vararg l: Long) = Brush.linearGradient(l.map { Color(it) }, Offset.Zero, Offset.Infinite)
     val wt = Color.White
     return when (w) {

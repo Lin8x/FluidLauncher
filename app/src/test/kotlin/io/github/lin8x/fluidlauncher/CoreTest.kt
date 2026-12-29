@@ -130,4 +130,12 @@ class CoreTest {
     @Test fun `a photo fills the shape and nothing gives nothing`() {
         assertEquals(Fit.Kind.PICTURE, Fit.of(draw { x, y -> (255 shl 24) or ((x * 37 xor y * 91) and 255 shl 16) or ((x * y) and 255 shl 8) or (y * 53 and 255) })!!.kind); assertNull(Fit.of(draw { _, _ -> 0 }))
     }
+    @Test fun `glass stays readable over anything`() {
+        for (tint in listOf(0f, .13f, .5f, 1f)) for (lo in listOf(0f, .3f, .6f, .9f)) for (w in listOf(true, false, null)) {
+            val hi = minOf(1f, lo + .3f); val p = Clear.pane(tint, .3f, lo, hi, 4.5f, w); assertTrue(p.alpha in .3f..1f); if (w != null) assertEquals(w, p.white)
+            val back = tint * p.alpha + (if (p.white) hi else lo) * (1 - p.alpha); if (p.alpha < 1f) assertTrue("$tint $lo $w", Clear.contrast(if (p.white) 1f else Clear.INK, back) >= 4.49f)
+        }
+        assertTrue(Clear.pane(1f, .6f, .1f, .2f, 6f, false).alpha < .75f); assertTrue(Clear.contrast(0f, 1f) > 20f)
+        val m = Clear.Map(2, 2, floatArrayOf(0f, .2f, .8f, 1f)); assertArrayEquals(floatArrayOf(0f, .2f, .1f), m.of(0f, 0f, 1f, .4f), .001f); assertEquals(1f, m.of(.6f, .6f, .1f, .1f)[2], .001f)
+    }
 }
