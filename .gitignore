@@ -1,0 +1,13 @@
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+captures/
+dist/
+*.p12
+*.jks
+*.keystore
+*SECRET*
+__pycache__/
