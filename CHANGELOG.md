@@ -3,6 +3,27 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-29
+
+
+### Features
+
+- A wallpaper you pick becomes the phone's wallpaper too (ece53d2)
+- Editable widgets page, icon effects, previews of every style and pack (1e5db26)
+
+### Fixes
+
+- Icon effects build, and the mockup shows the new icon settings (73ff1cb)
+- Keep icons that were drawn for another screen first; test on three emulators at once (1c23bf4)
+
+### Performance
+
+- Show icons and names right away after a restart; name the city from a list in the app (f36e15e)
+
+### Other
+
+- Compare icons only once the screen is still (b308bbe)
+
 ## [0.1.4] - 2026-12-29
 
 

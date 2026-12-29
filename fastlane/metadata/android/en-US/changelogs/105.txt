@@ -1,0 +1,5 @@
+Your widgets page is yours to arrange, icons get effects, and the wallpaper you pick is your phone's too.
+- The home screen shows your icons and names right away after a restart, instead of after every app has been read
+- Edit the widgets page: hold a widget or an empty spot, then add, move, resize or remove
+- Icon effects: Neon, 3D, Bubble, Long shadow, Sticker, Two tones and Pixels, with their own strength and color
+- Styles and effects show what they do to your icons befor
