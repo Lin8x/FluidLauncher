@@ -42,7 +42,7 @@ private val sameLook = object : SnapshotMutationPolicy<Look> { override fun equi
     val look by remember(app, plain) { derivedStateOf(sameLook) { Apps.all; IconPacks.shown; Store.rev; Locks.version; Icons.look(app, plain = plain) } }
     val px = with(LocalDensity.current) { (ceil(size * density / 16) * 16).toInt().coerceIn(16, 512) }; val list = Apps.all
     var pic by remember(app) { mutableStateOf(Icons.cached(look.key + "@" + px)) }
-    val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|')); val away = remember(app1) { app1 != null && Installs.archived(app1) }
+    val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|'), app1?.user ?: Apps.me); val away = remember(app1) { app1 != null && Installs.archived(app1) }
     // While an app is missing its last picture stays, and until the apps have been read there is none, instead of a stand-in.
     val ready = Apps.ready; LaunchedEffect(look.key, px, list, ready) { if (app1 == null && look.photo == null && (pic != null || !ready)) return@LaunchedEffect; pic = Icons.cached(look.key + "@" + px) ?: withContext(Icons.pool) { Icons.make(look, px) } }
     val g = look.g; val strength = if (!shadow || Theme.plain || g("iconBg") == "None") 0 else Store.int("iconShadow"); val soft = Store.int("shadowBlur"); val dist = Store.int("shadowDist") / 100f
@@ -121,7 +121,7 @@ fun badgeCount(it: Item): Int = when { it.isApp -> if (Launcher.custom(it.app)["
 @Composable fun ItemFace(it: Item, w: Float, h: Float, m: Modifier = Modifier, live: Boolean = true) = Box(m.size(w.dp, h.dp)) {
     when { it.isApp -> AppIcon(it.app, w); it.isFolder -> FolderTile(it, w, h); else -> WidgetStack(it, w, h, live) }
 }
-fun titleOf(it: Item): String = when { it.isApp -> Apps.by[it.app]?.let { a -> Installs.of(a.pkg) }?.let(Installs::word) ?: Launcher.nameOf(it.app); it.isFolder -> it.name; else -> Widgets.name(it.now) }
+fun titleOf(it: Item): String = when { it.isApp -> Apps.by[it.app]?.let { a -> Installs.word(a.pkg, a.user) } ?: Launcher.nameOf(it.app); it.isFolder -> it.name; else -> Widgets.name(it.now) }
 
 /** Follows a yes or no with a spring. */
 @Composable fun follow(on: Boolean, cat: String): UiSpring { val s = remember { UiSpring(if (on) 1f else 0f) }; LaunchedEffect(on) { if (s.to != (if (on) 1f else 0f)) s.go(if (on) 1f else 0f, cat) }; return s }

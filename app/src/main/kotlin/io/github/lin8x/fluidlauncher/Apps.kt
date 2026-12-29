@@ -72,7 +72,7 @@ object Apps {
 
     private fun got(l: List<App>) {
         // An app is gone for a moment while it is being updated. Its icon and name stay.
-        val m = LinkedHashMap<String, App>(); for (a in by.values) if (Installs.of(a.pkg) != null) m[a.key] = a; for (a in l) m[a.key] = a
+        val m = LinkedHashMap<String, App>(); for (a in by.values) if (Installs.busy(a.pkg, a.user)) m[a.key] = a; for (a in l) m[a.key] = a
         by = m; all = l.filter { it.shortcut == null }; val first = !ready; ready = true
         Launcher.appsChanged(first)
     }
