@@ -3,6 +3,18 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-29
+
+
+### Features
+
+- Glass follows light and dark mode, checks the wallpaper behind it and blurs more (b5813d4)
+
+### Fixes
+
+- Updates say so, and updates that are only waiting don't show on icons (2b72e86)
+- White names never get a white shadow, and light glass looks lighter (d52d299)
+
 ## [0.1.3] - 2026-12-29
 
 
