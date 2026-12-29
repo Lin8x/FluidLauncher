@@ -33,7 +33,7 @@ def nodes():
     return []
 
 
-def find(label): return next(((x, y) for w, x, y in nodes() if w == label), None)
+def find(label): return next(((x, y) for w, x, y in nodes() if w.lower() == label.lower()), None)
 def sees(label, secs=8.0):
     end = time.time() + secs
     while True:

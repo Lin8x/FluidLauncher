@@ -11,12 +11,19 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.os.VibratorManager
 import android.os.Build
 import android.os.Vibrator
 import android.provider.Settings
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import io.github.lin8x.fluidlauncher.core.SHAPES
 import io.github.lin8x.fluidlauncher.ui.Buzz
 import io.github.lin8x.fluidlauncher.ui.Pins2
 import io.github.lin8x.fluidlauncher.ui.Ts
@@ -56,6 +63,13 @@ object LauncherIcon {
     fun current(c: Context) = ALL.drop(1).firstOrNull { c.packageManager.getComponentEnabledSetting(cn(c, it.alias)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }?.alias ?: ALL[0].alias
     /** The new one goes on before the others go off, so there is always one. */
     fun use(c: Context, alias: String) { for (a in ALL.sortedBy { it.alias != alias }) c.packageManager.setComponentEnabledSetting(cn(c, a.alias), if (a.alias == alias) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP) }
-    fun pic(c: Context, alias: String, n: Int) = pic(c, ALL.first { it.alias == alias }, n)
+    /** The icon in this launcher's own rounded shape. Android would cut it the way the phone does, and on some phones that is a plain square. */
+    fun own(c: Context, alias: String, n: Int): ImageBitmap {
+        val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); val k = Canvas(b); val d = c.getDrawable(ALL.first { it.alias == alias }.res)
+        if (d is AdaptiveIconDrawable) { val e = n / 4; for (l in listOf(d.background, d.foreground)) { l?.setBounds(-e, -e, n + e, n + e); l?.draw(k) } } else d?.run { setBounds(0, 0, n, n); draw(k) }
+        // Cut with a soft edge.
+        val p = pathOf(SHAPES.getValue("Smooth")); p.transform(Matrix().apply { setScale(n / 100f, n / 100f) }); p.fillType = Path.FillType.INVERSE_WINDING
+        k.drawPath(p, Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR) }); return b.asImageBitmap()
+    }
     fun pic(c: Context, x: One, n: Int = 192): ImageBitmap { val b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888); c.getDrawable(x.res)?.let { it.setBounds(0, 0, n, n); it.draw(Canvas(b)) }; return b.asImageBitmap() }
 }
