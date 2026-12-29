@@ -79,7 +79,7 @@ private val FEEL = listOf("Fluid", "Snappy", "Gentle", "Bouncy", "Playful", "Cal
             @Composable fun Head(a: String, b: String) { Tx(a, 27f, Modifier.semantics { heading() }, 700, align = TextAlign.Center); Tx(b, 16.5f, Modifier.padding(bottom = 4.dp), c = Pal.t2, align = TextAlign.Center) }
             when (at) {
                 "hi" -> { SelfIcon(if (short) 64f else 104f); Head(t("Welcome to FluidLauncher"), t("A smooth home screen you can change almost completely. Setup takes about a minute.")) }
-                "bring" -> { Head(t("Bring your setup over"), t("Your pages, folders, looks and gestures. PINs are never copied.")); Grp { NavRow(t("A backup file"), t("Choose it from this phone"), "archive") { L.act?.openBackup { Setup.to("2", 1) } }; Line(57.dp); NavRow(t("Backup from another launcher"), t("A .novabackup or .lawnchairbackup file"), "house") { L.act?.openBackup { Setup.to("0", 1) } } }
+                "bring" -> { Head(t("Bring your setup over"), t("Your pages, folders, looks and gestures. PINs are never copied.")); Grp { NavRow(t("Copy your current home screen"), t("From the home app you use now"), "copy") { L.act?.let { a -> Copier.start(a) { Setup.to("0", 1) } } }; Line(57.dp); NavRow(t("A backup file"), t("Choose it from this phone"), "archive") { L.act?.openBackup { Setup.to("2", 1) } }; Line(57.dp); NavRow(t("Backup from another launcher"), t("A .novabackup or .lawnchairbackup file"), "house") { L.act?.openBackup { Setup.to("0", 1) } } }
                     Tx(t("Or paste a settings code, which has no pages or folders"), 14.5f, Modifier.fillMaxWidth().padding(top = 8.dp), c = Pal.t2); Field(code, { code = it; bad = "" }, t("Settings code"), Modifier.fillMaxWidth(), lines = 3, clear = false) }
                 "0" -> { Head(t("Pick a look to start from"), t("You can change every part of it later.")); Looks(); Pick("theme", t("Light or dark"), listOf("System", "Light", "Dark")) }
                 "1" -> { Head(t("Choose how it moves"), t("Each animation has its own speed and style in Settings.")); Ball(); Chips(FEEL, Setup.feel, bg = Pal.p) { f -> Setup.feel = f; usePreset(PRESETS.first { it.name == f }) }; Pick("library", t("Where all your apps are"), listOf("Both", "Swipe up", "Last page")) }
@@ -97,7 +97,7 @@ private val FEEL = listOf("Fluid", "Snappy", "Gentle", "Bouncy", "Playful", "Cal
         } }
         Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(24.dp, 6.dp, 24.dp, 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Big(when { at == "hi" -> t("Start"); at == "bring" -> t("Use this code"); at == "end" -> t("Go to my home screen"); n == 5 -> if (ok) t("Finish") else t("Choose home app"); n == 4 && !ok && Setup.city.isNotBlank() -> t("Use this city"); perm != null && !ok -> t("Allow"); else -> t("Next") }, on = at != "bring" || code.isNotBlank()) { main() }
-            if (at == "hi") Quiet(t("Bring my setup from a backup"), Modifier.fillMaxWidth()) { Setup.to("bring", 1) } else if (at == "bring") Quiet(t("Set up as new"), Modifier.fillMaxWidth()) { Setup.go(1) } else if (perm != null && !ok) Quiet(t("Not now"), Modifier.fillMaxWidth()) { Setup.go(1) }
+            if (at == "hi") Quiet(t("Bring my home screen over"), Modifier.fillMaxWidth()) { Setup.to("bring", 1) } else if (at == "bring") Quiet(t("Set up as new"), Modifier.fillMaxWidth()) { Setup.go(1) } else if (perm != null && !ok) Quiet(t("Not now"), Modifier.fillMaxWidth()) { Setup.go(1) }
         }
     }
 }

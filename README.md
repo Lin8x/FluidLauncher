@@ -97,7 +97,12 @@ Every release has `SHA256SUMS`, signed with the release key, and the APK is alwa
 
 Settings, Backup and import saves your pages, folders, looks and gestures to one file, with a password if you like. PINs, locks and decoy mode are never in it. The app also keeps the last three copies of your setup, from before an update or an import.
 
-It can bring over pages, folders, the dock and widget places from two other launchers: choose a `.novabackup` or `.lawnchairbackup` file, in Settings or during setup. Android doesn't let widgets move between launchers, so tap each one once to turn it on. Looks and gestures aren't taken over.
+It can bring over pages, folders, the dock and widget places, in Settings or during setup, in two ways:
+
+- **Copy your current home screen**, from whatever launcher is on the phone. Android keeps a launcher's layout closed to other apps, so FluidLauncher turns its pages and reads the names. That needs Accessibility access for a few seconds, reads only that home screen, and switches itself off. The copy is as good as what the other launcher tells screen readers, so check it afterwards.
+- **A backup file** ending in `.novabackup` or `.lawnchairbackup`.
+
+Android doesn't let widgets move between launchers, so tap each one once to turn it on. Looks and gestures aren't taken over.
 
 # Security and privacy
 

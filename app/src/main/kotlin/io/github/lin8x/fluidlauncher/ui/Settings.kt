@@ -167,6 +167,8 @@ fun web(c: android.content.Context, u: String) { runCatching { c.startActivity(I
 
 @Composable private fun BackupRows() = Column(Modifier.padding(top = 10.dp), Arrangement.spacedBy(9.dp)) {
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Soft(t("Save a backup"), Modifier.weight(1f)) { L.openSheet("save") }; Soft(t("Open a backup"), Modifier.weight(1f)) { L.act?.openBackup() } }
+    Tx(t("Copy another home screen"), 16f, Modifier.padding(top = 6.dp)); Tx(t("Copies the pages, folders, dock and widget places of the home app you used before, by looking at it. Works with any launcher on this phone."), 13.5f, c = Pal.t2)
+    Soft(t("Copy it"), Modifier.fillMaxWidth()) { L.act?.let { Copier.start(it) {} } }
     Tx(t("Backup from another launcher"), 16f, Modifier.padding(top = 6.dp)); Tx(t("Brings over pages, folders, the dock and the grid. Works with .novabackup and .lawnchairbackup files."), 13.5f, c = Pal.t2)
     Soft(t("Choose the file"), Modifier.fillMaxWidth()) { L.act?.openBackup() }
     val old = remember { Backup.copies() }; if (old.isNotEmpty()) { Tx(t("Automatic copies"), 16f, Modifier.padding(top = 6.dp)); Tx(t("Made before an update or an import. The last three are kept."), 13.5f, c = Pal.t2)

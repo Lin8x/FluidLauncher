@@ -1,5 +1,7 @@
 package io.github.lin8x.fluidlauncher
 
+import android.app.UiAutomation
+import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
@@ -21,8 +23,8 @@ import java.util.zip.ZipOutputStream
 /** The whole launcher on a device, at many window sizes. Pictures go to /sdcard/fl, where scripts/test.sh collects them. */
 @RunWith(AndroidJUnit4::class)
 class ScreensTest {
-    private val ins = InstrumentationRegistry.getInstrumentation(); private val L = Launcher; private lateinit var act: MainActivity
-    private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ins.uiAutomation.executeShellCommand(c)).use { String(it.readBytes()) }
+    private val ins = InstrumentationRegistry.getInstrumentation(); private val L = Launcher; private val ui get() = ins.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES); private lateinit var act: MainActivity
+    private fun sh(c: String) = ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(c)).use { String(it.readBytes()) }
     private fun <T> main(f: () -> T): T { var r: Result<T>? = null; ins.runOnMainSync { r = runCatching(f) }; return r!!.getOrThrow() }
     private fun nap(ms: Long) = SystemClock.sleep(ms)
     private fun until(what: String, ms: Long = 15_000, f: () -> Boolean) { val end = SystemClock.elapsedRealtime() + ms; while (!main(f)) { if (SystemClock.elapsedRealtime() > end) fail("waited too long: $what"); nap(50) } }
@@ -91,5 +93,14 @@ class ScreensTest {
         val zip = File(act.cacheDir, "made.novabackup"); ZipOutputStream(zip.outputStream()).use { z -> z.putNextEntry(ZipEntry("nova.db")); db.inputStream().use { it.copyTo(z) }; z.closeEntry() }
         main { Backup.open(act, Uri.fromFile(zip)) {} }; until("question") { L.ask != null }; shot("import"); main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }
         main { assertEquals(listOf(apps[0].key), L.home.dock.map { it.app }); val f = L.home.pages[0].items.first { it.isFolder }; assertEquals("Mine", f.name); assertEquals(listOf(apps[2].key, apps[3].key), f.items.map { it.app }); assertTrue(L.home.pages[0].items.any { it.app == apps[1].key }) }
+    }
+
+    /** The emulator's own home screen, read the way a person's would be. */
+    @Test fun h_copyTheOtherHomeScreen() { fresh(); val me = act.packageName
+        val r = main { Copier.launchers(act) }; assertTrue("no other launcher here", r.isNotEmpty()); val cn = ComponentName(r[0].activityInfo.packageName, r[0].activityInfo.name)
+        sh("am start -n ${cn.flattenToShortString()}"); nap(2500); shot("copy-1-before"); main { L.ask = null; Copier.wait(cn) {} }
+        sh("settings put secure enabled_accessibility_services $me/io.github.lin8x.fluidlauncher.CopyService"); sh("settings put secure accessibility_enabled 1"); nap(1500); shot("copy-2-during")
+        until("the copy", 90_000) { L.ask != null }; shot("copy-3-question"); assertFalse("still switched on", sh("settings get secure enabled_accessibility_services").contains("CopyService"))
+        main { val a = L.ask!!; L.ask = null; a.buttons[0].f() }; shot("copy-4-after"); main { assertTrue("no apps came over", L.home.apps().isNotEmpty()) }
     }
 }

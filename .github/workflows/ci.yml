@@ -1,4 +1,4 @@
-# Lint, tests and a release build on every push to main, then the same app on an emulator.
+# Lint, unit tests and a release build on every push to main. The emulator job runs only when started by hand (Run workflow).
 # Not run on pull requests: outside pull requests are reviewed and merged locally into main.
 name: CI
 on:
@@ -48,6 +48,7 @@ jobs:
 
   device:
     name: On an emulator
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

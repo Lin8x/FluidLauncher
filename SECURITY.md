@@ -39,4 +39,7 @@ How to check a download: [docs/verify.md](docs/verify.md). No key has been retir
   feature, and Android's own settings still list every installed app.
 - **Backups** can be encrypted with a password ([docs/encryption.md](docs/encryption.md)). PINs, locks
   and decoy mode are never in them.
+- **Copying another home screen** uses Android's accessibility access, which could read any app. The
+  service starts only right after you ask for it, reads only the launcher you chose, sends nothing
+  anywhere and switches itself off ([Copier.kt](app/src/main/kotlin/io/github/lin8x/fluidlauncher/Copier.kt)).
 - FluidLauncher has not been independently audited.

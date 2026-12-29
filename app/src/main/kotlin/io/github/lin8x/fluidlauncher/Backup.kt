@@ -144,6 +144,9 @@ object Backup {
         }, Btn(t("Cancel")) { dir?.deleteRecursively() })
     }
 
+    /** What [Copier] saw on another home screen. */
+    fun moved(rows: List<OldRow>, look: OldLook, then: () -> Unit) = offer(OldBackup.convert(rows, look, false, ::find), "", then)
+
     private fun offer(m: Moved, pack: String, then: () -> Unit) {
         Launcher.hideToast(); if (m.apps + m.widgets == 0) return Launcher.toast(t("Nothing in that backup fits this phone")); val old = Launcher.act?.cacheDir?.let { File(it, "restore") }
         val more = (if (m.widgets > 0) " " + t("%s widgets keep their place. Tap each one to turn it on.", m.widgets) else "") + if (m.missing.isNotEmpty()) " " + t("Not on this phone, so left out: %s.", m.missing.take(5).joinToString() + if (m.missing.size > 5) " " + t("and %s more", m.missing.size - 5) else "") else ""

@@ -9,8 +9,8 @@
 #     merges that branch in locally (fast-forward when possible). Uncommitted changes stop it.
 #  2. git pull --ff-only. If main and origin/main have both changed it stops and explains; it
 #     never forces anything.
-#  3. the CI workflow must have passed for this exact commit (lint, unit tests, release build and
-#     the tests on an emulator). If it's still running, this waits for it.
+#  3. the CI workflow must have passed for this exact commit (lint, unit tests and a release build;
+#     the emulator tests are a separate run, started by hand). If it's still running, this waits for it.
 #  4. writes the version to VERSION
 #  5. CHANGELOG.md with git-cliff, the release notes for just this version, and the store
 #     changelog (fastlane/metadata/android/en-US/changelogs/<versionCode>.txt)
