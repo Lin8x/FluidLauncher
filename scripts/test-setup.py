@@ -71,6 +71,19 @@ def before(apk):
     if not sees("Pick a look", 0): tap("Start", False); print("a perfectly still tap opens step 1:          ", sees("Pick a look", 4))
 
 
+def icons(apk):
+    print("== icon colors"); fresh(apk)
+    # The app's own icon, in each color.
+    tap("Skip setup"); time.sleep(2); shot("icon-home"); adb("shell", f"am start -a android.intent.action.APPLICATION_PREFERENCES -n {APP}/.MainActivity"); time.sleep(2)
+    if step('Wallpaper and colors', 'Wallpaper and colors'):
+        time.sleep(1); w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
+        for _ in range(12):
+            if find("Icon color") and find("Violet"): break
+            adb("shell", f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 500"); time.sleep(.8)
+        shot("icon-colors")
+        for c in ("Mint", "Blue"): step(c, "Icon color", f"icon-{c.lower()}")
+
+
 def walk(apk):
     print(f"== {apk}"); fresh(apk, False)
     for i in range(6): shot(f"open-{i}")
@@ -100,15 +113,6 @@ def walk(apk):
         for t in ("Choose how it moves", "Show what's waiting"): step("Next", t)
         for t in ("Find people in search", "Weather where you are", "Make it your home screen", "You're ready"): step("Not now", t)
         step(label, then, "after-" + label.split()[0].lower())
-    # The app's own icon, in each color.
-    again(); tap("Skip setup"); time.sleep(2); shot("icon-home"); adb("shell", f"am start -a android.intent.action.APPLICATION_PREFERENCES -n {APP}/.MainActivity"); time.sleep(2)
-    if step('Wallpaper and colors', 'Wallpaper and colors'):
-        time.sleep(1); w, h = map(int, re.findall(r"(\d+)x(\d+)", adb("shell", "wm size"))[-1])
-        for _ in range(12):
-            if find("Icon color") and find("Violet"): break
-            adb("shell", f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 500"); time.sleep(.8)
-        shot("icon-colors")
-        for c in ("Mint", "Blue"): step(c, "Icon color", f"icon-{c.lower()}")
     # The animations: a few pictures in a row right after a tap.
     again(); tap("Start"); [shot(f"move-{i}") for i in range(5)]
     crash = adb("logcat", "-d", "-b", "crash", ok=False); open(f"{OUT}/crash.txt", "w").write(crash)
@@ -117,4 +121,4 @@ def walk(apk):
 
 a = argparse.ArgumentParser(); a.add_argument("apk"); a.add_argument("--before"); o = a.parse_args()
 if o.before: before(o.before)
-walk(o.apk); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)
+icons(o.apk); walk(o.apk); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)

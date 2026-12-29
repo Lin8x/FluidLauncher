@@ -104,7 +104,7 @@ fi
 step "3. Tests"
 sha="$(git rev-parse HEAD)"
 [[ "$(git rev-parse -q --verify origin/main || true)" == "$sha" ]] || stop "This commit isn't on GitHub yet, so CI hasn't tested it: git push origin main, then run this again."
-run_id="$(gh run list --repo "$REPO" --workflow ci.yml --commit "$sha" --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
+run_id="$(gh run list --repo "$REPO" --workflow ci.yml --event push --commit "$sha" --json databaseId --jq '.[0].databaseId' 2>/dev/null || true)"
 if [[ -z "$run_id" ]]; then stop "CI hasn't run for $sha: https://github.com/$REPO/actions"
 elif (( dry )); then ok "CI run $run_id: $(gh run view "$run_id" --repo "$REPO" --json status,conclusion --jq '.status + " " + .conclusion')"
 else
