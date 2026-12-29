@@ -51,10 +51,18 @@ def step(label, then, name=None):
     if name: time.sleep(1.2); shot(name)
     if not good: bad.append(label); shot(f"bad-{len(bad)}")
     return good
-def fresh(apk):
-    adb("uninstall", APP, ok=False); adb("install", apk); adb("logcat", "-c", ok=False); adb("shell", f"am start -W -n {APP}/.MainActivity")
+def start(secs=30):
+    """Opens the app. If it doesn't show up, the phone's log and a picture say why."""
+    adb("shell", f"am start -n {APP}/.MainActivity")
+    if sees("Welcome to FluidLauncher", secs): return True
+    shot("not-open"); log = adb("logcat", "-d", "-t", "3000", ok=False); open(f"{OUT}/not-open.txt", "w").write(log); print("BAD  the app didn't open"); bad.append("opening")
+    print(adb("logcat", "-d", "-b", "crash", ok=False)[-3000:]); print("\n".join(l for l in log.splitlines() if "ANR" in l or "fluidlauncher" in l)[-6000:]); return False
+def fresh(apk, wait=True):
+    adb("uninstall", APP, ok=False); adb("install", apk); adb("logcat", "-c", ok=False)
+    if wait: start()
+    else: adb("shell", f"am start -n {APP}/.MainActivity")
 def again():
-    adb("shell", f"pm clear {APP}"); adb("shell", f"am start -W -n {APP}/.MainActivity"); sees("Welcome to FluidLauncher", 15)
+    adb("shell", f"pm clear {APP}"); start()
 
 
 def before(apk):
@@ -64,9 +72,9 @@ def before(apk):
 
 
 def walk(apk):
-    print(f"== {apk}"); fresh(apk)
+    print(f"== {apk}"); fresh(apk, False)
     for i in range(6): shot(f"open-{i}")
-    if not sees("Welcome to FluidLauncher", 15): bad.append("welcome")
+    if not sees("Welcome to FluidLauncher", 5) and not start(): return
     time.sleep(1); shot("hi")
     step("Bring my home screen over", "Bring your setup over", "bring"); step("Copy your current home screen", "Copy the home screen of", "copy-question"); step("Not now", "Bring your setup over"); step("Back", "Welcome to FluidLauncher")
     step("Bring my home screen over", "Set up as new"); step("Set up as new", "Pick a look")
