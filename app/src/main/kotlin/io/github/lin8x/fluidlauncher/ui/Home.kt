@@ -315,6 +315,8 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
 // ---------- the drag layer ----------
 @Composable private fun DragView() {
     val L = Launcher; val d = L.D ?: return; val w = d.face.w; val h = d.face.h; val style = st("drag"); val it = d.item
+    // The side lights up while its page is about to come.
+    val el = follow(d.edge < 0, "drag"); val er = follow(d.edge > 0, "drag"); Box(Modifier.fillMaxSize().drawBehind { val z = 56.dp.toPx(); fun side(a: Float, x: Float, from: Float, to: Float) { if (a > .01f) drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.White.copy(alpha = .38f * a.coerceIn(0f, 1f)), Color.Transparent), from, to), Offset(x, 0f), androidx.compose.ui.geometry.Size(z, size.height)) }; side(el.x, 0f, 0f, z); side(er.x, size.width - z, size.width, size.width - z) })
     Box(Modifier.size(w.dp, h.dp).graphicsLayer {
         val p = density; val l = d.lift.x; val k = sz("drag"); val s = (1 + (if (style == "Flat") 0f else (if (it.isWidget) .04f else .14f) * k) * l) * lerp(1f, d.k0, l.coerceIn(0f, 1f)); val r = when (style) { "Lift and tilt" -> 5 * l * k; "Swing" -> d.tilt; else -> 0f }; val x = d.x - d.ox; val y = d.y - d.oy; val e = d.end
         if (e == null) { translationX = x * p; translationY = y * p; scaleX = s; scaleY = s; rotationZ = r; alpha = if (d.off) .6f else 1f } else { val f = d.fly.x; translationX = lerp(x, e.cx - w / 2, f) * p; translationY = lerp(y, e.cy - h / 2, f) * p; val to = if (d.gone) s * .6f else e.w / w; scaleX = max(0f, lerp(s, to, f)); scaleY = scaleX; rotationZ = r * (1 - f); alpha = if (d.gone) (1 - f).coerceIn(0f, 1f) else 1f }

@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("RestrictedApi") override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.keyCode == KeyEvent.KEYCODE_ESCAPE) { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }; return super.dispatchKeyEvent(e) }
     fun hideKeys() { WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime()) }
     /** Pulls down the notifications. Android has no official way to do this, only one every phone has. */
-    @SuppressLint("WrongConstant", "PrivateApi") fun shade() { runCatching { Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(getSystemService("statusbar")) }.onFailure { L.toast(t("This phone doesn't let apps open the notifications")) } }
+    @SuppressLint("WrongConstant", "PrivateApi") fun shade(quick: Boolean) { runCatching { Class.forName("android.app.StatusBarManager").getMethod(if (quick) "expandSettingsPanel" else "expandNotificationsPanel").invoke(getSystemService("statusbar")) }.onFailure { L.toast(if (quick) t("This phone doesn't let apps open the quick settings") else t("This phone doesn't let apps open the notifications")) } }
 
     // ---------- permissions ----------
     private class Need(val ids: List<String>, val no: () -> Unit, val yes: () -> Unit)

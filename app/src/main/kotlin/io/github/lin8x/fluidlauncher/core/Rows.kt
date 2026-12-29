@@ -33,8 +33,11 @@ private fun Do(run: String, label: String, help: String, icon: String, syn: Stri
 private fun Note(label: String, help: String) = Row(Kind.NOTE, "", label, help = help)
 private fun Own(what: String, label: String, help: String, syn: String = "") = Row(Kind.OWN, what, label, help = help, syn = syn)
 
-val ACTS = listOf("Nothing", "Search", "All apps", "Quick panel", "Edit home screen", "Launcher settings", "Lock the phone", "Notifications", "First page", "Next page",
+val ACTS = listOf("Nothing", "Search", "All apps", "Quick panel", "Edit home screen", "Launcher settings", "Lock the phone", "Notifications", "Phone's quick settings", "First page", "Next page",
     "Widgets page", "Page overview", "Add a widget", "Last app", "Next wallpaper", "Light or dark theme", "Hide or show all icons", "Decoy mode")
+/** For a side of the screen that may do what the middle does. */
+const val MIDDLE = "Same as the middle"
+val SIDE_ACTS = listOf(MIDDLE) + ACTS
 val FONTS = listOf("Standard", "Round", "Bookish", "Typewriter", "Narrow")
 val PAINTED = listOf("Alpenglow", "Paper folds", "Night city", "Desert noon", "Color wash", "Forest", "Light grey", "Black")
 val WALLS = PAINTED + listOf("Your colors", "Your photo", "Phone's own")
@@ -84,6 +87,9 @@ val SECTIONS: List<Sec> = listOf(
         N("rows", "Rows", 0, 0, 14, "", "0 picks a number that fits the screen.", "grid height down"),
         T("free", "Place icons anywhere", false, "Leave gaps wherever you like. Off closes every gap.", "free placement gap auto arrange"),
         T("lockLayout", "Lock the layout", false, "Nothing can be moved or removed by accident.", "freeze"),
+        G("Moving icons"),
+        C("dragJoin", "Dropping on the middle of an icon", "Folders and apps", listOf("Folders and apps", "Only folders", "Never"), "Puts it in the folder, or makes a new one. Around the middle, icons make room instead.", "drag drop create folder merge"),
+        N("dragEdge", "Page turning area", 100, 50, 200, "%", "How far from the side of the screen a dragged icon brings the next page.", "drag edge screen switch move"),
         G("Space around the icons"),
         N("margin", "Left and right", 100, 0, 300, "%", "", "padding side margins"),
         N("padTop", "Top", 0, 0, 200, "", "", "padding margin"),
@@ -235,6 +241,9 @@ val SECTIONS: List<Sec> = listOf(
         G("One finger"),
         C("gUp", "Swipe up", "All apps", ACTS, "All apps opens with its search field. Starts above the bottom edge; the edge itself belongs to the phone.", "", menu = true),
         C("gDown", "Swipe down", "Search", ACTS, "", "", menu = true),
+        T("gSplit", "Left and right do their own thing", true, "Swiping down near a side can do something else than in the middle.", "swipe down sides control quick settings"),
+        C("gDownL", "Swipe down on the left", MIDDLE, SIDE_ACTS, "", "", menu = true) { g -> g("gSplit") == true },
+        C("gDownR", "Swipe down on the right", "Phone's quick settings", SIDE_ACTS, "Brightness, wifi and the phone's other switches.", "control center panel", menu = true) { g -> g("gSplit") == true },
         C("gDouble", "Double tap", "Nothing", ACTS, "On an empty spot.", "tap lock sleep", menu = true),
         C("gHold", "Hold an empty spot", "Edit home screen", ACTS, "", "", menu = true),
         C("gHome", "Home, when already home", "First page", ACTS, "", "home button", menu = true),
@@ -393,7 +402,7 @@ fun clean(id: String, v: Any?): Any? {
             when {
                 r.kind == Kind.COLOR -> Regex("#[0-9a-fA-F]{6}").matches(s)
                 id == "pack" -> s.length <= 200
-                r.opts === ACTS -> s in ACTS || s.startsWith("Open ") && s.length <= 300
+                r.opts === ACTS || r.opts === SIDE_ACTS -> s in r.opts || s.startsWith("Open ") && s.length <= 300
                 else -> s in r.opts
             }
         }

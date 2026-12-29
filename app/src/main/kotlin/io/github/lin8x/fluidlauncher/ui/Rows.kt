@@ -178,7 +178,7 @@ fun hexOf(c: Int) = "#%06x".format(c and 0xffffff)
                 val v = x.get(r.id); val opts = if (r.id == "pack") r.opts + IconPacks.list.map { it.id } + if (x === All) listOf(ADD_PACK) else emptyList() else r.opts
                 if (opts.size <= 4 && !r.menu && opts.sumOf { t(it.toString()).length } < 27) Column(col) { Head(r, x); Spacer(Modifier.height(10.dp)); Seg(opts, v) { x.put(r.id, it) } }
                 else {
-                    val open = { Chooser.now = Choices(t(r.label), opts, v, r.opts === ACTS || r.id == "up") { if (it == ADD_PACK) Launcher.go("packs") else x.put(r.id, it) } }
+                    val open = { Chooser.now = Choices(t(r.label), opts, v, r.opts === ACTS || r.opts === SIDE_ACTS || r.id == "up") { if (it == ADD_PACK) Launcher.go("packs") else x.put(r.id, it) } }
                     Row(Modifier.fillMaxWidth().tap(role = Role.DropdownList, f = open).heightIn(min = 54.dp).padding(16.dp, 9.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                         Head(r, x, Modifier.weight(1f)); Row(Modifier.widthIn(max = (Launcher.W * .46f).coerceAtMost(260f).dp).heightIn(min = 40.dp).clip(round(12)).background(Pal.fill).padding(11.dp, 6.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Tx(optName(v), 15f, Modifier.weight(1f, false), lines = 2); Gl("chevrons-up-down", 14.dp, Pal.t2) }
                     }

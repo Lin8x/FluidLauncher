@@ -154,7 +154,7 @@ object Touch {
         if (abs(dx) > abs(dy)) { t.kind = "page"; t.start = L.pos.x; L.showDots() } else if (t.side || sys) { t.kind = "done"; t.mine = false }
         else if (it != null && it.isWidget && it.w.size > 1) t.kind = "stack" else if (it != null && dy < 0 && (upOf(it) != "Nothing" || it.isFolder && Store.str("folderTap") == "Open first app")) t.kind = "iconup"
         else {
-            val g = Store.str(if (dy > 0) "gDown" else "gUp"); t.g = g; t.sgn = sign(dy); t.kind = if (L.edit) "done" else if (g == "Search") "pull" else if (g == "All apps" && (Store.str("library") != "Last page" || Store.on("loop"))) "lift" else "vert"
+            val g = if (dy > 0) L.downAt(t.x0) else Store.str("gUp"); t.g = g; t.sgn = sign(dy); t.kind = if (L.edit) "done" else if (g == "Search") "pull" else if (g == "All apps" && (Store.str("library") != "Last page" || Store.on("loop"))) "lift" else "vert"
             if (t.kind == "pull") L.readySearch(); if (t.kind == "lift") L.readyDrawer()
         }
     }
