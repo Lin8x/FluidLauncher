@@ -6,6 +6,7 @@
 [[ $# -gt 0 ]] || die "Name at least one test (see ScreensTest.kt)."
 adb="$(adb_bin)"; [[ -x "$adb" ]] || die "adb not found; run ./scripts/setup.sh"
 c=io.github.lin8x.fluidlauncher.ScreensTest; l=""; for t in "$@"; do l="$l${l:+,}$c#$t"; done
+"$adb" shell settings put global hide_error_dialogs 1 # a slow emulator's own launcher must not cover the pictures
 "$adb" shell rm -rf /sdcard/fl >/dev/null 2>&1 || true
 rc=0; run ./gradlew --console=plain :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=$l" || rc=$?
 mkdir -p build/smoke; "$adb" pull /sdcard/fl build/smoke/ >/dev/null 2>&1 || warn "no pictures from the tests"

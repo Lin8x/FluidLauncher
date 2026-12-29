@@ -154,6 +154,7 @@ def walk(apk):
 a = argparse.ArgumentParser(); a.add_argument("apk"); a.add_argument("--before"); a.add_argument("--icons", action="store_true", help="only the icon color setting"); o = a.parse_args()
 if o.before: before(o.before)
 os.makedirs(OUT, exist_ok=True); log = subprocess.Popen(["adb", "logcat"], stdout=open(f"{OUT}/log.txt", "wb"), stderr=subprocess.DEVNULL)
+adb("shell", "settings put global hide_error_dialogs 1", ok=False)  # a slow emulator's own launcher must not cover ours
 if o.icons: icons(o.apk)
 if not o.icons: adb("emu", "geo", "fix", "-97.74", "30.27", ok=False); walk(o.apk); home(o.apk)
 log.terminate(); adb("uninstall", APP, ok=False); print(f"== {len(bad)} problems" + (": " + ", ".join(bad) if bad else "")); sys.exit(1 if bad else 0)
