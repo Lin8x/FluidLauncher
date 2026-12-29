@@ -129,7 +129,7 @@ private class Shelf(val title: String, val icon: String?, val app: String?, val 
     val L = Launcher; val d = LocalDensity.current.density; var at by remember { mutableStateOf<LayoutCoordinates?>(null) }; val press = remember { UiSpring(0f) }
     fun choose() {
         if (stack != null) { L.snap(); val x = p.item(); stack.w += x.now; stack.at = stack.w.lastIndex; L.closeSheet(); Store.changed(); L.toastUndo(t("Added to the stack. Swipe up or down on it.")); L.settle(stack) }
-        else if (Store.on("lockLayout")) L.toast(t("The layout is locked. Unlock it in Settings, Home screen.")) else { val x = p.item(); L.closeSheet(); L.setEdit(true); if (L.near() !in 0 until L.n) L.goPage(L.page()); L.place = x }
+        else if (Store.on("lockLayout")) L.toast(t("The layout is locked. Unlock it in Settings, Home screen.")) else { val x = p.item(); L.closeSheet(); L.editMode(true); if (L.near() !in 0 until L.n) L.goPage(L.page()); L.place = x }
     }
     val now by rememberUpdatedState(::choose)
     Column(Modifier.width(p.w.dp).graphicsLayer { scaleX = 1 - .04f * press.x; scaleY = scaleX }.semantics(true) { contentDescription = "$title, ${p.name}"; role = Role.Button; onClick { now(); true } }.tapKeys { now() }.pointerInput(p.key, stack) {

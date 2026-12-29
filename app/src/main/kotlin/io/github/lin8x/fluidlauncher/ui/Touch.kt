@@ -187,7 +187,7 @@ object Touch {
             "home" -> if (tap) {
                 val it = t.it; val b = L.geo.dockBox
                 if (L.place != null && !(L.geo.hasDock && b.has(x, y))) L.placeHere(x, y) else if (it != null) free { tap(it) } else if (t.spot == "search") { if (!L.edit) L.openSearch() } else if (t.spot == "dots") { if (!L.edit) L.act(Store.str("gDots")) }
-                else if (!t.side) { if (L.edit) L.setEdit(false) else if (L.bare) L.bare = false else { val now = c.uptimeMillis; if (now - lastTap < 330) { lastTap = 0; L.act(Store.str("gDouble")) } else lastTap = now } }
+                else if (!t.side) { if (L.edit) L.editMode(false) else if (L.bare) L.bare = false else { val now = c.uptimeMillis; if (now - lastTap < 330) { lastTap = 0; L.act(Store.str("gDouble")) } else lastTap = now } }
             }
         }
     }

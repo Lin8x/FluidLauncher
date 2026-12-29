@@ -56,7 +56,7 @@ import kotlin.math.min
     return this.then(Modifier.onFocusOf { on = it && keys.inputMode == androidx.compose.ui.input.InputMode.Keyboard }).then(Modifier.onEnter(f)).then(Modifier.focusableOnly()).drawBehind { if (on) drawRoundRect(acc, cornerRadius = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx()), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx())) } }
 
 private class Short(val name: String, val icon: String, val f: () -> Unit)
-private fun shorts(): List<Short> { val L = Launcher; return listOf(Short(t("Edit home screen"), "pencil") { L.setEdit(true) }, Short(t("Animations"), "sparkles") { L.openSettings("animations") }, Short(t("App icons"), "palette") { L.openSettings("icons") }, Short(t("Wallpaper"), "image") { L.openSettings("appearance") }, Short(t("Add a widget"), "blocks") { L.act("Add a widget") }, Short(t("Quick panel"), "sliders-horizontal") { L.openSheet("quick") }) }
+private fun shorts(): List<Short> { val L = Launcher; return listOf(Short(t("Edit home screen"), "pencil") { L.editMode(true) }, Short(t("Animations"), "sparkles") { L.openSettings("animations") }, Short(t("App icons"), "palette") { L.openSettings("icons") }, Short(t("Wallpaper"), "image") { L.openSettings("appearance") }, Short(t("Add a widget"), "blocks") { L.act("Add a widget") }, Short(t("Quick panel"), "sliders-horizontal") { L.openSheet("quick") }) }
 
 @Composable fun SearchView() {
     val L = Launcher; val on by remember { derivedStateOf { L.search || L.sP.x > .004f } }; if (!on) return; val g = L.geo; val style = st("search"); val low = Store.str("sPos") == "Bottom"; val c = Pal.onWall; val fr = remember { FocusRequester() }

@@ -45,7 +45,7 @@ class ScreensTest {
             main { val g = L.geo; assertTrue(z.name, g.icon >= 30 && g.cols >= 3 && g.rows >= 2 && g.cw >= g.icon && g.ch >= g.icon); val d = g.dockBox; assertTrue("dock ${z.name}", d.x >= 0 && d.y >= 0 && d.right <= g.W + 1 && d.bottom <= g.H + 1)
                 for (p in L.pages) for (c in p.cells) assertTrue("cell ${z.name}", c.c + c.w <= g.cols && c.r + c.h <= g.rows) }
             main { L.openDrawer() }; s("04-drawer"); main { L.closeAll(); L.goPage(L.hi) }; s("05-lastpage"); main { L.closeAll(); L.goPage(-1) }; s("06-widgets"); fresh(); main { L.openSearch(q = "s") }; s("07-search")
-            fresh(); main { L.setEdit(true) }; s("08-edit"); main { L.openSheet("gallery") }; s("09-gallery"); fresh(); main { val i = L.dock.first(); L.openMenu(i, L.rectOf(i.id)!!) }; s("10-menu")
+            fresh(); main { L.editMode(true) }; s("08-edit"); main { L.openSheet("gallery") }; s("09-gallery"); fresh(); main { val i = L.dock.first(); L.openMenu(i, L.rectOf(i.id)!!) }; s("10-menu")
             fresh(); main { L.openSettings() }; s("11-settings"); main { L.openSettings("icons") }; s("12-icons"); main { L.openSettings("anim:folder") }; s("13-animation"); fresh(); main { L.openSheet("quick") }; s("14-quick")
             fresh(); main { Pins2.choose(false) }; nap(900); main { assertNotNull(L.pad); L.pad = null }
             main { val h = L.home; val a = h.apps().take(5); if (a.size >= 3) { val f = Item.folder("Folder", a.map { Item.app(it.app) }); h.pages[0].items.add(0, f); Store.changed() } }; nap(600)
@@ -62,7 +62,7 @@ class ScreensTest {
 
     @Test fun d_editingAndUndo() { fresh(); val n = main { L.home.apps().size }; val k = main { Apps.all.first().key }
         main { L.add(k) }; assertEquals(n + 1, main { L.home.apps().size }); main { L.undo() }; assertEquals(n, main { L.home.apps().size })
-        val i = main { L.home.pages[0].items.first { it.isApp } }; nap(500); main { L.startDrag(i, 200f, 300f) }; nap(300); main { val g = L.geo; L.moveDrag(g.mx + g.cw * 1.5f, g.top + g.ch * (g.rows - .5f), 10f) }; nap(500); main { L.endDrag() }; until("drop") { L.D == null }; main { L.setEdit(false) }; assertEquals(n, main { L.home.apps().size })
+        val i = main { L.home.pages[0].items.first { it.isApp } }; nap(500); main { L.startDrag(i, 200f, 300f) }; nap(300); main { val g = L.geo; L.moveDrag(g.mx + g.cw * 1.5f, g.top + g.ch * (g.rows - .5f), 10f) }; nap(500); main { L.endDrag() }; until("drop") { L.D == null }; main { L.editMode(false) }; assertEquals(n, main { L.home.apps().size })
     }
 
     @Test fun e_pinsAndDecoy() { fresh(); val mine = main { L.home.json().toString() }

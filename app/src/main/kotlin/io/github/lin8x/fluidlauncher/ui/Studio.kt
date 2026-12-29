@@ -151,8 +151,8 @@ object Demo {
             "search" -> { L.openSearch(); at(1400) { L.closeSearch() } }; "library" -> { L.openDrawer(); at(1500) { L.closeDrawer() } }
             "menu" -> first { it.isApp }?.let { i -> L.rectOf(i.id)?.let { r -> L.openMenu(i, r); at(1300) { L.closeMenu() } } }
             "press" -> for ((i, x) in L.dock.withIndex()) { at(260 * i) { node(x)?.press?.go(1f, "press") }; at(260 * i + 300) { node(x)?.press?.go(0f, "press") } }
-            "editfx" -> { L.setEdit(true); at(3200) { L.setEdit(false) } }
-            "reorder", "drag" -> { val i = first { it.isApp }; val r = i?.let { L.rectOf(it.id) }; if (i != null && r != null) { L.startDrag(i, r.cx, r.cy); at(500) { L.D?.let { d -> d.x += 26; d.y -= 30; d.tilt = 12f * sz("drag") } }; at(1100) { L.D?.let { d -> d.x -= 26; d.y += 30; d.tilt = 0f }; L.endDrag() }; at(1900) { L.setEdit(false) } } }
+            "editfx" -> { L.editMode(true); at(3200) { L.editMode(false) } }
+            "reorder", "drag" -> { val i = first { it.isApp }; val r = i?.let { L.rectOf(it.id) }; if (i != null && r != null) { L.startDrag(i, r.cx, r.cy); at(500) { L.D?.let { d -> d.x += 26; d.y -= 30; d.tilt = 12f * sz("drag") } }; at(1100) { L.D?.let { d -> d.x -= 26; d.y += 30; d.tilt = 0f }; L.endDrag() }; at(1900) { L.editMode(false) } } }
             "arrive" -> L.arrive(); "badge" -> L.testBadge(); "wall" -> { L.openSearch(); at(1100) { L.closeSearch() }; at(1700) { L.goPage(L.near() + 1) }; at(2600) { L.goPage(0) } }
             "applock" -> { val w = Win(SELF, null, null); L.nav.clear(); L.wins += w; w.stage = "settings"; w.open(); w.pad = PadReq(t("Launcher settings"), t("Only a preview"), cancel = { w.close() }) { _, _ -> }; at(1100) { w.unlock() }; at(2300) { w.close() } }
             "widget" -> { val w = first { it.isWidget && it.w.size > 1 }; if (w == null) L.toast(t("Drop one widget on another to make a stack first")) else { L.turn(w, 1); at(1000) { L.turn(w, -1) } } }

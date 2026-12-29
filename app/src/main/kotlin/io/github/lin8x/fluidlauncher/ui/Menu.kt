@@ -46,7 +46,7 @@ private fun entries(m: MenuAt): List<Entry> {
         if (it.w.size > 1) { a += Entry(t("Next in stack"), "layers") { L.turn(it, 1) }; a += Entry(t("Take this one out"), "circle-x") { L.snap(); it.w.remove(w); it.at = it.at.coerceAtMost(it.w.size - 1); Store.changed(); Widgets.dropLater(w); L.toastUndo(t("%s removed", Widgets.name(w))) } }
         if (w != "glance") a += Entry(t("Add to stack"), "plus") { L.openSheet("gallery", it) }
     }
-    a += Entry(""); if (!m.list && !L.edit) a += Entry(t("Edit home screen"), "smartphone") { L.setEdit(true) }
+    a += Entry(""); if (!m.list && !L.edit) a += Entry(t("Edit home screen"), "smartphone") { L.editMode(true) }
     if (it.isApp && app != null) {
         a += Entry(t("Edit icon"), "palette") { L.openSettings("app:$k") }; if (m.list) a += Entry(t("Add to home screen"), "plus") { L.add(k) }
         if (!L.isSelf(k) && app.shortcut == null) {

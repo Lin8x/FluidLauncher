@@ -228,18 +228,18 @@ object Launcher {
             topWin != null -> { val w = topWin!!; if (!(w.id == SELF && w.pad == null && backInSettings())) w.close() }
             setup != null -> Setup.back()
             search -> closeSearch(); cat != null -> cat = null; drawer -> closeDrawer(); folder != null && !folderOut -> closeFolder()
-            place != null -> place = null; edit -> setEdit(false); bare -> bare = false; near() != 0 -> goPage(0); else -> return false
+            place != null -> place = null; edit -> editMode(false); bare -> bare = false; near() != 0 -> goPage(0); else -> return false
         }
         return true
     }
     /** The home button while the launcher is already in front. */
     fun homePressed() {
-        when { setup != null || pad != null -> {}; ask != null -> ask = null; menu != null -> closeMenu(); sheet != null -> closeSheet(); topWin != null -> topWin!!.close(); folder != null -> closeFolder(); search -> closeSearch(); drawer -> closeDrawer(); edit -> setEdit(false); near() != 0 && Store.str("gHome") == "First page" -> goPage(0); else -> act(Store.str("gHome")) }
+        when { setup != null || pad != null -> {}; ask != null -> ask = null; menu != null -> closeMenu(); sheet != null -> closeSheet(); topWin != null -> topWin!!.close(); folder != null -> closeFolder(); search -> closeSearch(); drawer -> closeDrawer(); edit -> editMode(false); near() != 0 && Store.str("gHome") == "First page" -> goPage(0); else -> act(Store.str("gHome")) }
     }
     /** Home was pressed in another app: whatever was left open here goes, and an app window still closes into its icon. */
     fun homeFrom() { if (setup != null || pad != null) return; closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); cat = null; ask = null; wins.filter { !it.sent }.forEach { it.end() } }
     fun closeAll() {
-        closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) setEdit(false)
+        closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) editMode(false)
     }
     /** After trading home screens. */
     fun arriveNew() { undos.clear(); nodes.clear(); pos.set(0f); Store.rev++; main.post { arrive() } }
@@ -249,11 +249,11 @@ object Launcher {
         if (a == "Nothing") return; Buzz.tick(8)
         when (a) {
             "Search" -> openSearch(); "All apps" -> if (Store.str("library") == "Last page" && !Store.on("loop")) goPage(hi) else openDrawer()
-            "Quick panel" -> openSheet("quick"); "Edit home screen" -> setEdit(true); "Launcher settings" -> openSettings()
+            "Quick panel" -> openSheet("quick"); "Edit home screen" -> editMode(true); "Launcher settings" -> openSettings()
             "Lock the phone" -> if (!ScreenLockService.lock()) act?.need(listOf(Perms.ACCESS), t("Lock the phone with a gesture?")) { ScreenLockService.lock() }
             "Notifications" -> act?.shade(); "First page" -> goPage(0); "Next page" -> goPage((page() + 1) % n)
             "Widgets page" -> if (Store.on("today")) goPage(-1) else toast(t("The widgets page is off. Turn it on in Settings, Home screen."))
-            "Page overview" -> openSheet("pages"); "Add a widget" -> { setEdit(true); if (edit) openSheet("gallery") }
+            "Page overview" -> openSheet("pages"); "Add a widget" -> { editMode(true); if (edit) openSheet("gallery") }
             "Last app" -> Store.world.recent.firstOrNull { it in Apps.by && Locks.sees(it) }?.let { openApp(it, null) }
             "Next wallpaper" -> { val l = PAINTED; set("wallpaper", l[(l.indexOf(Store.str("wallpaper")) + 1) % l.size]) }
             "Light or dark theme" -> set("theme", if (Theme.dark) "Light" else "Dark"); "Hide or show all icons" -> bare = !bare; "Decoy mode" -> Locks.enter()
@@ -290,7 +290,7 @@ object Launcher {
     }
 
     // ---------- editing ----------
-    fun setEdit(on: Boolean) {
+    fun editMode(on: Boolean) {
         if (edit == on) return; if (on && Store.on("lockLayout")) return toast(t("The layout is locked. Unlock it in Settings, Home screen.")); closeMenu(true); Buzz.tick(if (on) 14 else 5); place = null; bare = false
         if (on) { if (Store.on("free")) geo.grid.freeze(home); home.pages += Page(); edit = true; Store.rev++ } else {
             val cur = near(); val keep = if (cur in 0 until n) srcOf(cur) else null; home.pages.removeAll { it.items.isEmpty() }; if (home.pages.isEmpty()) home.pages += Page(); if (home.pages.all { it.hide }) home.pages[0].hide = false
@@ -328,12 +328,12 @@ object Launcher {
     /** Placing by tapping: a widget waiting for a spot. */
     var place by mutableStateOf<Item?>(null)
 
-    fun startDrag(it: Item, x: Float, y: Float) { if (!edit) setEdit(true); if (!edit || home.where(it.id) == null) return; val r = (if (folder != null && !folderOut) folderRects[it.id] else null) ?: rectOf(it.id) ?: Box4(x - 30, y - 30, 60f, 60f); snap(); closeMenu(true); grab(it, r, x, y) }
+    fun startDrag(it: Item, x: Float, y: Float) { if (!edit) editMode(true); if (!edit || home.where(it.id) == null) return; val r = (if (folder != null && !folderOut) folderRects[it.id] else null) ?: rectOf(it.id) ?: Box4(x - 30, y - 30, 60f, 60f); snap(); closeMenu(true); grab(it, r, x, y) }
     private fun grab(it: Item, r: Box4, x: Float, y: Float) { D = Drag(it, r, x - r.x, y - r.y, x, y).also { it.lift.go(1f, "drag") }; Buzz.tick(10) }
     /** Drags in something that isn't on the home screen yet: a widget from the picker, an app from All apps. */
     fun bring(it: Item, r: Box4, x: Float, y: Float): Boolean {
         if (Store.on("lockLayout")) { toast(t("The layout is locked. Unlock it in Settings, Home screen.")); return false }
-        setEdit(true); snap(); grab(it, r, x, y); val d = D!!; d.fresh = true; if (near() !in 0 until n) goPage(page()); val g = geo; val w = if (it.isWidget) g.grid.span(it).first * g.cw - (g.cw - g.icon) else g.icon; d.k0 = min(1f, w / r.w); if (sheet != null) away = true; if (drawer) closeDrawer(); if (search) closeSearch(); return true
+        editMode(true); snap(); grab(it, r, x, y); val d = D!!; d.fresh = true; if (near() !in 0 until n) goPage(page()); val g = geo; val w = if (it.isWidget) g.grid.span(it).first * g.cw - (g.cw - g.icon) else g.icon; d.k0 = min(1f, w / r.w); if (sheet != null) away = true; if (drawer) closeDrawer(); if (search) closeSearch(); return true
     }
 
     /** Where the icons of the open folder are. */

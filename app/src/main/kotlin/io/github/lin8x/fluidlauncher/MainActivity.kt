@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
         if (s != null) { val n = (s.shortLabel ?: s.longLabel ?: "").toString(); L.ask(t("Add “%s” to your home screen?", n), "", Btn(t("Add")) { if (runCatching { r.accept() }.getOrDefault(false)) { Apps.refresh(null); L.main.postDelayed({ L.add("s:${s.`package`}|${s.id}") }, 900) } else L.toast(t("The shortcut couldn't be added")) }, Btn(t("Cancel"))) }
         else r.getAppWidgetProviderInfo(this)?.let { w -> L.ask(t("Add “%s” to your home screen?", w.loadLabel(packageManager)), t("Then tap where it should go."), Btn(t("Add")) { widget(w) }, Btn(t("Cancel"))) }
     }
-    private fun widget(w: AppWidgetProviderInfo) { L.closeAll(); L.setEdit(true); if (!L.edit) return; val g = L.geo; val d = L.den; Widgets.offered = w
+    private fun widget(w: AppWidgetProviderInfo) { L.closeAll(); L.editMode(true); if (!L.edit) return; val g = L.geo; val d = L.den; Widgets.offered = w
         L.place = Item(Item.newId("w"), Item.K.WIDGET, w = mutableListOf("sys:0|" + w.provider.flattenToString()), wh = ceil(w.minWidth / d / g.cw).toInt().coerceIn(1, g.cols) to ceil(w.minHeight / d / g.ch).toInt().coerceIn(1, g.rows)) }
 
     override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.keyCode == KeyEvent.KEYCODE_ESCAPE) { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }; return super.dispatchKeyEvent(e) }

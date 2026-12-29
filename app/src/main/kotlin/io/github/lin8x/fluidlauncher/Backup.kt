@@ -138,7 +138,7 @@ object Backup {
             w.home.keep { !it.isApp || it.app in Apps.by }; if (w.home.pages.isEmpty()) w.home.pages += Page()
             // Another phone numbers its widgets differently, so those have to be connected again.
             for (i in w.home.pages.flatMap { it.items } + w.home.dock) if (i.isWidget) for (n in i.w.indices) { val x = i.w[n]; if (Widgets.isSys(x) && Widgets.info(x)?.provider != Widgets.provider(x)) i.w[n] = "sys:0|" + x.substringAfter('|') }
-            if (Launcher.edit) Launcher.setEdit(false); if (Locks.decoy) Store.replace(null, w) else Store.replace(w, null); Store.remember("home", "1"); o.optString("note").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("note"), it) }; o.optString("photo").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("photo"), it) }
+            if (Launcher.edit) Launcher.editMode(false); if (Locks.decoy) Store.replace(null, w) else Store.replace(w, null); Store.remember("home", "1"); o.optString("note").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("note"), it) }; o.optString("photo").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("photo"), it) }
             val had = Store.styles.map { it.name }; Store.saveStyles(Store.styles + o.optJSONArray("styles").list().map { s -> Saved(s.optString("name").take(40), Store.settings(s.optJSONObject("set")), Store.anims(s.optJSONObject("anim"))) }.filter { it.name.isNotEmpty() && it.name !in had })
             Launcher.assign(code.first, code.second); Store.remember("photoN", System.currentTimeMillis().toString()); Thread({ IconPacks.scan() }, "packs").start(); Launcher.arriveNew(); Launcher.toast(t("Your setup is in place")); then()
         }, Btn(t("Cancel")) { dir?.deleteRecursively() })
@@ -148,7 +148,7 @@ object Backup {
         Launcher.hideToast(); if (m.apps + m.widgets == 0) return Launcher.toast(t("Nothing in that backup fits this phone")); val old = Launcher.act?.cacheDir?.let { File(it, "restore") }
         val more = (if (m.widgets > 0) " " + t("%s widgets keep their place. Tap each one to turn it on.", m.widgets) else "") + if (m.missing.isNotEmpty()) " " + t("Not on this phone, so left out: %s.", m.missing.take(5).joinToString() + if (m.missing.size > 5) " " + t("and %s more", m.missing.size - 5) else "") else ""
         Launcher.ask(t("Bring this over?"), count(m.home) + more + " " + t("It replaces your pages and dock. Your look and gestures stay, and a copy of what you have now is kept."), Btn(t("Bring it over")) {
-            keep(); old?.deleteRecursively(); if (Launcher.edit) Launcher.setEdit(false); Store.world.home = m.home; Store.remember("home", "1")
+            keep(); old?.deleteRecursively(); if (Launcher.edit) Launcher.editMode(false); Store.world.home = m.home; Store.remember("home", "1")
             Store.put("cols", m.cols); Store.put("rows", m.rows); Store.put("dockMax", m.dock); Store.put("dock", m.home.dock.isNotEmpty())
             // A grid bigger than this launcher allows can't keep the exact places, so icons flow in order instead.
             val same = Store.int("cols") == m.cols && Store.int("rows") == m.rows; Store.put("free", same); if (!same) m.home.pages.forEach { p -> p.items.forEach { it.cell = null } }

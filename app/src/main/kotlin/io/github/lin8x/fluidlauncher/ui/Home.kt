@@ -294,7 +294,7 @@ fun Modifier.halo(a: Float, r: Float, blur: Float = 30f, dy: Float = 10f) = if (
     if (drop) Box(m.height(44.dp).clip(round(22)).background(Color(0xb8141418)), Alignment.Center) { Tx(t("Drop here to cancel"), 15f, w = 600, c = Color.White) }
     else Row(m.graphicsLayer { alpha = p.x.coerceIn(0f, 1f); translationY = -30 * (1 - p.x) * density }, Arrangement.SpaceBetween) {
         val c = Pal.onWall; @Composable fun B(s: String, id: String, f: () -> Unit) = Box(Modifier.own(id).heightIn(min = 38.dp).glass(round(20), if (Pal.lightWall) Color.White.copy(alpha = .5f) else Color.White.copy(alpha = .3f)).tap(f = f).padding(17.dp, 8.dp), Alignment.Center) { Tx(s, 15f, w = 600, c = c) }
-        B(t("Edit"), "edit") { L.openSheet("edit") }; B(t("Done"), "done") { L.setEdit(false) }
+        B(t("Edit"), "edit") { L.openSheet("edit") }; B(t("Done"), "done") { L.editMode(false) }
     }
 }
 @Composable private fun HintBar() { val L = Launcher; if (L.place == null) return; val p = rememberIn("menu")
