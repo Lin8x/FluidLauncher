@@ -1,0 +1,133 @@
+package io.github.lin8x.fluidlauncher
+
+import io.github.lin8x.fluidlauncher.core.*
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class CoreTest {
+    private val defaults: Get = { DEFAULTS.getValue(it) }
+
+    @Test fun `every setting has a value that is one of its own choices`() {
+        assertTrue(ROWS.size > 180)
+        for ((id, r) in ROWS) assertEquals(id, r.def, clean(id, r.def))
+        assertEquals(ROWS.size, SECTIONS.flatMap { it.rows }.count { it.stored })
+        for (r in ROWS.values) r.on?.invoke(defaults)
+    }
+
+    @Test fun `ready-made styles only use settings that exist`() {
+        for (s in STYLES) { for ((k, v) in s.set) assertEquals("${s.name} $k", v, clean(k, v)); for ((k, a) in s.anim) assertTrue(a.style!! in CAT.getValue(k).styles) }
+        for (p in PRESETS) for ((k, a) in p.anim) assertTrue(a.style!! in CAT.getValue(k).styles)
+    }
+
+    @Test fun `values from other versions are repaired or dropped`() {
+        assertEquals(50, clean("radius", 900)); assertNull(clean("radius", "big")); assertNull(clean("shape", "Blob")); assertNull(clean("wA", "red"))
+        assertEquals("Open Maps", clean("gUp", "Open Maps")); assertNull(clean("nothing", 1))
+    }
+
+    @Test fun `settings search finds names, other words and animations`() {
+        assertTrue(findSettings("squircle").any { it.row == "shape" })
+        assertTrue(findSettings("cube").any { it.page == "anim:page" })
+        assertTrue(findSettings("").isEmpty())
+    }
+
+    @Test fun `shapes are closed paths inside their box`() {
+        for ((n, p) in SHAPES) { assertTrue(n, p.startsWith("M") && p.endsWith("Z")); assertFalse(n, "NaN" in p) }
+        assertTrue(shapePath(defaults).startsWith("M36.8 0H63.2C"))
+        assertEquals("M0 0H100C100 0 100 0 100 0V100C100 100 100 100 100 100H0C0 100 0 100 0 100V0C0 0 0 0 0 0Z", corners(listOf(0, 0, 0, 0), 60))
+    }
+
+    // ---------- springs ----------
+    @Test fun `a spring arrives and stops`() {
+        val s = Spring(0f); var done = 0; s.go(1f, Motion.move("open", defaults, emptyMap(), false)) { done++ }
+        var n = 0; while (s.frame(1 / 60.0) && n < 1000) n++
+        assertEquals(1f, s.x, 0f); assertEquals(1, done); assertTrue("$n frames", n in 10..120); assertFalse(s.busy)
+    }
+    @Test fun `less motion jumps straight there`() { val s = Spring(0f); s.go(1f, Motion.move("open", defaults, emptyMap(), true)); assertEquals(1f, s.x, 0f); assertFalse(s.busy) }
+    @Test fun `curves take the same time and hit their ends`() {
+        for (c in CURVES.values) { assertEquals(0.0, Motion.bez(c, 0.0), .001); assertEquals(1.0, Motion.bez(c, 1.0), .001) }
+        val s = Spring(0f); s.go(5f, Move(false, .4, 1.0, 0.1, CURVES.getValue("Even"))); var t = 0.0; while (s.frame(.01)) t += .01
+        assertEquals(.56, t, .03); assertEquals(5f, s.x, 0f)
+    }
+    @Test fun `speed makes springs shorter`() {
+        val a = Motion.move("open", defaults, mapOf("open" to Anim(speed = 200)), false); assertEquals(.23, a.r, .001)
+        assertTrue(Motion.settle(.4, 1.0) > Motion.settle(.2, 1.0))
+    }
+
+    // ---------- the grid ----------
+    private fun app(n: Int, cell: Int? = null) = Item("a$n", Item.K.APP, app = "p/$n", cell = cell)
+    private fun wide(n: String, w: Int, h: Int, cell: Int? = null) = Item(n, Item.K.WIDGET, w = mutableListOf("clock"), wh = w to h, cell = cell)
+
+    @Test fun `packing never overlaps and never loses anything`() {
+        val g = Grid(4, 6); val l = listOf(wide("w", 2, 2)) + (1..30).map { app(it) } + wide("x", 4, 2); val pages = g.pack(l, false)
+        assertEquals(l.size, pages.sumOf { it.size })
+        for (p in pages) { val on = HashSet<Int>(); for (c in p) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(on.add(y * 10 + x)); assertTrue(x < 4 && y < 6) } }
+    }
+    @Test fun `gaps stay where they are when icons go anywhere`() {
+        val c = Grid(4, 6).pack(listOf(app(1, 503), app(2, 0)), true).single(); assertEquals(5 to 3, c.first { it.item.id == "a1" }.let { it.r to it.c })
+    }
+    @Test fun `dropping on something moves it to the nearest gap`() {
+        val g = Grid(4, 6); val a = app(1, 101); val b = app(2, 0); val l = listOf(a, b)
+        assertTrue(g.putFree(l, b, 1, 1)); assertEquals(101, b.cell); assertNotEquals(101, a.cell)
+        val one = Grid(2, 2); val full = (0..3).map { app(it, it / 2 * 100 + it % 2) }; val extra = wide("w", 2, 1); val was = full.map { it.cell }
+        assertFalse(one.putFree(full + extra, extra, 0, 0)); assertEquals(was, full.map { it.cell })
+        val spill = ArrayList<Item>(); assertTrue(one.putFree(full + extra, extra, 0, 0, null, spill)); assertEquals(2, spill.size)
+    }
+    @Test fun `a full page goes on to the next one`() {
+        val g = Grid(2, 2); val h = Home(mutableListOf(Page((0..3).map { app(it, it / 2 * 100 + it % 2) }.toMutableList()))); val x = app(9)
+        g.putNext(h, x, 0); assertEquals(2, h.pages.size); assertEquals(0, x.cell)
+        val f = Home(mutableListOf(Page((0..8).map { app(it) }.toMutableList()))); g.freeze(f); assertEquals(3, f.pages.size); assertTrue(f.pages.all { p -> p.items.all { it.cell != null } })
+    }
+    @Test fun `a home screen survives being saved`() {
+        val h = Home(mutableListOf(Page(mutableListOf(app(1, 3), Item.folder("Games", listOf(app(2), app(3))), wide("w", 3, 2, 200))), Page(mutableListOf(app(4)), hide = true)), mutableListOf(app(5)))
+        val o = Home.of(JSONObject(h.json().toString())); assertEquals(h.json().toString(), o.json().toString())
+        assertEquals(5, o.apps().size); assertEquals("Games", o.where("a2")!!.folder!!.name); o.take("a2"); assertNull(o.where("a2"))
+        o.keep { it.app != "p/3" }; assertFalse(o.pages[0].items.any { it.isFolder })
+    }
+    @Test fun `broken home screens still open`() {
+        val h = Home.of(JSONObject("""{"pages":[{"items":[{"k":"app"},{"k":"what"},{"k":"app","app":"a","id":"1"},{"k":"app","app":"a","id":"1"},{"k":"folder","items":[]}],"hide":true}],"dock":[{"k":"widget","w":["clock"]}]}"""))
+        assertEquals(1, h.pages[0].items.size); assertTrue(h.dock.isEmpty()); assertFalse(h.pages[0].hide)
+        assertEquals(1, Home.of(JSONObject()).pages.size)
+    }
+
+    // ---------- search ----------
+    @Test fun `names match by start, word, middle and typo`() {
+        assertEquals(5, score("cam", "Camera", true)); assertEquals(4, score("hall", "Chess Hall", true)); assertEquals(3, score("ess", "Chess", true))
+        assertEquals(1, score("camrea", "Camera", true)); assertEquals(0, score("camrea", "Camera", false)); assertEquals(5, score("cafe", "Café", true)); assertEquals(0, score("", "Camera", true))
+    }
+    @Test fun `sums are worked out and other text is left alone`() {
+        assertEquals("48", number(calc("12*4")!!)); assertEquals("0.3", number(calc("0.1+0.2")!!)); assertEquals("14", number(calc("2+3x4")!!)); assertEquals("5", number(calc("10%*50")!!))
+        assertEquals("-6", number(calc("(1-4)*2")!!)); for (s in listOf("12", "a+1", "1/0", "2+", "((1+2", "1234-", "")) assertNull(s, calc(s))
+    }
+
+    // ---------- PINs ----------
+    @Test fun `PINs match only themselves`() {
+        val a = Pins.make("4821", 1000); val b = Pins.make("9070", 1000)
+        assertEquals(1, Pins.match("4821", a, b, 1000)); assertEquals(2, Pins.match("9070", a, b, 1000)); assertEquals(0, Pins.match("0000", a, b, 1000)); assertEquals(0, Pins.match("4821", null, null, 1000))
+        val back = Pins.Hash.of(a.toString())!!; assertEquals(1, Pins.match("4821", back, null, 1000)); assertNull(Pins.Hash.of("nonsense")); assertFalse("4821" in a.toString())
+        assertNotEquals(a.toString(), Pins.make("4821", 1000).toString())
+    }
+    @Test fun `waits grow after five misses`() {
+        assertEquals(listOf(0L, 0L, 30_000L, 60_000L, 120_000L, 900_000L), listOf(0, 4, 5, 6, 7, 40).map { Pins.waitMs(it) })
+        assertTrue(Pins.easy("1111") && Pins.easy("3456") && Pins.easy("8765")); assertFalse(Pins.easy("4821")); assertFalse(Pins.ok("123")); assertTrue(Pins.ok("123456789012"))
+    }
+
+    // ---------- icon fitting ----------
+    private val n = Fit.N
+    private fun draw(f: (Int, Int) -> Int) = IntArray(n * n) { f(it % n, it / n) }
+    private val red = 0xffcc2020.toInt(); private val blue = 0xff2040cc.toInt()
+
+    @Test fun `a drawing on its own tile is taken apart`() {
+        val f = Fit.of(draw { x, y -> if (x in 70..110 && y in 60..130) -1 else blue })!!
+        assertEquals(Fit.Kind.PLATE, f.kind); assertEquals(blue, f.tile(.5f, .5f)); assertEquals(0, f.art[0] ushr 24); assertEquals(255, f.art[90 * n + 90] ushr 24)
+        assertEquals(90.5f, f.ox, 1f); assertTrue(f.scale > 1)
+    }
+    @Test fun `a see-through picture gets a background it stands out from`() {
+        val dark = Fit.of(draw { x, y -> if (x in 80..110 && y in 40..150) red else 0 })!!; assertEquals(Fit.Kind.CUTOUT, dark.kind); assertTrue((dark.flat and 255) > 200)
+        val light = Fit.of(draw { x, y -> if (x in 80..110 && y in 40..150) -1 else 0 })!!; assertTrue((light.flat and 255) < 80)
+        assertEquals(-1, Fit.of(draw { x, y -> if (x in 80..110 && y in 40..150) red else 0 }, "White")!!.flat)
+    }
+    @Test fun `a photo fills the shape and nothing gives nothing`() {
+        assertEquals(Fit.Kind.PICTURE, Fit.of(draw { x, y -> (255 shl 24) or ((x * 37 xor y * 91) and 255 shl 16) or ((x * y) and 255 shl 8) or (y * 53 and 255) })!!.kind); assertNull(Fit.of(draw { _, _ -> 0 }))
+    }
+}

@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app fades in once the launcher's own opening animation has covered the screen. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android" android:duration="110" android:fillBefore="true" android:fromAlpha="0" android:startOffset="@integer/app_in_wait" android:toAlpha="1" />

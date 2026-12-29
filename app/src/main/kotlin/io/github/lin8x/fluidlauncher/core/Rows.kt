@@ -1,0 +1,431 @@
+package io.github.lin8x.fluidlauncher.core
+
+/** Reads one setting: a Boolean, an Int or a String. */
+typealias Get = (String) -> Any
+
+enum class Kind { HEAD, TOGGLE, SLIDER, CHOICE, COLOR, SHAPES, WALLS, BADGES, LINK, DO, NOTE, OWN }
+
+/** One row on a settings page. The same list drives the pages, the search, the backups and "What you changed". */
+class Row(
+    val kind: Kind, val id: String, val label: String, val def: Any? = null, val opts: List<Any> = emptyList(),
+    val min: Int = 0, val max: Int = 0, val unit: String = "", val step: Int = 1, val help: String = "", val syn: String = "",
+    val icon: String = "", val menu: Boolean = false, val on: ((Get) -> Boolean)? = null,
+) {
+    /** The settings page this row is on. */
+    lateinit var sec: Sec
+    val stored get() = def != null
+}
+
+class Sec(val id: String, val name: String, val icon: String, val hide: Boolean = false, val preview: String = "", val rows: List<Row> = emptyList())
+
+class Style(val name: String, val note: String, val set: Map<String, Any>, val anim: Map<String, Anim> = emptyMap())
+
+private fun T(id: String, label: String, def: Boolean, help: String = "", syn: String = "", on: ((Get) -> Boolean)? = null) =
+    Row(Kind.TOGGLE, id, label, def, help = help, syn = syn, on = on)
+private fun N(id: String, label: String, def: Int, min: Int, max: Int, unit: String = "", help: String = "", syn: String = "", step: Int = 1, on: ((Get) -> Boolean)? = null) =
+    Row(Kind.SLIDER, id, label, def, min = min, max = max, unit = unit, step = step, help = help, syn = syn, on = on)
+private fun C(id: String, label: String, def: Any, opts: Collection<Any>, help: String = "", syn: String = "", kind: Kind = Kind.CHOICE, menu: Boolean = false, on: ((Get) -> Boolean)? = null) =
+    Row(kind, id, label, def, opts as? List<Any> ?: opts.toList(), help = help, syn = syn, menu = menu, on = on)
+private fun K(id: String, label: String, def: String, on: ((Get) -> Boolean)? = null) = Row(Kind.COLOR, id, label, def, syn = "colour", on = on)
+private fun G(label: String) = Row(Kind.HEAD, "", label)
+private fun Link(to: String, label: String, help: String, icon: String, syn: String = "") = Row(Kind.LINK, to, label, help = help, icon = icon, syn = syn)
+private fun Do(run: String, label: String, help: String, icon: String, syn: String = "") = Row(Kind.DO, run, label, help = help, icon = icon, syn = syn)
+private fun Note(label: String, help: String) = Row(Kind.NOTE, "", label, help = help)
+private fun Own(what: String, label: String, help: String, syn: String = "") = Row(Kind.OWN, what, label, help = help, syn = syn)
+
+val ACTS = listOf("Nothing", "Search", "All apps", "Quick panel", "Edit home screen", "Launcher settings", "Lock the phone", "Notifications", "First page", "Next page",
+    "Widgets page", "Page overview", "Add a widget", "Last app", "Next wallpaper", "Light or dark theme", "Hide or show all icons", "Decoy mode")
+val FONTS = listOf("Standard", "Round", "Bookish", "Typewriter", "Narrow")
+val PAINTED = listOf("Alpenglow", "Paper folds", "Night city", "Desert noon", "Color wash", "Forest", "Light grey", "Black")
+val WALLS = PAINTED + listOf("Your colors", "Your photo", "Phone's own")
+/** Icon packs that come with the launcher. Installed packs and your own are added to the list on the phone. */
+val PACKS = listOf("Built-in", "Pastel", "Line", "Ink")
+val SHAPE_NAMES = listOf("Custom corners") + SHAPES.keys
+
+/** The icon controls. The same list drives the page for all icons and the page for one app. */
+val ICON: List<Row> = listOf(
+    G("Shape"),
+    C("shape", "Shape", "Custom corners", SHAPE_NAMES, "", "squircle circle round teardrop mask", Kind.SHAPES),
+    N("radius", "Corner radius", 23, 0, 50, "%", "0 is a sharp square, 50 is a circle.", "round corners") { g -> g("eachCorner") == false },
+    T("eachCorner", "Set each corner", false, "", "corner radius separate"),
+    N("rTL", "Top left", 23, 0, 50, "%", "", "corner radius") { g -> g("eachCorner") == true },
+    N("rTR", "Top right", 23, 0, 50, "%", "", "corner radius") { g -> g("eachCorner") == true },
+    N("rBR", "Bottom right", 23, 0, 50, "%", "", "corner radius") { g -> g("eachCorner") == true },
+    N("rBL", "Bottom left", 23, 0, 50, "%", "", "corner radius") { g -> g("eachCorner") == true },
+    N("smooth", "Corner smoothness", 60, 0, 100, "%", "Lets the edge ease into the corner.", "squircle") { g -> g("shape") == "Custom corners" },
+    G("Picture"),
+    T("tune", "Fit other icons automatically", true, "Icons not made for these options are centered, resized and given a matching background.", "auto tune adaptive custom pack legacy"),
+    C("tuneBg", "Behind see-through icons", "Automatic", listOf("Automatic", "White", "Dark", "From the icon"), "Automatic picks a shade the icon stands out from.", "background plate") { g -> g("tune") == true },
+    N("artSize", "Picture size", 100, 40, 170, "%", "Grows or shrinks the drawing inside the shape.", "scale zoom foreground"),
+    N("artTurn", "Turn", 0, -180, 180, "°", "", "rotate angle"),
+    N("artX", "Move sideways", 0, -40, 40, "", "", "offset position"),
+    N("artY", "Move up or down", 0, -40, 40, "", "", "offset position"),
+    C("artColor", "Picture color", "Original", listOf("Original", "White", "Black", "Accent", "Your color"), "", "foreground tint"),
+    K("artC", "Your picture color", "#ffffff") { g -> g("artColor") == "Your color" },
+    G("Background"),
+    C("iconBg", "Background", "Original", listOf("Original", "One color", "Two colors", "Accent", "See-through", "None"), "", "plate color gradient transparent"),
+    K("bgA", "Color", "#1f7a6d") { g -> "color" in g("iconBg").toString() },
+    K("bgB", "Second color", "#123c5a") { g -> g("iconBg") == "Two colors" },
+    N("bgAngle", "Direction", 180, 0, 360, "°", "", "gradient angle", 5) { g -> g("iconBg") == "Two colors" },
+    G("Edge and light"),
+    N("borderW", "Border", 0, 0, 14, "", "", "outline stroke ring width"),
+    K("borderC", "Border color", "#ffffff") { g -> g("borderW") != 0 },
+    T("rim", "Light along the edge", true, "", "highlight border"),
+    N("iconAlpha", "Opacity", 100, 15, 100, "%", "", "transparent see-through"),
+    N("iconSat", "Color strength", 100, 0, 200, "%", "0 is grey.", "saturation grayscale black white"),
+    N("iconBri", "Brightness", 100, 40, 160, "%", "", ""),
+)
+
+val SECTIONS: List<Sec> = listOf(
+    Sec("styles", "Ready-made styles", "wand-sparkles"),
+    Sec("home", "Home screen", "smartphone", preview = "0 1", rows = listOf(
+        G("Grid"),
+        N("cols", "Columns", 0, 0, 12, "", "0 picks a number that fits the screen.", "grid width across"),
+        N("rows", "Rows", 0, 0, 14, "", "0 picks a number that fits the screen.", "grid height down"),
+        T("free", "Place icons anywhere", false, "Leave gaps wherever you like. Off closes every gap.", "free placement gap auto arrange"),
+        T("lockLayout", "Lock the layout", false, "Nothing can be moved or removed by accident.", "freeze"),
+        G("Space around the icons"),
+        N("margin", "Left and right", 100, 0, 300, "%", "", "padding side margins"),
+        N("padTop", "Top", 0, 0, 200, "", "", "padding margin"),
+        N("padBottom", "Bottom", 0, 0, 200, "", "", "padding margin"),
+        G("Pages"),
+        T("loop", "Loop around", false, "Swiping past the last page comes back to the first.", "infinite scroll endless"),
+        T("today", "Widgets page", true, "A scrolling page of widgets left of the first page.", "left minus one feed"),
+        Do("pages", "Page overview", "See every page at once and hide the ones you don't need.", "layers", "edit pages hide"),
+        G("Page marker"),
+        C("pageMark", "Marker", "Search button", listOf("Search button", "Dots", "Line", "Numbers", "Nothing"), "", "indicator dots pill"),
+        C("markPos", "Where", "Above the dock", listOf("Above the dock", "Top"), "", "indicator position"),
+        C("markColor", "Marker color", "White", listOf("White", "Accent"), "", ""),
+        N("markSize", "Marker size", 100, 60, 200, "%", "", ""),
+        G("Status bar"),
+        T("statusBar", "Show the status bar", true, "Clock and battery along the top.", "fullscreen immersive hide"),
+    )),
+    Sec("labels", "App names", "type", preview = "0.56 0.84", rows = listOf(
+        T("labels", "Show app names", true, "Hiding them makes icons a little larger.", "labels text titles"),
+        C("labelFont", "Font", "Standard", FONTS, "", "typeface letters"),
+        N("labelSize", "Size", 100, 60, 180, "%", "", "label font"),
+        N("labelWeight", "Thickness", 500, 300, 800, "", "", "bold light weight", 50),
+        C("labelCase", "Letters", "As written", listOf("As written", "lowercase", "UPPERCASE"), "", "capitals"),
+        C("labelLines", "Lines", 1, listOf(1, 2), "Two lines leave room for long names.", "wrap"),
+        N("labelGap", "Distance from the icon", 5, 0, 20, "", "", ""),
+        G("Color"),
+        C("labelColor", "Name color", "Automatic", listOf("Automatic", "White", "Black", "Accent", "Your color"), "Automatic looks at your wallpaper.", "label colour"),
+        K("labelC", "Your name color", "#ffe9b8") { g -> g("labelColor") == "Your color" },
+        N("labelShadow", "Shadow", 55, 0, 100, "%", "Keeps names readable on bright wallpapers.", ""),
+        T("labelPill", "Backdrop behind names", false, "", "pill background"),
+    )),
+    Sec("icons", "App icons", "layout-grid", preview = "0.56 0.84", rows = listOf(
+        N("iconSize", "Size", 100, 40, 180, "%", "", "bigger smaller scale"),
+        Link("oneapp", "Change one app", "Its own name, picture, shape, colors and gestures.", "pencil", "single icon rename custom picture"),
+        *ICON.toTypedArray(),
+        G("Style for all icons"),
+        C("look", "Style", "Default", listOf("Default", "Automatic", "Dark", "Clear", "Tinted", "Themed"), "Themed follows your accent color.", "monochrome minimal glass"),
+        C("pack", "Icon pack", "Built-in", PACKS, "Installed packs show up here by themselves.", "theme custom own", menu = true),
+        Link("packs", "Your icon packs", "Add your own, give its icons to apps, see how they are fitted.", "package", "custom import zip"),
+        N("tintHue", "Tint color", 38, 0, 360, "hue", "", "colour") { g -> g("look") == "Tinted" },
+        N("tintSat", "Tint strength", 85, 0, 100, "%", "", "") { g -> g("look") == "Tinted" },
+        G("Shadow"),
+        N("iconShadow", "Strength", 20, 0, 100, "%", "", "shadow depth drop"),
+        N("shadowDist", "Distance", 5, 0, 30, "", "", "shadow offset"),
+        N("shadowBlur", "Softness", 7, 0, 30, "", "", "shadow blur"),
+    )),
+    Sec("oneapp", "Change one app", "pencil", hide = true),
+    Sec("dock", "Dock", "app-window", preview = "0.74 1", rows = listOf(
+        T("dock", "Show the dock", true, "", "hotseat favorites tray"),
+        N("dockMax", "Apps in the dock", 4, 2, 14, "", "", "hotseat count"),
+        C("dockRows", "Rows", 1, listOf(1, 2), "", ""),
+        C("dockPos", "Where", "Automatic", listOf("Automatic", "Bottom", "Side"), "Automatic moves it to the side on short, wide screens.", "position left right"),
+        C("dockSearch", "Search button", "Off", listOf("Off", "Left", "Right"), "", "search in dock"),
+        T("dockLabels", "Names in the dock", false, "", ""),
+        G("Size"),
+        N("dockIconSize", "Icon size", 100, 50, 160, "%", "", "bigger smaller"),
+        N("dockPad", "Thickness", 34, 4, 70, "", "", "padding height"),
+        N("dockInset", "Space at the sides", 12, 0, 90, "", "", "margin width"),
+        N("dockLift", "Distance from the bottom", 12, 0, 90, "", "", "margin"),
+        T("dockFit", "Only as wide as its apps", false, "", "width shrink"),
+        G("Look"),
+        C("dockStyle", "Style", "Glass", listOf("Glass", "Clear", "Solid", "Outline", "Full width", "None"), "", "background"),
+        C("dockTone", "Color", "Light", listOf("Light", "Dark", "Accent", "Your color"), "", "tint"),
+        K("dockC", "Your dock color", "#7a3b2e") { g -> g("dockTone") == "Your color" },
+        N("dockGlass", "Opacity", 32, 0, 100, "%", "", "transparency"),
+        N("dockBlur", "Blur behind", 26, 0, 60, "", "", "glass frost"),
+        N("dockRadius", "Corner radius", 36, 0, 60, "", "", "round"),
+        N("dockBorder", "Border", 0, 0, 6, "", "", "outline"),
+        N("dockShadow", "Shadow", 0, 0, 100, "%", "", ""),
+    )),
+    Sec("folders", "Folders", "folder", preview = "0.56 0.84", rows = listOf(
+        G("On the home screen"),
+        C("folderLook", "Preview", "Grid of 9", listOf("Grid of 9", "Grid of 4", "Stack", "Fan", "Row", "First app"), "What you see before opening it.", ""),
+        C("folderShape", "Shape", "Same as icons", listOf("Same as icons") + SHAPES.keys, "", ""),
+        N("folderFill", "Preview size", 100, 60, 130, "%", "", "padding"),
+        C("folderTone", "Color", "Light", listOf("Light", "Dark", "Accent", "Your color"), "", "background tint"),
+        K("folderC", "Your folder color", "#3c5a2e") { g -> g("folderTone") == "Your color" },
+        N("folderGlass", "Opacity", 34, 0, 100, "%", "", "opacity transparency"),
+        N("folderBorder", "Border", 0, 0, 8, "", "", "outline"),
+        G("When open"),
+        C("folderCols", "Apps across", 3, listOf(2, 3, 4, 5, 6), "", ""),
+        C("folderRows", "Rows before it scrolls", 3, listOf(2, 3, 4, 5), "", ""),
+        N("panelRadius", "Corner radius", 38, 0, 60, "", "", "round"),
+        N("panelAlpha", "Opacity", 27, 5, 100, "%", "", ""),
+        T("folderTitle", "Show the name", true, "", ""),
+        T("folderNames", "App names inside", true, "", ""),
+        G("Behavior"),
+        C("folderTap", "Tapping a folder", "Open the folder", listOf("Open the folder", "Open first app"), "With Open first app, swipe up on the folder to look inside.", "cover swipe"),
+        T("folderClose", "Close after opening an app", true, "", ""),
+    )),
+    Sec("library", "All apps", "library", preview = "drawer", rows = listOf(
+        C("library", "How to open it", "Both", listOf("Both", "Swipe up", "Last page", "Off"), "Swipe up anywhere on the home screen for every app with a search field, swipe past the last page, or both.", "app drawer list where"),
+        C("libLook", "Layout", "Groups", listOf("Groups", "Shelves", "A to Z list", "Grid"), "Shelves and Groups sort apps by what they are for.", "categories alphabetical"),
+        C("upLook", "Layout on swipe up", "Grid", listOf("Grid", "A to Z list", "Groups", "Shelves"), "Can differ from the last page.", "drawer categories alphabetical") { g -> g("library") == "Both" },
+        C("libSort", "Order", "Name", listOf("Name", "Most used", "Newest", "Color"), "", "sort"),
+        G("Size"),
+        N("libCols", "Columns", 0, 0, 12, "", "0 picks a number that fits the screen.", ""),
+        N("libIcon", "Icon size", 100, 50, 160, "%", "", ""),
+        T("libNames", "App names", true, "", ""),
+        N("libRow", "Row height", 100, 70, 160, "%", "", "spacing"),
+        G("Look"),
+        C("libBg", "Background", "Blurred wallpaper", listOf("Blurred wallpaper", "Solid", "See-through"), "", ""),
+        N("libDim", "Darkness", 28, 0, 90, "%", "", ""),
+        C("libSearch", "Search field", "Top", listOf("Top", "Bottom", "Hidden"), "Bottom is easier to reach.", ""),
+        T("libLetters", "Letters along the edge", true, "Jump to a letter in the A to Z list.", "fast scroll alphabet"),
+        T("libKeyboard", "Open the keyboard right away", false, "Swipe up and start typing.", "search"),
+        Do("libraryTry", "Try it", "Opens All apps with your changes.", "play", ""),
+    )),
+    Sec("search", "Search", "search", rows = listOf(
+        G("What to look through"),
+        T("sApps", "Apps", true, "", ""),
+        T("sPeople", "People", true, "Needs the Contacts permission, asked the first time.", ""),
+        T("sSettings", "Launcher settings", true, "", ""),
+        T("sCalc", "Calculator", true, "Type 12*4.", ""),
+        T("sWeb", "Search the web", true, "Opens your browser. Nothing is sent while you type.", ""),
+        T("sHidden", "Hidden apps", false, "Only when you type the full name.", ""),
+        T("sFuzzy", "Forgive typos", true, "", ""),
+        G("Before you type"),
+        T("sSuggest", "Suggested apps", true, "Worked out on this phone from what you open.", "predicted recent"),
+        N("sCount", "How many", 8, 4, 16, "", "", "", 4) { g -> g("sSuggest") == true },
+        T("sShort", "Shortcuts", true, "", ""),
+        G("Look"),
+        C("sPos", "Search field", "Bottom", listOf("Bottom", "Top"), "Bottom is easier to reach with a thumb.", ""),
+        N("sRadius", "Field corner radius", 24, 0, 26, "", "", ""),
+        T("sKeyboard", "Open the keyboard right away", true, "", ""),
+        Do("searchTry", "Try it", "Opens search with your changes.", "play", ""),
+    )),
+    Sec("widgets", "Widgets", "blocks", preview = "0 0.5", rows = listOf(
+        Do("widget", "Add a widget", "Pick one up and drag it to its place.", "plus", ""),
+        G("Look"),
+        N("widgetRadius", "Corner radius", 22, 0, 50, "", "", "round"),
+        N("widgetGlass", "See-through", 0, 0, 100, "%", "Lets the wallpaper show through.", "transparent opacity"),
+        N("widgetGap", "Space around", 0, 0, 24, "", "", "padding margin"),
+        N("widgetBorder", "Border", 0, 0, 6, "", "", "outline"),
+        N("widgetShadow", "Shadow", 0, 0, 100, "%", "", ""),
+        N("widgetText", "Text size", 100, 70, 150, "%", "", "font"),
+        T("widgetLabels", "Names below widgets", true, "", ""),
+        G("Glance"),
+        C("glance", "Shows", "Clock and date", listOf("Clock and date", "Date and weather", "Greeting"), "The line of text at the top of the first page.", "at a glance clock"),
+        C("glanceAlign", "Side", "Left", listOf("Left", "Center", "Right"), "", ""),
+        C("glanceFont", "Font", "Standard", FONTS, "", ""),
+        N("glanceSize", "Size", 100, 50, 150, "%", "", ""),
+        N("glanceWeight", "Thickness", 600, 200, 800, "", "", "bold", 50),
+        T("clock24", "24-hour clock", false, "", "military time"),
+        G("Weather"),
+        Own("place", "Place", "Your rough area, or a city you type.", "location city"),
+        C("weatherUnit", "Degrees", "Automatic", listOf("Automatic", "Celsius", "Fahrenheit"), "", "temperature unit"),
+    )),
+    Sec("gestures", "Gestures", "hand", rows = listOf(
+        G("One finger"),
+        C("gUp", "Swipe up", "All apps", ACTS, "All apps opens with its search field. Starts above the bottom edge; the edge itself belongs to the phone.", "", menu = true),
+        C("gDown", "Swipe down", "Search", ACTS, "", "", menu = true),
+        C("gDouble", "Double tap", "Nothing", ACTS, "On an empty spot.", "tap lock sleep", menu = true),
+        C("gHold", "Hold an empty spot", "Edit home screen", ACTS, "", "", menu = true),
+        C("gHome", "Home, when already home", "First page", ACTS, "", "home button", menu = true),
+        C("gDots", "Tap the page marker", "Search", ACTS, "", "", menu = true),
+        G("Two fingers"),
+        C("gPinch", "Pinch in", "Edit home screen", ACTS, "", "", menu = true),
+        C("gSpread", "Spread out", "Nothing", ACTS, "", "", menu = true),
+        C("gTwoDown", "Two fingers down", "Quick panel", ACTS, "", "", menu = true),
+        C("gTwoUp", "Two fingers up", "All apps", ACTS, "", "", menu = true),
+        C("gTwistR", "Twist right", "Nothing", ACTS, "", "rotate", menu = true),
+        C("gTwistL", "Twist left", "Nothing", ACTS, "", "rotate", menu = true),
+        G("On an icon"),
+        C("iconSwipe", "Swipe up on an icon", "Nothing", listOf("Nothing", "Open its menu", "Edit icon", "Search"), "Any app can have its own. Always opens folders.", ""),
+        T("removeX", "Remove buttons while editing", true, "A small cross on every icon.", "delete"),
+        G("Feel"),
+        N("hold", "Long press", 420, 150, 1000, "ms", "How long to hold before something happens.", "touch hold delay", 10),
+        N("swipe", "Swipe sensitivity", 100, 40, 250, "%", "Higher turns pages with a smaller flick.", ""),
+        T("haptics", "Vibration", true, "", "haptic feedback"),
+        N("hapticStrength", "Vibration strength", 100, 20, 200, "%", "", "") { g -> g("haptics") == true },
+    )),
+    Sec("animations", "Animations", "sparkles", rows = listOf(
+        N("speed", "Overall speed", 100, 20, 400, "%", "Everything at once.", "fast slow duration animation", 5),
+        N("bounce", "Overall bounce", 0, -40, 60, "", "Below zero is calmer, above is springier.", "spring overshoot damping elastic"),
+        N("size", "Size of movements", 100, 0, 250, "%", "How far things travel, tilt and grow.", "intensity strength amount", 5),
+        N("bhBlur", "Blur behind", 100, 0, 100, "%", "While an app, folder or panel opens.", "background"),
+        N("bhDim", "Darken behind", 100, 0, 250, "%", "", "background dim", 5),
+        N("bhZoom", "Shrink behind", 100, 0, 300, "%", "How far the home screen steps back.", "background scale", 5),
+    )),
+    Sec("appearance", "Wallpaper and colors", "palette", preview = "0 1", rows = listOf(
+        G("Wallpaper"),
+        C("wallpaper", "Picture", "Alpenglow", WALLS, "", "background picture", Kind.WALLS),
+        K("wA", "Top color", "#f08a5d") { g -> g("wallpaper") == "Your colors" },
+        K("wB", "Bottom color", "#2b3a67") { g -> g("wallpaper") == "Your colors" },
+        N("wallBlur", "Blur", 0, 0, 100, "%", "", ""),
+        N("wallDim", "Darken", 0, 0, 80, "%", "", "dim"),
+        N("wallSat", "Color strength", 100, 0, 200, "%", "", "saturation"),
+        T("wallDark", "Darker in the dark theme", true, "", ""),
+        Do("wallset", "Use it for the whole phone", "Sets this picture as the phone's own wallpaper, so the lock screen matches.", "smartphone", "lock screen system"),
+        G("Colors"),
+        C("theme", "Theme", "System", listOf("System", "Light", "Dark", "True black"), "", "dark mode night oled"),
+        T("accentAuto", "Take the accent from the wallpaper", false, "", "dynamic color"),
+        N("accentHue", "Accent color", 212, 0, 360, "hue", "Switches, buttons and Themed icons.", "colour") { g -> g("accentAuto") == false },
+        N("accentSat", "Accent strength", 92, 0, 100, "%", "", ""),
+        G("Panels and text"),
+        C("font", "Font", "Standard", FONTS, "Everywhere in the launcher.", "typeface letters"),
+        N("uiRadius", "Corner radius of panels", 32, 0, 40, "", "Menus, sheets and settings.", "round"),
+        N("uiBlur", "Panel blur", 34, 0, 60, "", "", "glass frost"),
+        N("uiAlpha", "Panel opacity", 72, 20, 100, "%", "", "transparent"),
+        G("Launcher icon"),
+        Own("appicon", "Icon color", "Your app list and settings show the one you pick.", "app icon alternate"),
+    )),
+    Sec("packs", "Icon packs", "package"),
+    Sec("badges", "Notification badges", "bell", preview = "badges", rows = listOf(
+        C("badges", "Show", "Numbers", listOf("Numbers", "Dots", "Off"), "Needs Notification access, asked when you turn it on.", "notification count unread", Kind.BADGES),
+        C("badgeMax", "Highest number", "99", listOf("9", "99", "999"), "Above it, a plus shows instead: 99+.", "count limit") { g -> g("badges") == "Numbers" },
+        Do("badge", "Send a test notification", "Goes home and shows a badge arrive.", "bell", ""),
+        C("badgePos", "Corner", "Top right", listOf("Top right", "Top left", "Bottom right", "Bottom left"), "", "position"),
+        C("badgeColor", "Color", "Red", listOf("Red", "Accent", "Black", "White", "Your color"), "", ""),
+        K("badgeC", "Your badge color", "#7b2fd0") { g -> g("badgeColor") == "Your color" },
+        N("badgeSize", "Size", 100, 60, 180, "%", "", ""),
+        N("badgeRadius", "Corner radius", 50, 0, 50, "%", "", "round square"),
+        N("badgeRing", "Ring around", 0, 0, 5, "", "", "border outline"),
+        T("badgeFolders", "On folders too", true, "", ""),
+    )),
+    Sec("access", "Accessibility", "accessibility", rows = listOf(
+        N("textSize", "Text size", 100, 85, 200, "%", "", "font bigger large", 5),
+        T("bold", "Bold text", false, "", ""),
+        C("motion", "Motion", "Standard", listOf("Standard", "System", "Quick", "Off"), "System follows the phone's own setting for removing animations.", "reduce animation"),
+        T("lessGlass", "Less glass", false, "Solid panels instead of blurred ones.", "reduce transparency blur"),
+        T("contrast", "High contrast", false, "", ""),
+        T("dysFont", "Easier-to-read letters", false, "Wider spacing and rounder letters.", "dyslexia font"),
+        T("perf", "Performance mode", false, "Drops shadows and blur. Turns on by itself on phones with little memory.", "fast lag battery"),
+    )),
+    Sec("locks", "App locks", "lock", rows = listOf(
+        G("Unlocking"),
+        T("lockBio", "Fingerprint or face", true, "Uses the phone's own. The PIN always works too.", "biometric"),
+        C("relock", "Ask again", "Every time", listOf("Every time", "After 1 minute", "After 5 minutes", "When the screen turns off"), "", "timeout relock"),
+        T("padShuffle", "Shuffle the keys", false, "So someone watching your hand learns nothing.", "random scramble keypad"),
+        G("How locked apps look"),
+        C("lockFace", "What opens", "PIN pad", listOf("PIN pad", "Fake error"), "The fake error looks like the app froze. Hold its title to get the PIN pad.", "disguise crash"),
+        T("lockMark", "Small lock on the icon", true, "", ""),
+        T("lockCount", "Hide the number on badges", false, "Locked apps show a dot instead of a count.", ""),
+        G("Lock more than apps"),
+        T("homeLock", "Home screen", false, "Asks for the PIN after the phone unlocks.", "launcher"),
+        T("lockSettings", "Launcher settings", false, "", ""),
+        T("lockHidden", "Hidden apps", true, "Asks before showing which apps are hidden.", ""),
+        G("Where locks work"),
+        C("lockReach", "Covers apps opened from", "The launcher", listOf("The launcher", "Anywhere"), "Anywhere includes notifications and links. It needs two permissions, Usage access and Display over other apps, asked when you pick it.", "notifications recents"),
+        Note("Good to know", "App locks keep people out who borrow your phone. They don't encrypt an app's data. For that, use the phone's own private space."),
+    )),
+    Sec("lockapps", "Locked apps", "lock"),
+    Sec("decoyapps", "Apps in decoy mode", "ghost"),
+    Sec("decoy", "Decoy mode", "ghost", rows = listOf(
+        G("What it looks like"),
+        C("decoyWall", "Wallpaper", "Same as now", listOf("Same as now") + PAINTED, "", "background"),
+        T("decoyNotif", "Hide notifications from other apps", true, "Needs Notification access.", ""),
+        G("Ways to switch to it"),
+        T("flipHide", "Turn the phone face down", false, "Switches quietly while you put it on the table.", "panic quick hide"),
+        T("decoyStart", "Start in it after a restart", false, "", ""),
+        C("decoyBio", "Fingerprint opens", "Your home", listOf("Your home", "Decoy mode"), "When the home screen is locked.", "biometric"),
+        Link("gestures", "Use a gesture", "Pick Decoy mode for any swipe, pinch or double tap.", "hand", "panic quick hide"),
+    )),
+    Sec("privacy", "Privacy and hidden apps", "eye-off", rows = listOf(
+        Own("hidden", "Hidden apps", "Hide one from its long-press menu.", "secret"),
+        Note("Telemetry: none", "The launcher only goes online to check for updates and for the weather, and you can turn both off."),
+    )),
+    Sec("perms", "Permissions", "shield-check"),
+    Sec("backup", "Backup and import", "archive", rows = listOf(
+        Own("files", "Backup", "Your pages, folders, looks and gestures in one file. PINs are never in it.", "export import save restore file other launcher layout"),
+        Own("backup", "Settings code", "Everything you changed, as text you can keep or share.", "export import share theme restore"),
+    )),
+    Sec("changed", "What you changed", "list"),
+    Sec("about", "Help and about", "info", rows = listOf(
+        Own("about", "FluidLauncher", "", "version update license source code"),
+        G("Updates"),
+        T("autoUpdate", "Look for updates", true, "About once a day. Nothing about you is sent.", "update check"),
+        T("beta", "Include test versions", false, "Newer, and less tried out.", "beta prerelease"),
+        G("Help"),
+        Do("diag", "Copy diagnostics", "Version, screen size and settings. No app names or personal data.", "clipboard", ""),
+        Do("setup", "Run setup again", "Keeps your home screen and what you already allowed.", "play", "onboarding first run welcome guide"),
+        Do("reset", "Reset settings to defaults", "Keeps your pages, folders, widgets and hidden apps.", "rotate-ccw", "erase wipe defaults"),
+    )),
+)
+
+/** Every setting with a value, by its id. */
+val ROWS: Map<String, Row> = LinkedHashMap<String, Row>().also { m ->
+    SECTIONS.forEach { s -> s.rows.forEach { r -> r.sec = s; if (r.stored) m[r.id] = r } }
+}
+val DEFAULTS: Map<String, Any> = ROWS.mapValues { it.value.def!! }
+val ICON_KEYS = ICON.filter { it.stored }.map { it.id }
+
+/** The settings list, in groups. */
+val GROUPS = listOf(listOf("styles", "appearance", "animations"), listOf("home", "icons", "labels", "dock", "folders", "widgets", "badges"),
+    listOf("library", "search", "gestures"), listOf("locks", "decoy", "privacy", "perms"), listOf("access", "backup", "changed", "about"))
+
+fun section(id: String): Sec = SECTIONS.first { it.id == id }
+
+/** The page a page belongs under, or null for the top ones. */
+fun parentOf(page: String): String? = when {
+    page.startsWith("anim:") -> "animations"
+    page.startsWith("app:") -> "oneapp"
+    page == "oneapp" || page == "packs" -> "icons"
+    page == "lockapps" -> "locks"
+    page == "decoyapps" -> "decoy"
+    else -> null
+}
+
+/** Turns a stored value into one this version can use, or null when it can't. */
+fun clean(id: String, v: Any?): Any? {
+    val r = ROWS[id] ?: return null
+    return when (r.def) {
+        is Boolean -> v as? Boolean
+        is Int -> (v as? Number)?.toInt()?.let { n -> if (r.kind == Kind.SLIDER) n.coerceIn(r.min, r.max) else n.takeIf { it in r.opts } }
+        else -> (v as? String)?.takeIf { s ->
+            when {
+                r.kind == Kind.COLOR -> Regex("#[0-9a-fA-F]{6}").matches(s)
+                id == "pack" -> s.length <= 200
+                r.opts === ACTS -> s in ACTS || s.startsWith("Open ") && s.length <= 300
+                else -> s in r.opts
+            }
+        }
+    }
+}
+
+private fun styles(vararg p: Pair<String, String>) = p.associate { it.first to Anim(style = it.second) }
+
+val STYLES: List<Style> = listOf(
+    Style("Signature", "Glass dock, app groups on the last page, search on a swipe down. The default.", mapOf()),
+    Style("Thumb first", "Dark dock with search built in, all apps on a swipe up, gaps allowed.", mapOf("radius" to 32, "free" to true, "dockSearch" to "Right", "dockTone" to "Dark", "dockGlass" to 40, "dockRadius" to 30, "dockIconSize" to 92, "dockPad" to 26, "library" to "Swipe up", "libLook" to "Shelves", "libSearch" to "Bottom", "gUp" to "All apps", "folderLook" to "Grid of 4", "folderTone" to "Dark", "folderCols" to 4, "panelAlpha" to 50, "pageMark" to "Dots", "removeX" to false, "widgetLabels" to false, "accentHue" to 168, "accentSat" to 78, "wallpaper" to "Forest"), styles("folder" to "Popup window", "library" to "Slide up", "press" to "Shrink", "arrive" to "Rise", "dots" to "Stretch")),
+    Style("Round and simple", "Circles in your accent color, no dock background.", mapOf("shape" to "Circle", "cols" to 5, "dockMax" to 5, "dockStyle" to "None", "library" to "Swipe up", "gUp" to "All apps", "pageMark" to "Dots", "libLook" to "Grid", "gDown" to "Notifications", "look" to "Themed", "badges" to "Dots", "wallpaper" to "Paper folds", "speed" to 125, "bounce" to -10, "size" to 100), styles("open" to "Zoom from icon", "library" to "Slide up", "folder" to "Popup window", "press" to "Shrink", "dots" to "Stretch", "arrive" to "Rise")),
+    Style("Soft squares", "Cushion icons, bright colors, stretchy page dots.", mapOf("shape" to "Cushion", "iconSize" to 106, "dockStyle" to "None", "pageMark" to "Dots", "library" to "Swipe up", "gUp" to "All apps", "libLook" to "Grid", "gDown" to "Notifications", "wallpaper" to "Color wash", "speed" to 105)),
+    Style("Power grid", "Dense, loops around, cube pages, everything on a gesture.", mapOf("radius" to 18, "smooth" to 0, "cols" to 5, "rows" to 8, "iconSize" to 90, "labelSize" to 90, "library" to "Swipe up", "gUp" to "All apps", "libLook" to "Grid", "gDown" to "Notifications", "gDouble" to "Lock the phone", "loop" to true, "today" to false, "dockMax" to 6, "dockIconSize" to 85, "pageMark" to "Line", "folderTap" to "Open first app", "iconSwipe" to "Open its menu", "rim" to false, "wallpaper" to "Desert noon", "speed" to 130), styles("page" to "Cube")),
+    Style("Quiet", "Few icons, no names, no color, very little motion.", mapOf("labels" to false, "cols" to 3, "rows" to 5, "dock" to false, "pack" to "Ink", "shape" to "Circle", "pageMark" to "Nothing", "badges" to "Off", "wallpaper" to "Light grey", "today" to false, "library" to "Swipe up", "gUp" to "All apps", "libLook" to "A to Z list", "speed" to 110, "bounce" to -30, "size" to 40), styles("open" to "Fade", "close" to "Fade", "page" to "Slide", "folder" to "Fade", "search" to "Fade", "arrive" to "Fade", "editfx" to "Still", "wall" to "Still", "menu" to "Fade")),
+    Style("All glass", "Clear icons and widgets over a loud wallpaper.", mapOf("look" to "Clear", "widgetGlass" to 85, "dockStyle" to "Clear", "wallpaper" to "Color wash", "labels" to false)),
+    Style("Big and easy", "Large icons and bold names. Hard to miss.", mapOf("cols" to 3, "rows" to 5, "iconSize" to 135, "labelSize" to 120, "labelWeight" to 700, "dockMax" to 3, "dockIconSize" to 115, "textSize" to 120, "wallpaper" to "Forest", "lockLayout" to true, "iconBri" to 105)),
+    Style("Paper stickers", "White borders, slight tilt, playful motion.", mapOf("radius" to 28, "borderW" to 9, "artTurn" to -6, "rim" to false, "iconShadow" to 45, "shadowDist" to 6, "labelFont" to "Round", "labelWeight" to 700, "glanceFont" to "Round", "wallpaper" to "Desert noon", "dockTone" to "Light", "speed" to 100, "bounce" to 26, "size" to 130), styles("page" to "Carousel", "press" to "Bounce", "editfx" to "Float", "arrive" to "Wave", "dock" to "Hop on open", "dots" to "Worm", "remove" to "Burst", "reorder" to "Hop", "folder" to "Fan out")),
+    Style("Typewriter", "Ink icons, small letters, sharp corners.", mapOf("pack" to "Ink", "radius" to 4, "smooth" to 0, "font" to "Typewriter", "labelFont" to "Typewriter", "labelCase" to "lowercase", "glanceFont" to "Typewriter", "glanceWeight" to 400, "uiRadius" to 4, "widgetRadius" to 4, "dockRadius" to 4, "panelRadius" to 4, "wallpaper" to "Night city", "rim" to false)),
+)
+
+class Found(val page: String, val row: String, val label: String, val where: String, val icon: String)
+
+/** Finds settings pages, rows and animations by name, by other words for them, and by their help text. */
+fun findSettings(query: String): List<Found> {
+    val q = query.trim().lowercase()
+    if (q.isEmpty()) return emptyList()
+    fun hit(t: String) = t.lowercase().let { l -> l.split(Regex("[^a-z0-9]+")).any { it.startsWith(q) } || q in l }
+    val out = ArrayList<Found>()
+    for (s in SECTIONS) {
+        if (s.id !in listOf("oneapp", "lockapps", "decoyapps") && hit(s.name)) out += Found(s.id, "", s.name, "Settings", s.icon)
+        for (r in s.rows) if (r.kind != Kind.HEAD && (hit(r.label) || r.syn.isNotEmpty() && hit(r.syn) || q.length > 3 && hit(r.help))) out += Found(s.id, r.id, r.label, s.name, s.icon)
+    }
+    for (c in CATS) if (hit(c.name) || hit(c.note) || c.styles.any(::hit)) out += Found("anim:" + c.id, "", c.name, "Animations", c.icon)
+    return out
+}
