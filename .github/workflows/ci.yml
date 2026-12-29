@@ -61,6 +61,8 @@ jobs:
       fail-fast: false
       matrix:
         api: ${{ fromJSON(contains('icons setup', inputs.what) && '[34, 35]' || inputs.what == 'screens' && '[35]' || '[34]') }}
+        # The screen tests don't depend on each other, so three emulators share them.
+        part: ${{ fromJSON(inputs.what == 'screens' && '["h_copyTheOtherHomeScreen k_findingTheCity n_swipingDown q_glassIsReadable t_iconLooks", "i_foldersStayInTheirPlace l_looksKeepWhatWasBrought o_iconsAfterASlowStart r_wallpaperGoesToThePhone", "j_installing m_draggingIsCalm p_widgetsGoAnywhere s_widgetsPageCanBeEdited"]' || '["all"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -85,11 +87,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || inputs.what == 'screens' && './scripts/test-screens.sh h_copyTheOtherHomeScreen i_foldersStayInTheirPlace j_installing k_findingTheCity l_looksKeepWhatWasBrought m_draggingIsCalm n_swipingDown o_iconsAfterASlowStart p_widgetsGoAnywhere q_glassIsReadable r_wallpaperGoesToThePhone s_widgetsPageCanBeEdited t_iconLooks' || inputs.what == 'icons' && './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --icons' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk' }}
+          script: ${{ inputs.what == 'everything' && './scripts/test.sh --device' || inputs.what == 'screens' && format('./scripts/test-screens.sh {0}', matrix.part) || inputs.what == 'icons' && './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk --icons' || './scripts/test-setup.py app/build/outputs/apk/release/app-release.apk' }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screens${{ matrix.api != 34 && format('-{0}', matrix.api) || '' }}
+          name: screens${{ matrix.api != 34 && format('-{0}', matrix.api) || '' }}${{ matrix.part != 'all' && format('-{0}', strategy.job-index) || '' }}
           path: |
             build/smoke/
             app/build/reports/androidTests/

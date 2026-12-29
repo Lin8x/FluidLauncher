@@ -34,7 +34,7 @@ class ScreensTest {
     @Before fun open() {
         sh("mkdir -p /sdcard/fl"); sh("input keyevent KEYCODE_WAKEUP"); sh("wm dismiss-keyguard")
         act = ins.startActivitySync(Intent(ins.targetContext, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        until("apps") { Apps.ready && L.W > 0 && Store.memo["home"] != null }
+        if (!main { Apps.ready }) main { Apps.refresh(null) }; until("apps") { Apps.ready && L.W > 0 && Store.memo["home"] != null }
     }
     @After fun close() { main { L.closeAll(); if (Locks.decoy) Locks.leave(); Locks.off(); Store.assign(emptyMap(), emptyMap()); act.finish() }; sh("wm size reset"); sh("wm density reset"); nap(500) }
     private fun fresh() = main { L.closeAll(); Store.put("phoneWall", "No"); L.setup = null; Store.remember("setup", "1"); Store.remember("seen", BuildConfig.VERSION_NAME); Store.remember("homeAsk", java.time.LocalDate.now().toString()); L.goPage(0) }

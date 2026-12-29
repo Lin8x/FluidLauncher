@@ -26,6 +26,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import io.github.lin8x.fluidlauncher.core.*
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -98,10 +99,14 @@ object Icons {
         l.forEachIndexed { i, f -> if (i >= 1200 || f.name.substringBefore('_') !in on) { kept.values.remove(f.name); f.delete() } }
     }
 
+    private fun name(k: Look, slot: String) = Apps.by[k.app]?.let { slot + "_" + looks(k) + "_" + h(it.stamp + "|" + IconPacks.stamp(k.pack) + "|" + Build.FINGERPRINT) }
+    /** Keeps an icon that was already drawn for something else, like a preview in the settings. Not on the main thread. */
+    fun keep(k: Look, px: Int, pic: ImageBitmap) { val slot = slot(k, px); val name = name(k, slot) ?: return; if (kept[slot] != name && waiting[slot]?.first != name) keep(slot, name, pic.asAndroidBitmap()) }
+
     /** [home] is for icons as they are on the home screen, which are worth keeping. */
     fun make(k: Look, px: Int, home: Boolean = false): ImageBitmap {
         val id = k.key + "@" + px; cache.get(id)?.let { return it }
-        val a = if (home) Apps.by[k.app] else null; val slot = slot(k, px); val name = a?.let { slot + "_" + looks(k) + "_" + h(it.stamp + "|" + IconPacks.stamp(k.pack) + "|" + Build.FINGERPRINT) }
+        val slot = slot(k, px); val name = if (home) name(k, slot) else null
         if (name != null && kept[slot] == name) read(name)?.let { b -> b.prepareToDraw(); return b.asImageBitmap().also { cache.put(id, it) } }
         // A stand-in is never kept: it would stay after the app is known, because the name it is kept under is the same.
         val p = parts(k)

@@ -14,7 +14,7 @@ mkdir -p build/smoke; "$adb" pull /sdcard/fl build/smoke/ >/dev/null 2>&1 || war
 "$adb" logcat -d >build/smoke/log.txt 2>/dev/null || true
 # How long a start from nothing takes: the first time, and once names and icons are kept.
 if "$adb" install -r app/build/outputs/apk/debug/app-debug.apk >/dev/null 2>&1; then
-  for i in 1 2 3; do
+  for _ in 1 2 3; do
     "$adb" shell am force-stop "${c%.*}"; "$adb" logcat -c || true; "$adb" shell am start -W -n "${c%.*}/.MainActivity" | grep TotalTime || true; sleep 12
     "$adb" logcat -d -s FluidLauncher:I | grep "after the start" || true
   done | tee build/smoke/start.txt
