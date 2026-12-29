@@ -16,7 +16,7 @@ draw() {
 }
 res=app/src/main/res/drawable-xxxhdpi
 draw design/icons/foreground.svg "$res/ic_fg.png" 432
-draw design/icons/foreground-light.svg "$res/ic_fg_light.png" 432
+for v in dark light mint sunset violet; do draw "design/icons/foreground-$v.svg" "$res/ic_fg_$v.png" 432; done
 draw design/icons/monochrome.svg "$res/ic_mono.png" 432
 draw design/icons/icon-default.svg docs/images/icon.png 512
 draw design/icons/icon-default.svg fastlane/metadata/android/en-US/images/icon.png 512
