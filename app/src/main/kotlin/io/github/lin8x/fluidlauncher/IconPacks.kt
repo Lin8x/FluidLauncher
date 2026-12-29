@@ -29,7 +29,7 @@ object Pics {
     val dir get() = File(Disk.dir, "pics").apply { mkdirs() }
 
     /** Copies a picture in, no larger than [side] pixels. Returns its file name, or null when it can't be read. Not on the main thread. */
-    fun keep(c: Context, u: Uri, side: Int, name: String = "p${System.currentTimeMillis()}.webp"): String? = try {
+    @SuppressLint("ExifInterface") fun keep(c: Context, u: Uri, side: Int, name: String = "p${System.currentTimeMillis()}.webp"): String? = try {
         val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; c.contentResolver.openInputStream(u)!!.use { BitmapFactory.decodeStream(it, null, o) }
         o.inJustDecodeBounds = false; o.inSampleSize = 1; while (max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= side) o.inSampleSize *= 2
         val turn = c.contentResolver.openInputStream(u)!!.use { runCatching { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1) }

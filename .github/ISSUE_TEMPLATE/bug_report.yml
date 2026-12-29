@@ -1,0 +1,55 @@
+name: Report a bug
+description: Something in FluidLauncher doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for helping! Please don't attach screenshots that show private names, photos or notifications.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to try it
+      placeholder: |
+        1. Open Settings, Folders
+        2. Turn on ...
+        3. ...
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      multiple: true
+      options: [Home screen or dock, Folders, All apps or search, Widgets, Icons or icon packs, Animations, Gestures, App locks or decoy mode, Backup or import, Settings, Updates, Building or scripts, Something else]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: FluidLauncher version
+      description: Settings, Help and about shows it. Copy diagnostics on the same page has the rest.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Phone or tablet model, Android 16"
+    validations:
+      required: true
+  - type: dropdown
+    id: from
+    attributes:
+      label: Installed from
+      options: [GitHub Releases, Built it myself, Somewhere else]
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs
+      description: Optional. A crash log helps a lot (adb logcat -b crash -d). Please remove anything private.

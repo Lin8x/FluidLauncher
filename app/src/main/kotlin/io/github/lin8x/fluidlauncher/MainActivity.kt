@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -57,7 +56,7 @@ class MainActivity : ComponentActivity() {
         applied(""); if (Store.memo["setup"] == null) Setup.start(); if (b == null) opened(intent)
     }
 
-    private fun bars(light: Boolean) { val s = if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0); enableEdgeToEdge(s, s); if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false }
+    private fun bars(light: Boolean) { val s = if (light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0); enableEdgeToEdge(s, s); window.isNavigationBarContrastEnforced = false }
     /** After a setting changed. Empty means any of them. */
     fun applied(k: String) {
         if (k.isEmpty() || k == "statusBar") WindowCompat.getInsetsController(window, window.decorView).let { it.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE; if (Store.on("statusBar")) it.show(WindowInsetsCompat.Type.statusBars()) else it.hide(WindowInsetsCompat.Type.statusBars()) }
@@ -93,7 +92,7 @@ class MainActivity : ComponentActivity() {
     private fun widget(w: AppWidgetProviderInfo) { L.closeAll(); L.editMode(true); if (!L.edit) return; val g = L.geo; val d = L.den; Widgets.offered = w
         L.place = Item(Item.newId("w"), Item.K.WIDGET, w = mutableListOf("sys:0|" + w.provider.flattenToString()), wh = ceil(w.minWidth / d / g.cw).toInt().coerceIn(1, g.cols) to ceil(w.minHeight / d / g.ch).toInt().coerceIn(1, g.rows)) }
 
-    override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.keyCode == KeyEvent.KEYCODE_ESCAPE) { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }; return super.dispatchKeyEvent(e) }
+    @SuppressLint("RestrictedApi") override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.keyCode == KeyEvent.KEYCODE_ESCAPE) { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }; return super.dispatchKeyEvent(e) }
     fun hideKeys() { WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime()) }
     /** Pulls down the notifications. Android has no official way to do this, only one every phone has. */
     @SuppressLint("WrongConstant", "PrivateApi") fun shade() { runCatching { Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(getSystemService("statusbar")) }.onFailure { L.toast(t("This phone doesn't let apps open the notifications")) } }

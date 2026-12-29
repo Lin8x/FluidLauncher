@@ -1,0 +1,13 @@
+FluidLauncher is a free and open source home screen. It looks finished the moment you install it, and you can change nearly every part of it.
+
+<ul>
+<li>Pages, dock, folders and widget stacks, on phones, foldables, tablets and wide windows</li>
+<li>All apps on a swipe up, past the last page, or both</li>
+<li>Icon shapes, corners, colors and packs, also made from your own pictures</li>
+<li>Animations for every part, each with its own style, speed, bounce and curve</li>
+<li>Gestures with one or two fingers for whatever you like</li>
+<li>App locks, decoy mode and hidden apps</li>
+<li>Backups with a password, and import from two other launchers' backup files</li>
+</ul>
+
+No account, ads, analytics or crash reports. Every permission is optional.

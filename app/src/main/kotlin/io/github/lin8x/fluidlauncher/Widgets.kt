@@ -93,7 +93,7 @@ object Widgets {
         val q = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, i.provider).putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, i.profile)
         @Suppress("DEPRECATION") runCatching { a.startActivityForResult(q, BIND) }.onFailure { finish(false) }
     }
-    private fun setUp(a: Activity, p: Pending) {
+    @SuppressLint("InlinedApi") private fun setUp(a: Activity, p: Pending) {
         val optional = p.info.widgetFeatures.let { it and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0 && it and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0 }
         if (p.info.configure == null || optional) return finish(true)
         runCatching { host.startAppWidgetConfigureActivityForResult(a, p.id, 0, SETUP, null) }.onFailure { finish(true) }

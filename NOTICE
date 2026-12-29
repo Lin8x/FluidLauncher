@@ -1,0 +1,20 @@
+FluidLauncher
+Copyright 2026 Lin8x and the FluidLauncher contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+FluidLauncher is an independent project. It is not affiliated with, endorsed by,
+or sponsored by any phone maker or any other launcher. All product names and
+trademarks are the property of their respective owners.
+
+It includes:
+- Lucide icons (ISC License, https://lucide.dev), Copyright Lucide Contributors
+- the fonts Inter, Nunito and Atkinson Hyperlegible (SIL Open Font License 1.1,
+  see docs/licenses)
+- AndroidX and Jetpack Compose libraries (Apache License 2.0)
+
+Weather data comes from Open-Meteo.com (CC BY 4.0).
+
+The download buttons in docs/images come from FluidMessages
+(https://github.com/Lin8x/FluidMessages), Apache-2.0, by the same maintainer.
+The tests use JUnit 4 (EPL-1.0) and org.json (Public Domain).

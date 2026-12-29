@@ -58,6 +58,7 @@ object Clock {
         if (yes == on) return; on = yes
         if (yes) { now = LocalDateTime.now(); c.registerReceiver(got, IntentFilter().apply { for (a in listOf(Intent.ACTION_TIME_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_DATE_CHANGED, Intent.ACTION_BATTERY_CHANGED)) addAction(a) }) } else c.unregisterReceiver(got)
     }
+    val loc: Locale get() = Locale.getDefault()
     fun time(d: LocalDateTime = now): String = d.format(DateTimeFormatter.ofPattern(if (Store.on("clock24")) "H:mm" else "h:mm", Locale.getDefault()))
     fun day(skeleton: String): String = now.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(Locale.getDefault(), skeleton), Locale.getDefault()))
 }
@@ -69,7 +70,7 @@ class Coat(val bg: Brush, val t: Color, val t2: Color, val red: Color, val line:
     if (look == "Tinted") { val c = Color(hsl(Store.int("tintHue"), Store.int("tintSat"), 70)); return Coat(Brush.verticalGradient(listOf(Color(0xff2a2c31), Color(0xff101114))), c, c.copy(alpha = .75f), c, true) }
     if (glass > 0 || look == "Clear") { val c = Pal.onWall; return Coat(Brush.verticalGradient(listOf(Color.White.copy(alpha = .42f - glass * .25f), Color.White.copy(alpha = .28f - glass * .2f))), c, c.copy(alpha = .8f), c, true) }
     val dark = Theme.dark; fun lin(vararg l: Long) = Brush.linearGradient(l.map { Color(it) }, Offset.Zero, Offset.Infinite)
-        val wt = Color.White
+    val wt = Color.White
     return when (w) {
         "weather" -> Coat(if (dark) lin(0xff27306e, 0xff5b478f) else lin(0xff5468d8, 0xff8c7be0, 0xffe0a3b4), wt, wt.copy(alpha = .85f), wt, false)
         "clock" -> Coat(lin(0xff5b62d8, 0xff2b2a78), wt, wt, wt, false); "music" -> Coat(lin(0xffb3305c, 0xff5a1b52), wt, wt.copy(alpha = .8f), wt, false)
@@ -118,7 +119,7 @@ private fun GraphicsLayerScope.turn(p: Float, new: Boolean, d: Int) {
         else Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { n.hours.take(if (w > 220) 6 else 4).forEachIndexed { i, h -> Column(horizontalAlignment = Alignment.CenterHorizontally) { W(if (i == 0) t("Now") else if (Store.on("clock24")) "${h.hour}" else "${(h.hour + 11) % 12 + 1}", u * .9f, c.t2); Gl(h.icon, (u * 1.4f).dp, if (h.icon == "sun" && !c.line) Color(0xffffd84a) else c.t); W(Weather.deg(h.temp), u, c.t, 600) } } }
         if (size == "L") { Spacer(Modifier.weight(1f)); val lo = n.days.minOfOrNull { it.low } ?: 0.0; val hi = n.days.maxOfOrNull { it.high } ?: 1.0
             for (d in n.days.take(4)) Row(Modifier.fillMaxWidth().padding(vertical = (u * .35f).dp), verticalAlignment = Alignment.CenterVertically) {
-                W(runCatching { LocalDate.parse(d.date).dayOfWeek.getDisplayName(DayStyle.SHORT, Locale.getDefault()) }.getOrDefault(""), u * 1.1f, c.t, m = Modifier.weight(.24f)); W(Weather.deg(d.low), u * 1.1f, c.t2, m = Modifier.weight(.16f), align = TextAlign.End); Spacer(Modifier.width(8.dp))
+                W(runCatching { LocalDate.parse(d.date).dayOfWeek.getDisplayName(DayStyle.SHORT, Clock.loc) }.getOrDefault(""), u * 1.1f, c.t, m = Modifier.weight(.24f)); W(Weather.deg(d.low), u * 1.1f, c.t2, m = Modifier.weight(.16f), align = TextAlign.End); Spacer(Modifier.width(8.dp))
                 val a = ((d.low - lo) / max(1.0, hi - lo)).toFloat(); val b = ((d.high - lo) / max(1.0, hi - lo)).toFloat(); Box(Modifier.weight(.44f).height(5.dp).drawBehind { val r = CornerRadius(size0.height); drawRoundRect(Color.Black.copy(alpha = .18f), cornerRadius = r); drawRoundRect(Brush.horizontalGradient(listOf(Color(0xff9be15d), Color(0xffffd84a))), Offset(this.size.width * a, 0f), Size(max(this.size.height, this.size.width * (b - a)), this.size.height), r) }); W(Weather.deg(d.high), u * 1.1f, c.t, 600, Modifier.weight(.16f), align = TextAlign.End)
             } }
     }
@@ -126,7 +127,7 @@ private fun GraphicsLayerScope.turn(p: Float, new: Boolean, d: Int) {
 private val DrawScope.size0 get() = size
 
 @Composable private fun CalendarFace(c: Coat, u: Float, size: String) {
-    val d = Clock.now.toLocalDate(); val loc = Locale.getDefault()
+    val d = Clock.now.toLocalDate(); val loc = Clock.loc
     @Composable fun Month(m: Modifier) { val first = d.withDayOfMonth(1); val start = WeekFields.of(loc).firstDayOfWeek; val lead = (first.dayOfWeek.value - start.value + 7) % 7; val n = d.lengthOfMonth()
         Column(m, Arrangement.SpaceEvenly) {
             Row { for (i in 0..6) W(DayOfWeek.of((start.value - 1 + i) % 7 + 1).getDisplayName(DayStyle.NARROW, loc), u * .85f, c.t2, 600, Modifier.weight(1f), align = TextAlign.Center) }

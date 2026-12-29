@@ -59,7 +59,7 @@ private val FEEL = listOf("Fluid", "Snappy", "Gentle", "Bouncy", "Playful", "Cal
 /** One page: its header, what is on it, and the buttons at the bottom. */
 @Composable private fun Step(at: String) {
     val ctx = LocalContext.current; val n = at.toIntOrNull(); val plainPage = at == "hi" || at == "end"; val short = L.geo.short; fun has(p: String) = Perms.has(ctx, p)
-        var code by remember { mutableStateOf("") }; var bad by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }; var bad by remember { mutableStateOf("") }
     val perm = when (n) { 2 -> Perms.NOTIF; 3 -> Perms.CONTACTS; 4 -> Perms.LOCATION; 5 -> Perms.HOME; else -> null }; val ok = perm != null && has(perm)
     // A permission that was just given moves on by itself.
     LaunchedEffect(ok) { if (ok && Setup.busy) { delay((550 * slow).toLong()); if (L.setup == at) Setup.go(1) } }

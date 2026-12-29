@@ -86,7 +86,9 @@ android {
     lint {
         abortOnError = true
         checkReleaseBuilds = false
-        disable += listOf("MissingTranslation", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi")
+        disable += listOf("MissingTranslation", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion", "OldTargetApi",
+            // Matters of taste: short helper names, and Kotlin wrappers around one-line calls.
+            "UseKtx", "ModifierParameter")
     }
 }
 
