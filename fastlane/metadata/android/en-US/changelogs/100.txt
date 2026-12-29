@@ -1,0 +1,7 @@
+The first version of FluidLauncher.
+- A home screen with a glass dock, folders, app groups and springy movement
+- Settings for nearly every part, and animations with their own style, speed, bounce and curve
+- App locks, decoy mode, hidden apps and first-time setup
+- Copies the home screen of the launcher you use now: pages, folders, dock and widget places
+- Encrypted backups, and import of `.novabackup` and `.lawnchairbackup` files
+- Fits phones, foldables, tablets and PC-siz
