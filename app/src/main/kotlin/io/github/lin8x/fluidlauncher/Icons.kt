@@ -282,7 +282,8 @@ object Icons {
             val e = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = (6 + 8 * amt) * of("deepEdge"); shader = across(part(-1, .75f), part(side, if (side == 0) .6f else 1.1f)) }; if (e.strokeWidth > 0) cv.drawPath(shape, e)
         }
         if (fx == "Bubble") { // A shine on top, a dark rim and light coming back from below.
-            val c = pick("bubTone", "bubC"); fun part(c: Int, a: Float, id: String) = fade(c, (a * of(id)).coerceAtMost(1f)); val z = of("bubSize")
+            val c = pick("bubTone", "bubC"); val z = of("bubSize")
+            fun part(c: Int, a: Float, id: String) = fade(c, (a * of(id)).coerceAtMost(1f))
             fill.color = -1; cv.save(); cv.rotate((g("bubTurn") as Int).toFloat(), 50f, 50f)
             fill.shader = RadialGradient(50f, 42f, 72f, intArrayOf(0, 0, part(0, .55f * amt, "bubRim")), floatArrayOf(0f, .6f, 1f), Shader.TileMode.CLAMP); cv.drawPaint(fill)
             fill.shader = RadialGradient(50f, 104f, 46f, part(c, .55f * amt, "bubBack"), fade(c, 0f), Shader.TileMode.CLAMP); cv.drawPaint(fill)
