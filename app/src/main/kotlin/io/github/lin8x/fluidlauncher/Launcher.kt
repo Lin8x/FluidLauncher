@@ -130,6 +130,18 @@ object Launcher {
         if (first) { Badges.sift(); if (Store.memo["home"] == null) { if (Store.mine.home.apps().isEmpty()) Store.mine.home = firstHome(Apps.all, false); Store.remember("home", "1"); Store.changed(); pos.set(0f) } }
         Store.rev++
     }
+    /** Icons, locks and gestures follow an app whose entry got a new name. Gives back how many did. */
+    fun heal(have: Set<String>): Int {
+        val open = Store.set.filterValues { it is String && it.startsWith("Open ") && '/' in it }; val both = listOf(Store.mine, Store.decoy)
+        val m = Heal.moves(both.flatMap { it.keys() } + Locks.keys() + open.values.map { it.toString().drop(5) }, have); if (m.isEmpty()) return 0
+        for (w in both) w.rename(m); Locks.rename(m); for ((k, v) in open) m[v.toString().drop(5)]?.let { Store.put(k, "Open $it") }
+        Store.replace(Store.mine, Store.decoy); return m.size
+    }
+    /** The button for when something looks wrong. */
+    fun repair() { toast(t("Checking your apps…")); Apps.repair { n ->
+        val gone = home.apps().map { it.app }.distinct().count { it !in Apps.by }
+        toast(t("%s apps checked, icons drawn again.", Apps.all.size) + (if (n == 1) " " + t("1 was repaired.") else if (n > 1) " " + t("%s were repaired.", n) else "") + (if (gone == 1) " " + t("1 on your home screen isn't installed.") else if (gone > 1) " " + t("%s on your home screen aren't installed.", gone) else ""))
+    } }
     fun uninstalled(pkg: String, u: UserHandle) {
         val end = if (u == Apps.me) "" else "@"; fun its(k: String) = k.startsWith("$pkg/") && ('@' in k) == end.isNotEmpty() || k.startsWith("s:$pkg|") && end.isEmpty()
         for (w in listOf(Store.mine, Store.decoy)) { w.home.keep { !its(it.app) }; w.hidden.removeAll { its(it) }; w.recent.removeAll { its(it) } }
@@ -156,7 +168,8 @@ object Launcher {
     val inSettings get() = wins.any { it.id == SELF && !it.closing }
 
     fun openApp(k: String, from: Box4?, id: String? = null) {
-        val a = Apps.by[k] ?: return toast(t("This app isn't installed any more"))
+        // Before saying an app is gone, it is looked for again: it may have changed its entry, or Android didn't tell that it's back.
+        val a = Apps.by[k] ?: return Apps.seek(k) { x -> if (x != null) openApp(x.key, from, id) else toast(t("This app isn't installed any more")) }
         if (a.pkg == act?.packageName) return openSettings(null, null, from, id)
         if (a.away) { toast(t("Work apps are paused. Turn them on in the phone's settings.")); return }
         if (topWin?.id == k) return; Buzz.tick(5); wins.toList().forEach { it.end() }

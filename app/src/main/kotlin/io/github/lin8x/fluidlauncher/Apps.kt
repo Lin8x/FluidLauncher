@@ -26,6 +26,7 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.lin8x.fluidlauncher.core.Heal
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -34,7 +35,7 @@ import java.util.concurrent.Executors
  * One app you can open. The key is "package/activity", with "@serial" after it in a work or other profile.
  * A pinned shortcut has the key "s:package|id".
  */
-class App(val key: String, val label: String, val pkg: String, val cls: String, val user: UserHandle, val cat: String, val added: Long, val system: Boolean, val away: Boolean = false, val info: LauncherActivityInfo? = null, val shortcut: ShortcutInfo? = null, /** Changes with every update of the app. */ val stamp: String = "")
+class App(val key: String, val label: String, val pkg: String, val cls: String, val user: UserHandle, val cat: String, val added: Long, val system: Boolean, val away: Boolean = false, val info: LauncherActivityInfo? = null, val shortcut: ShortcutInfo? = null, /** Changes with every update of the app. */ val stamp: String = "", /** Taken off the phone to save space, but one tap brings it back. */ val archived: Boolean = false)
 
 val CATEGORIES = listOf("Suggestions", "Recently added", "Social", "Productivity", "Entertainment", "Photos and video", "Games", "Utilities", "Travel", "Health and fitness", "Information", "Finance", "Shopping", "Work")
 
@@ -42,6 +43,8 @@ val CATEGORIES = listOf("Suggestions", "Recently added", "Social", "Productivity
 object Apps {
     var all by mutableStateOf<List<App>>(emptyList()); private set
     var by: Map<String, App> = emptyMap(); private set
+    /** The apps whose files are on the phone right now, as [Installs.key]. */
+    var here by mutableStateOf<Set<String>>(emptySet()); private set
     /** True once the list has been read for the first time. */
     var ready by mutableStateOf(false); private set
     private lateinit var c: Context
@@ -59,7 +62,7 @@ object Apps {
             override fun onPackageRemoved(p: String, u: UserHandle) { refresh(p); Launcher.uninstalled(p, u) }
             override fun onPackageAdded(p: String, u: UserHandle) = refresh(p)
             override fun onPackageChanged(p: String, u: UserHandle) = refresh(p)
-            override fun onPackagesAvailable(p: Array<out String>, u: UserHandle, r: Boolean) = refresh(null)
+            override fun onPackagesAvailable(p: Array<out String>, u: UserHandle, r: Boolean) { force = true; refresh(null) }
             override fun onPackagesUnavailable(p: Array<out String>, u: UserHandle, r: Boolean) = refresh(null)
             override fun onPackagesSuspended(p: Array<out String>, u: UserHandle) = refresh(null)
             override fun onPackagesUnsuspended(p: Array<out String>, u: UserHandle) = refresh(null)
@@ -77,17 +80,34 @@ object Apps {
     fun nameBefore(k: String) = known[k]?.label.orEmpty()
 
     /** Back to the moment before the apps have been read, for the tests. */
-    @androidx.annotation.VisibleForTesting fun lose() { by = emptyMap(); all = emptyList(); ready = false; Icons.trim(true) }
+    @androidx.annotation.VisibleForTesting fun lose() { by = emptyMap(); all = emptyList(); here = emptySet(); ready = false; Icons.trim(true) }
 
     private val again = Runnable { work.execute { val t = SystemClock.elapsedRealtime(); val l = read(); Log.i(TAG, "${l.size} apps read in ${SystemClock.elapsedRealtime() - t} ms, ${Icons.since()} ms after the start"); main.post { got(l) } } }
-    fun refresh(pkg: String?) { if (pkg != null) { Icons.forget(pkg); IconPacks.changed(pkg) }; main.removeCallbacks(again); main.postDelayed(again, if (ready) 250 else 0) }
+    fun refresh(pkg: String?) { if (pkg != null) { force = true; Icons.forget(pkg); IconPacks.changed(pkg) }; main.removeCallbacks(again); main.postDelayed(again, if (ready) 250 else 0) }
 
-    private fun got(l: List<App>) {
-        // An app is gone for a moment while it is being updated. Its icon and name stay.
-        val m = LinkedHashMap<String, App>(); for (a in by.values) if (Installs.busy(a.pkg, a.user)) m[a.key] = a; for (a in l) m[a.key] = a
-        by = m; all = l.filter { it.shortcut == null }; val first = !ready; ready = true
+    /** True when everything has to be drawn again, even if the list is the same. */
+    private var force = false
+    private var sign: List<Any> = emptyList(); private var readAt = 0L
+
+    /** Takes in what was read, and gives back how many icons had lost their app and found it again. */
+    private fun got(l: List<App>): Int {
+        readAt = SystemClock.elapsedRealtime(); val there = l.filter { it.shortcut == null }.mapTo(HashSet()) { Installs.key(it.pkg, it.user) }
+        // An app is gone for a moment while it is being updated. Its icon and name stay, and a little later it is looked for again.
+        val m = LinkedHashMap<String, App>(); for (a in by.values) if (Installs.key(a.pkg, a.user) !in there && Installs.busy(a.pkg, a.user)) m[a.key] = a
+        if (m.isNotEmpty()) { main.removeCallbacks(again); main.postDelayed(again, 15_000) }; for (a in l) m[a.key] = a
+        val now = m.values.map { listOf(it.key, it.stamp, it.label, it.away, it.archived) }; val healed = Launcher.heal(l.filter { it.shortcut == null }.mapTo(HashSet()) { it.key })
+        if (ready && !force && healed == 0 && now == sign) return 0
+        sign = now; force = false; here = l.filter { it.shortcut == null && !it.archived }.mapTo(HashSet()) { Installs.key(it.pkg, it.user) }; by = m; all = l.filter { it.shortcut == null }; val first = !ready; ready = true
         Launcher.appsChanged(first); if (first) main.postDelayed({ val keys = m.keys.toSet(); work.execute { Icons.sweep(keys) } }, 20_000)
+        return healed
     }
+
+    /** Android doesn't tell about every change while the launcher is in the background, so coming back looks again. Nothing is drawn when nothing changed. */
+    fun check() { if (ready && SystemClock.elapsedRealtime() - readAt > 10_000) { main.removeCallbacks(again); main.postDelayed(again, 700) } }
+    /** Looks for an app that seems to be gone, right now. */
+    fun seek(k: String, then: (App?) -> Unit) = work.execute { val l = read(); main.post { force = true; got(l); then(Heal.to(k, by.keys)?.let { by[it] }) } }
+    /** Reads every app and draws every icon again. [then] gets how many icons found their app again. */
+    fun repair(then: (Int) -> Unit) = work.execute { known = emptyMap(); val l = read(); Icons.wipe(); main.post { Installs.again(); force = true; then(got(l)) } }
 
     fun key(cn: ComponentName, u: UserHandle) = cn.packageName + "/" + cn.className + if (u == me) "" else "@" + um.getSerialNumberForUser(u)
 
@@ -95,16 +115,17 @@ object Apps {
         val out = ArrayList<App>(); val lang = phone(); val old = if (lang == knownFor) known else if (knownFor == null) known else emptyMap(); knownFor = lang; val now = HashMap<String, Known>()
         for (u in la.profiles) try {
             val quiet = u != me && um.isQuietModeEnabled(u)
-            for (a in la.getActivityList(null, u)) {
+            val list = la.getActivityList(null, u); check(u != me || list.isNotEmpty()) { "no apps at all" }
+            for (a in list) {
                 if (a.componentName.packageName == c.packageName && u != me) continue
                 val i = a.applicationInfo; val k = key(a.componentName, u); val st = Integer.toHexString((i.sourceDir ?: "").hashCode())
                 val n = old[k]?.takeIf { it.stamp == st && st != "0" } ?: Known(st, a.label?.toString()?.trim().orEmpty().ifEmpty { i.packageName }, if (u != me) "Work" else category(i), a.firstInstallTime); now[k] = n
-                out += App(k, n.label, i.packageName, a.componentName.className, u, n.cat, n.added, i.flags and ApplicationInfo.FLAG_SYSTEM != 0, quiet, a, stamp = st)
+                out += App(k, n.label, i.packageName, a.componentName.className, u, n.cat, n.added, i.flags and ApplicationInfo.FLAG_SYSTEM != 0, quiet, a, stamp = st, archived = Installs.archived(i))
             }
             if (canPin() && !quiet && um.isUserUnlocked(u)) la.getShortcuts(LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED), u)?.forEach { s ->
                 out += App("s:${s.`package`}|${s.id}", (s.shortLabel ?: s.longLabel ?: s.id).toString(), s.`package`, "", u, "", 0, false, false, null, s, s.lastChangedTimestamp.toString()).also { now[it.key] = Known(it.stamp, it.label, "", 0) }
             }
-        } catch (e: Exception) { Log.w(TAG, "a profile can't be read", e) }
+        } catch (e: Exception) { Log.w(TAG, "a profile can't be read", e); val had = out.mapTo(HashSet()) { it.key }; for (a in by.values) if (a.user == u && had.add(a.key)) { out += a; known[a.key]?.let { now[a.key] = it } } }
         if (now.size != old.size || now.any { (k, v) -> old[k].let { it == null || it.stamp != v.stamp || it.label != v.label } }) Disk.write("apps", JSONObject().put("for", lang).put("apps", JSONObject(now.mapValues { (_, v) -> JSONArray(listOf(v.stamp, v.label, v.cat, v.added)) } as Map<*, *>)))
         known = now
         return out.distinctBy { it.key }.sortedBy { it.label.lowercase() }
@@ -126,7 +147,7 @@ object Apps {
     fun start(a: App, r: Rect?, o: Bundle?): Boolean = try {
         if (a.shortcut != null) la.startShortcut(a.shortcut, r, o) else la.startMainActivity(ComponentName(a.pkg, a.cls), a.user, r, o)
         true
-    } catch (e: Exception) { Log.w(TAG, "can't open", e); false }
+    } catch (e: Exception) { Log.w(TAG, "can't open", e); refresh(a.pkg); false }
 
     fun info(a: App) { runCatching { la.startAppDetailsActivity(ComponentName(a.pkg, a.cls.ifEmpty { a.pkg }), a.user, null, null) } }
     fun uninstall(a: App): Boolean = runCatching {

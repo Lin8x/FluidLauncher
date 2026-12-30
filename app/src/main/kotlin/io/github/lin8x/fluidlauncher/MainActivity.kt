@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); L.act = this; L.front = true; Widgets.listen(true); Clock.listen(this, true); Watch.stop() }
     override fun onResume() {
-        super.onResume(); if (toHome()) return; Installs.check(); Theme.read(resources.configuration); Walls.mist = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
+        super.onResume(); if (toHome()) return; Installs.check(); Apps.check(); Theme.read(resources.configuration); Walls.mist = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
     }
     override fun onPause() { super.onPause(); covered = true }
     override fun onStop() { super.onStop(); Store.flush(); if (L.act !== this) return; L.front = false; Widgets.listen(false); Clock.listen(this, false); Watch.update(this) }

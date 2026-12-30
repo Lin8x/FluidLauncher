@@ -42,7 +42,7 @@ private val sameLook = object : SnapshotMutationPolicy<Look> { override fun equi
     val look by remember(app, plain) { derivedStateOf(sameLook) { Apps.all; IconPacks.shown; Store.rev; Locks.version; Icons.look(app, plain = plain) } }
     val px = with(LocalDensity.current) { (ceil(size * density / 16) * 16).toInt().coerceIn(16, 512) }; val list = Apps.all
     var pic by remember(app) { mutableStateOf(Icons.cached(look.key + "@" + px)) }
-    val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|'), app1?.user ?: Apps.me); val away = remember(app1) { app1 != null && Installs.archived(app1) }
+    val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|'), app1?.user ?: Apps.me); val away = app1?.archived == true
     // While an app is missing its last picture stays, and until the apps have been read there is the one from last time.
     val ready = Apps.ready; LaunchedEffect(look.key, px, list, ready) { if (app1 == null && look.photo == null) { if (pic == null) pic = withContext(Icons.pool) { Icons.saved(look, px) }; if (pic != null || !ready) return@LaunchedEffect }; val had = Icons.cached(look.key + "@" + px); if (had != null) { pic = had; withContext(Icons.pool) { Icons.keep(look, px, had) } } else pic = withContext(Icons.pool) { Icons.make(look, px, true) } }
     val g = look.g; val strength = if (!shadow || Theme.plain || g("iconBg") == "None") 0 else Launcher.custom(app)["iconShadow"] as? Int ?: Store.int("iconShadow"); val soft = Store.int("shadowBlur"); val dist = Store.int("shadowDist") / 100f

@@ -167,6 +167,13 @@ class CoreTest {
         assertEquals("a second flick before the first has landed", 2, Motion.turn(1, .7f, .8f, 2f, 1f)); assertEquals(1, Motion.turn(2, 2.3f, 2.2f, -2f, 1f)); assertEquals("back on the way", 1, Motion.turn(2, 1.4f, 1.3f, -2f, 1f))
         assertEquals("let go early", 0, Motion.turn(0, 0f, .3f, .1f, 1f)); assertEquals("let go late", 1, Motion.turn(0, 0f, .6f, 0f, 1f)); assertEquals("no speed known, and the page before was still moving", 3, Motion.turn(2, 1.3f, 2f, 0f, 1f)); assertEquals(0, Motion.turn(1, 1.7f, 1f, 0f, 1f)); assertEquals("held on the way and let go", 1, Motion.turn(2, 1.4f, 1.3f, 0f, 1f)); assertEquals("never two at once", 1, Motion.turn(0, 0f, 1.9f, .3f, 1f))
     }
+    @Test fun `an app is found again when its entry has a new name`() {
+        val have = setOf("a.b/a.b.New", "a.b/a.b.Other", "a.b/a.b.New@10", "c.d/c.d.Main", "s:a.b|x")
+        assertEquals("there already", "c.d/c.d.Main", Heal.to("c.d/c.d.Main", have)); assertEquals("the same name elsewhere", "a.b/a.b.New", Heal.to("a.b/a.b.old.New", have))
+        assertEquals("the closest", "a.b/a.b.Other", Heal.to("a.b/a.b.Oth", have)); assertEquals("its own profile", "a.b/a.b.New@10", Heal.to("a.b/a.b.Gone@10", have))
+        assertNull("another profile", Heal.to("c.d/c.d.Main@10", have)); assertNull("not on the phone", Heal.to("x.y/x.y.Main", have)); assertNull("a shortcut", Heal.to("s:a.b|gone", have)); assertNull("longer name", Heal.to("a/a.Main", have))
+        assertEquals(mapOf("c.d/c.d.Was" to "c.d/c.d.Main"), Heal.moves(listOf("c.d/c.d.Was", "c.d/c.d.Main", "x.y/z"), have))
+    }
     @Test fun `only updates that keep moving show`() {
         val a = Moves(.1f); assertFalse("one nudge", a.at(0, .15f)); assertFalse("the same again", a.at(1000, .15f)); assertFalse("another a minute later", a.at(60_000, .2f)); assertFalse(a.at(120_000, .3f))
         val b = Moves(0f); b.at(0, .01f); b.at(300, .02f); assertTrue("a real one", b.at(600, .05f)); assertTrue(b.quiet < 20_000); b.at(900, .85f); assertTrue("installing says little", b.quiet > 60_000)

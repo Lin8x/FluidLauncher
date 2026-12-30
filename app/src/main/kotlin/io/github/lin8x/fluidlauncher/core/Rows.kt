@@ -115,6 +115,7 @@ val SECTIONS: List<Sec> = listOf(
         T("statusBar", "Show the status bar", true, "Clock and battery along the top.", "fullscreen immersive hide"),
     )),
     Sec("labels", "App names", "type", preview = "icons", rows = listOf(
+        T("updateSign", "Show updates on icons", false, "A progress sign while a store updates an app. New apps always show theirs.", "updating installing download progress"),
         T("labels", "Show app names", true, "Hiding them makes icons a little larger.", "labels text titles"),
         C("labelFont", "Font", "Standard", FONTS, "", "typeface letters"),
         N("labelSize", "Size", 100, 60, 180, "%", "", "label font"),
@@ -372,6 +373,7 @@ val SECTIONS: List<Sec> = listOf(
         T("autoUpdate", "Look for updates", true, "About once a day. Nothing about you is sent.", "update check"),
         T("beta", "Include test versions", false, "Newer, and less tried out.", "beta prerelease"),
         G("Help"),
+        Do("repair", "Repair apps and icons", "For an app that isn't found, a wrong icon, or a download sign that stays. Your home screen stays as it is.", "refresh-cw", "fix refresh reload troubleshoot missing broken stuck updating installing"),
         Do("diag", "Copy diagnostics", "Version, screen size and settings. No app names or personal data.", "clipboard", ""),
         Do("setup", "Run setup again", "Keeps your home screen and what you already allowed.", "play", "onboarding first run welcome guide"),
         Do("reset", "Reset settings to defaults", "Keeps your pages, folders, widgets and hidden apps.", "rotate-ccw", "erase wipe defaults"),

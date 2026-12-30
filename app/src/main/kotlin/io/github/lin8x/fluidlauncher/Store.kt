@@ -19,6 +19,14 @@ class World(var home: Home = Home()) {
     val recent = ArrayList<String>()
     val used = HashMap<String, Int>()
 
+    /** Every app that is named somewhere in here. */
+    fun keys(): List<String> = home.apps().map { it.app } + hidden + custom.keys + recent + used.keys
+    fun rename(m: Map<String, String>) {
+        for (x in home.apps()) m[x.app]?.let { x.app = it }
+        for (l in listOf(hidden, recent)) { val now = l.map { m[it] ?: it }.distinct(); l.clear(); l.addAll(now) }
+        for ((a, b) in m) { custom.remove(a)?.let { custom.putIfAbsent(b, it) }; used.remove(a)?.let { used[b] = (used[b] ?: 0) + it } }
+    }
+
     fun json(): JSONObject = JSONObject().put("home", home.json()).put("hidden", JSONArray(hidden)).put("recent", JSONArray(recent))
         .put("used", JSONObject(used as Map<*, *>)).put("custom", JSONObject(custom.mapValues { JSONObject(it.value) } as Map<*, *>))
 

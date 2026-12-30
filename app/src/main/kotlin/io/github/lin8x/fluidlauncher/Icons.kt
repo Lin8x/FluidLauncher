@@ -22,6 +22,8 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Process
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
@@ -93,6 +95,12 @@ object Icons {
             }
         }, 1500, TimeUnit.MILLISECONDS)
     }
+    /** Every finished icon goes, so all of them are drawn again. Not on the main thread. */
+    fun wipe() { waiting.clear(); kept.clear(); dir.listFiles()?.forEach { it.delete() }; blank.clear(); cache.evictAll() }
+    /** Android hands out its own robot for an app it can't read, like in the middle of an update. That must not stay. */
+    private val blank: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private fun robot(d: Drawable) = runCatching { d.constantState != null && d.constantState == c.packageManager.defaultActivityIcon.constantState || tiny(d).sameAs(tiny(c.packageManager.defaultActivityIcon)) }.getOrDefault(false)
+    private fun tiny(d: Drawable) = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888).also { b -> d.setBounds(0, 0, 24, 24); d.draw(Canvas(b)) }
     /** Forgets apps that are gone, and the oldest when there are too many. */
     fun sweep(apps: Set<String>) {
         val on = apps.mapTo(HashSet()) { h(it) }; val l = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
@@ -111,20 +119,22 @@ object Icons {
         // A stand-in is never kept: it would stay after the app is known, because the name it is kept under is the same.
         val p = parts(k)
         val b = try { draw(k, px, p) } catch (e: Exception) { Log.w(TAG, "can't draw an icon", e); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }
-        b.prepareToDraw(); return b.asImageBitmap().also { if (p.real) { cache.put(id, it); if (name != null) keep(slot, name, b) } }
+        b.prepareToDraw(); return b.asImageBitmap().also { if (p.real) { cache.put(id, it); if (name != null && !p.robot) keep(slot, name, b) } }
     }
 
     // ---------- where a picture comes from ----------
     /** An icon in parts: the layers of an adaptive icon, or a picture and what [Fit] made of it. */
-    private class Parts(val icon: AdaptiveIconDrawable? = null, val pic: Drawable? = null, val fit: Fit? = null, val real: Boolean = true)
+    private class Parts(val icon: AdaptiveIconDrawable? = null, val pic: Drawable? = null, val fit: Fit? = null, val real: Boolean = true, val robot: Boolean = false)
 
     private fun parts(k: Look): Parts {
         var packed = false; val its = try { k.photo?.let { picture(it) } ?: Apps.by[k.app]?.let { a -> IconPacks.drawable(k.pack, a)?.also { packed = true } ?: own(a) } } catch (e: Exception) { Log.w(TAG, "can't read an icon", e); null }
         val real = its != null; val d = its ?: c.packageManager.defaultActivityIcon
-        if (d is AdaptiveIconDrawable) return Parts(d, real = real)
+        val a = Apps.by[k.app]; val robot = its != null && !packed && k.photo == null && a != null && a.shortcut == null && robot(d)
+        if (robot && blank.add(a!!.key + a.stamp)) Handler(Looper.getMainLooper()).postDelayed({ Apps.refresh(a.pkg) }, 3000)
+        if (d is AdaptiveIconDrawable) return Parts(d, real = real, robot = robot)
         // A style goes for every icon, so it needs the drawing on its own, also when a pack made it.
         val how = k.g("tune"); val fits = how == "Every icon" || how == "Only missing" && !packed || k.look != "Default" || k.g("fx") == "Neon"
-        return Parts(null, d, if (fits) Fit.of(pixels(d), k.g("tuneBg") as String) else null, real)
+        return Parts(null, d, if (fits) Fit.of(pixels(d), k.g("tuneBg") as String) else null, real, robot)
     }
     /** True for an app whose own icon is a plain picture, the kind that has to be fitted. Not on the main thread. */
     fun loose(a: App) = runCatching { own(a).let { it != null && it !is AdaptiveIconDrawable } }.getOrDefault(false)

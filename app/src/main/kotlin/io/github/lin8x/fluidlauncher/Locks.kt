@@ -56,6 +56,12 @@ object Locks {
     }
     private fun save() = Disk.write("locks", JSONObject().put("a", mine.json()).put("b", fake.json()).put("misses", misses).put("in", decoy).apply { chosen?.let { put("show", JSONArray(it)) } })
     private fun bump() { version++; save() }
+    /** Every app named in here, and the same after an app's entry got a new name. A locked app stays locked. */
+    fun keys(): List<String> = listOf(mine, fake).flatMap { it.locked } + chosen.orEmpty()
+    fun rename(m: Map<String, String>) {
+        if (keys().none { it in m }) return
+        for (l in listOfNotNull(mine.locked, fake.locked, chosen)) { val now = l.map { m[it] ?: it }.distinct(); l.clear(); l.addAll(now) }; bump()
+    }
 
     // ---------- checking a PIN ----------
     /** Seconds left to wait after too many wrong tries. */

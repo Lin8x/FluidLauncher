@@ -40,7 +40,7 @@ object Backup {
     fun diagnostics(c: Context): String {
         val g = Launcher.geo; val m = ActivityManager.MemoryInfo().also { c.getSystemService(ActivityManager::class.java).getMemoryInfo(it) }
         return listOf("FluidLauncher ${BuildConfig.VERSION_NAME}${if (BuildConfig.STORE) " (store)" else ""}, ${if (SigningKey.isOfficial(SigningKey.installed(c))) "official" else "own build"}", "Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}", "Memory ${m.totalMem shr 20} MB",
-            "Window ${g.W.toInt()} x ${g.H.toInt()} dp, density ${Launcher.den}, text ${Ts()}", "Grid ${g.cols} x ${g.rows}, ${Launcher.n} pages, ${Apps.all.size} apps", "Allowed: " + Perms.ALL.filter { Perms.has(c, it.id) }.joinToString { it.id },
+            "Window ${g.W.toInt()} x ${g.H.toInt()} dp, density ${Launcher.den}, text ${Ts()}", "Grid ${g.cols} x ${g.rows}, ${Launcher.n} pages, ${Apps.all.size} apps, ${Launcher.home.apps().count { it.app !in Apps.by }} not found, ${Apps.all.count { it.archived }} archived", "Allowed: " + Perms.ALL.filter { Perms.has(c, it.id) }.joinToString { it.id },
             "Settings: " + open().entries.joinToString { (k, v) -> k + "=" + v.toString().let { if (it.startsWith("Open ")) "an app" else if (it.startsWith("p:") || it.startsWith("o:")) "a pack" else it } }, "Animations: " + Store.animJson(Store.anim)).joinToString("\n")
     }
     private fun Ts() = io.github.lin8x.fluidlauncher.ui.Ts.all
