@@ -157,8 +157,13 @@ object Behind {
         }
         translationX = x * p; translationY += (lerp(g.rest, g.raised, up.x) - g.top) * p
     }.then(if (L.place != null) Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = .55f), size = Size(g.aw.dp.toPx(), g.ah.dp.toPx()), cornerRadius = CornerRadius(24.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f)))) } else Modifier)) {
+        // While pages move, each one is drawn once and then only its picture moves. Painting every icon, shadow and name again on each frame is too slow.
+        // The picture is a little larger than the page, so nothing at its edges is cut off.
+        val pw = if (g.side) g.aw else W - g.mx * 2; val ph = max(1f, g.H - g.top); val out = 24f
+        Box(Modifier.requiredSize((pw + out * 2).dp, (ph + out * 2).dp).graphicsLayer { compositingStrategy = if (L.asPicture && L.between() && abs(L.dist(i)) < 1.02f && !L.edit) CompositingStrategy.Offscreen else CompositingStrategy.ModulateAlpha }) { Box(Modifier.offset(out.dp, out.dp).size(pw.dp, ph.dp)) {
         for (c in v.cells) key(c.item.id) { HomeItem(c.item, i, c.c * g.cw, c.r * g.ch, c.w * g.cw, c.h * g.ch, g.face(c.item, c.w, c.h), g, c, style) }
         if (v.cells.isEmpty() && L.n == 1 && Apps.ready && !L.edit) Column(Modifier.width(g.aw.dp).padding(top = (g.ah * .36f).dp, start = 24.dp, end = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Tx(t("No apps on this page yet"), 19f, w = 700, c = labelColor(), align = TextAlign.Center, shadow = labelShade()); Tx(t("Touch and hold anywhere to add widgets, or swipe up for All apps."), 15f, c = labelColor(), align = TextAlign.Center, shadow = labelShade()) }
+        } }
     }
 }
 
