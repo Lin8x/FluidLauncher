@@ -128,8 +128,9 @@ class ScreensTest {
     @Test fun w_appsAreFoundAgain() { fresh(); val k = main { L.home.dock.last { it.isApp }.app }; val old = k.substringBefore('/') + "/old.Entry"
         val was = main { L.home.pages.map { p -> p.items.toList() } }; 
         fun lose(): Item = main { val i = L.home.dock.last { it.isApp }; i.app = old; Store.world.used.put(old, 3); Store.changed(); i }
+        fun back() { sh("am start -f 0x10020000 -n ${act.packageName}/${MainActivity::class.java.name}"); until("the launcher is in front again") { L.front && act.hasWindowFocus() } }
         val x = lose()
-        main { L.openApp(old, null) }; until("a tap finds it") { x.app == k }; nap(2500); sh("input keyevent HOME"); nap(1500); lose(); sh("am start -a android.settings.SETTINGS"); nap(11_000); sh("input keyevent HOME"); until("coming back finds it") { x.app == k }; assertTrue(main { old !in Store.world.used })
+        main { L.openApp(old, null) }; until("a tap finds it") { x.app == k }; nap(2500); back(); nap(1500); lose(); sh("am start -a android.settings.SETTINGS"); nap(11_000); back(); until("coming back finds it") { x.app == k }; assertTrue(main { old !in Store.world.used })
         val gone = main { Item.app("not.here/not.here.Main").also { L.home.pages[0].items.add(it); Installs.show("not.here", 0f); Store.changed() } }; nap(900); shot("repair-1-before"); lose()
         main { L.openSettings("about") }; nap(1200); shot("repair-2-button"); main { L.closeAll(); L.repair() }; until("the button finds it") { x.app == k }; nap(1500); shot("repair-3-after")
         main { assertNull("no sign stays", Installs.of("not.here")); assertEquals("nothing is taken away", gone, L.home.pages[0].items.last()); L.home.pages[0].items.remove(gone); assertEquals(was, L.home.pages.map { it.items.toList() }); Store.changed() } }
