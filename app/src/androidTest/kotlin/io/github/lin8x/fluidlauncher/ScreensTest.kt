@@ -10,6 +10,7 @@ import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.graphics.asAndroidBitmap
 import io.github.lin8x.fluidlauncher.core.*
 import io.github.lin8x.fluidlauncher.ui.*
 import org.junit.After
@@ -121,6 +122,18 @@ class ScreensTest {
         main { L.set("folderGrid", "Always the same"); val k = "f:" + y.id; L.change(k, "folderCols", 4); L.change(k, "folderRows", 2); L.change(k, "folderIcon", 125); L.change(k, "folderTone", "Accent"); L.change(k, "folderSize", 120) }; nap(700); shot("own-folder-5-home"); val own = open(y, "own-folder-6-own"); assertTrue("four across, two down", own.first > own.second * 1.7f); assertEquals("the other stays", two, open(x, "own-folder-7-other"))
         val back = main { World.of(org.json.JSONObject(Store.world.json().toString())).custom["f:" + y.id] }; assertEquals("kept after a restart", 4, back?.get("folderCols")); assertEquals("Accent", back?.get("folderTone"))
         main { L.openMenu(y, L.rectOf(y.id)!!) }; shot("own-folder-8-menu"); main { L.closeMenu(true); L.openSettings("fold:" + y.id) }; nap(1200); shot("own-folder-9-page"); main { L.closeAll(); L.openSettings("folders") }; nap(1200); shot("own-folder-10-all"); main { L.closeAll(); L.set("folderIcon", 80) }; shot("own-folder-11-small"); main { L.home.take(y.id); assertFalse("gone with its folder", "f:" + y.id in Store.world.json().getJSONObject("custom").keys().asSequence()) } }
+    /** Every detail of every effect changes the icon, and the ones of another effect don't. */
+    @Test fun y_effectsInDetail() { fresh(); val app = main { Apps.all.first { it.user == Apps.me && !L.isSelf(it.key) }.key }; main { L.home.pages.clear(); L.home.pages += Page(Apps.all.filter { it.user == Apps.me }.take(12).map { Item.app(it.key) }.toMutableList()); Store.changed() }
+        fun draw(m: Map<String, Any>): IntArray { val b = Icons.make(main { Icons.look(app, null, { k -> m[k] ?: DEFAULTS.getValue(k) }) }, 144).asAndroidBitmap(); return IntArray(144 * 144).also { b.getPixels(it, 0, 144, 0, 0, 144, 144) } }
+        val from = ICON.indexOfFirst { it.id == "fxC" } + 1; val rows = ICON.drop(from).filter { it.stored }; assertTrue(rows.size > 25); val seen = HashSet<String>()
+        for (fx in FX.drop(1)) { val base = mapOf<String, Any>("fx" to fx); val plain = draw(base); assertTrue(fx, plain.any { it != 0 })
+            for (r in rows) { val get: Get = { k -> base[k] ?: DEFAULTS.getValue(k) }; val picks = rows.filter { it.kind == Kind.CHOICE && "Your color" in it.opts }.associate { it.id to "Your color" as Any }
+                val v: Any = when (r.kind) { Kind.SLIDER -> if (r.def == r.max) r.min + 5 else r.max.let { if (it == 360) 45 else it }; Kind.TOGGLE -> true; Kind.COLOR -> "#13f08a"; else -> r.opts.last() }
+                if (r.on!!(get)) { assertFalse("${r.label} does nothing", plain.contentEquals(draw(base + (r.id to v)))); seen += r.id } else if (r.kind == Kind.COLOR && r.on!!.invoke { k -> base[k] ?: picks[k] ?: DEFAULTS.getValue(k) }) { val all = base + picks; assertFalse("${r.label} does nothing", draw(all).contentEquals(draw(all + (r.id to v)))); seen += r.id } else assertTrue("${r.label} belongs to another effect", plain.contentEquals(draw(base + (r.id to v)))) } }
+        assertEquals("every detail was tried", rows.map { it.id }.toSet(), seen)
+        val looks = listOf(mapOf("fx" to "3D", "deepTone" to "Your color", "deepC" to "#7a2be0", "deepSize" to 160), mapOf("fx" to "3D", "deepTone" to "From the icon", "deepTurn" to 135, "deepEdge" to 0), mapOf("fx" to "Neon", "neonGlow" to 200, "neonEdge" to 0, "neonBack" to "Your color"), mapOf("fx" to "Bubble", "bubTone" to "Your color", "bubTurn" to -40),
+            mapOf("fx" to "Long shadow", "longTone" to "Your color", "longFade" to true, "longTurn" to 225), mapOf("fx" to "Sticker", "stickTone" to "Your color", "stickSize" to 180), mapOf("fx" to "Two tones", "duoDark" to "Your color", "duoLight" to "Your color", "fxAmt" to 100), mapOf("fx" to "Pixels", "dotColors" to "27", "dotGap" to 15, "dotRound" to 50))
+        looks.forEachIndexed { i, m -> main { Store.assign(m, emptyMap()); Store.put("phoneWall", "No") }; nap(1100); shot("effect-${i + 1}") }; main { Store.assign(looks[0], emptyMap()); Store.put("phoneWall", "No"); L.openSettings("icons", "deepSize") }; nap(1600); shot("effect-9-page"); main { L.closeAll() } }
     /** An app that is being installed, as a store would do it. */
     @Test fun j_installing() { fresh(); val a = main { L.home.pages[0].items.first { it.isApp && !L.isSelf(it.app) }.app }; val b = main { L.home.dock.last { it.isApp }.app }; val f = main { Item.folder("Apps", listOf(a, b).map { Item.app(it) }).also { L.home.pages[0].items.add(it); Store.changed() } }; assertTrue(f.isFolder)
         main { Installs.show(a.substringBefore('/'), .3f, true); Installs.show(b.substringBefore('/'), .3f) }; nap(300); main { assertNull("an app that can be opened has no sign", Installs.of(a.substringBefore('/'))); assertNull(Installs.of(b.substringBefore('/'))); assertNull(Installs.word(a.substringBefore('/'))) }
