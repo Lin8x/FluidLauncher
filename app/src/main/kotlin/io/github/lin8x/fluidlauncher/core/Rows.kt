@@ -172,14 +172,17 @@ val SECTIONS: List<Sec> = listOf(
         G("On the home screen"),
         C("folderLook", "Preview", "Grid of 9", listOf("Grid of 9", "Grid of 4", "Stack", "Fan", "Row", "First app"), "What you see before opening it.", ""),
         C("folderShape", "Shape", "Same as icons", listOf("Same as icons") + SHAPES.keys, "", ""),
+        N("folderIcon", "Folder size", 100, 60, 130, "%", "A large folder keeps the size of its spot.", "bigger smaller icon"),
         N("folderFill", "Preview size", 100, 60, 130, "%", "", "padding"),
         C("folderTone", "Color", "Light", listOf("Light", "Dark", "Accent", "Your color"), "", "background tint"),
         K("folderC", "Your folder color", "#3c5a2e") { g -> g("folderTone") == "Your color" },
         N("folderGlass", "Opacity", 34, 0, 100, "%", "", "opacity transparency"),
         N("folderBorder", "Border", 0, 0, 8, "", "", "outline"),
         G("When open"),
-        C("folderCols", "Apps across", 3, listOf(2, 3, 4, 5, 6), "", ""),
-        C("folderRows", "Rows before it scrolls", 3, listOf(2, 3, 4, 5), "", ""),
+        C("folderGrid", "Grid", "Always the same", listOf("Always the same", "Fits its apps"), "Always the same keeps your columns and rows, however many apps are inside. Fits its apps grows and shrinks with them.", "columns rows auto adjust size 3x3"),
+        C("folderCols", "Columns", 3, listOf(2, 3, 4, 5, 6), "", "apps across") { g -> g("folderGrid") == "Always the same" },
+        C("folderRows", "Rows", 3, listOf(2, 3, 4, 5), "More apps go on the next page.", "apps down scroll") { g -> g("folderGrid") == "Always the same" },
+        N("folderSize", "Size when open", 100, 70, 130, "%", "As far as the screen has room.", "bigger smaller panel"),
         N("panelRadius", "Corner radius", 38, 0, 60, "", "", "round"),
         N("panelAlpha", "Opacity", 27, 5, 100, "%", "", ""),
         T("folderTitle", "Show the name", true, "", ""),
@@ -391,12 +394,17 @@ val ICON_KEYS = ICON.filter { it.stored }.map { it.id }
 val GROUPS = listOf(listOf("styles", "appearance", "animations"), listOf("home", "icons", "labels", "dock", "folders", "widgets", "badges"),
     listOf("library", "search", "gestures"), listOf("locks", "decoy", "privacy", "perms"), listOf("access", "backup", "changed", "about"))
 
+/** What a single folder can have of its own: everything about folders but how they behave. */
+val FOLD_ROWS: List<Row> by lazy { section("folders").rows.takeWhile { it.kind != Kind.HEAD || it.label != "Behavior" } }
+val FOLD_KEYS: Set<String> by lazy { FOLD_ROWS.filter { it.stored }.map { it.id }.toSet() }
+
 fun section(id: String): Sec = SECTIONS.first { it.id == id }
 
 /** The page a page belongs under, or null for the top ones. */
 fun parentOf(page: String): String? = when {
     page.startsWith("anim:") -> "animations"
     page.startsWith("app:") -> "oneapp"
+    page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
     page == "lockapps" -> "locks"
     page == "decoyapps" -> "decoy"

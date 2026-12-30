@@ -26,25 +26,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.lin8x.fluidlauncher.*
 import io.github.lin8x.fluidlauncher.core.*
-import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
 /** Where an open folder and the icons in it go. */
-private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
-    private val inT = Launcher.inT
-    val c = Store.int("folderCols"); private val top = if (g.short) 2 else Store.int("folderRows"); private val rows = min(top, max(1, ceil(n / c.toFloat()).toInt())); val per = c * top; val pages = max(1, ceil(n / per.toFloat()).toInt())
-    val cell = min(g.icon * 1.55f, min((g.W - 60) / c, g.H * (if (g.short) .62f else .6f) / max(rows, 2))); val ic = min(g.icon, cell * if (Store.on("folderNames")) .66f else .8f)
-    val w = cell * c + 26; val h = cell * max(rows, if (pop) 1 else min(c, if (g.short) 2 else min(3, top))) + 30
+private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo, own: Get) {
+    private val inT = Launcher.inT; private val size = own("folderSize") as Int / 100f; private val side = if (size > 1) 36 else 60
+    private val grid = Folds.of(n, own("folderGrid") == "Fits its apps", own("folderCols") as Int, own("folderRows") as Int, ((g.W - side) / (g.icon * 1.3f)).toInt().coerceIn(3, 6), g.short); val c = grid.cols; val per = grid.per; val pages = grid.pages; val names = own("folderNames") as Boolean
+    val cell = min(g.icon * 1.55f * size, min((g.W - side) / c, g.H * (if (g.short) .62f else .6f) / max(grid.rows, 2))); val ic = min(g.icon * size, cell * if (names) .66f else .8f)
+    val w = cell * c + 26; val h = cell * grid.rows + 30
     val x = if (pop) (r.cx - w / 2).coerceIn(10f, max(10f, g.W - w - 10)) else (g.W - w) / 2; val y = if (pop) (r.cy - h / 2).coerceIn(inT + 60, max(inT + 60, g.H - h - 30)) else max(if (g.short) inT + 40 else 110f, (g.H - h) / 2)
-    val names = Store.on("folderNames"); val gap = g.labelGap; val label = g.labelSize * ic / g.icon; private val lh = if (names) gap + label * 1.28f else 0f
+    val gap = g.labelGap; val label = g.labelSize * ic / g.icon; private val lh = if (names) gap + label * 1.28f else 0f
     fun face(i: Int): Box4 { val k = i % per; return Box4(13 + (k % c) * cell + (cell - ic) / 2, 15 + (k / c) * cell + (cell - ic - lh) / 2, ic, ic) }
     val nameY = if (pop) y - 44 else if (g.short) inT + 2 else max(max(54f, g.top - 6), y - 66)
 }
 
 @Composable fun FolderView() {
-    val L = Launcher; val it = L.folder ?: return; val g = L.geo; Store.rev; val style = L.folderStyle; val pop = style == "Popup window"; val from = L.folderFrom; val items = it.items.toList(); val f = remember(items.size, pop, g, Store.int("folderCols"), Store.int("folderRows"), Store.on("folderNames")) { FoldGeo(items.size, pop, from, g) }
-    val pager = rememberPagerState { f.pages }; val kind = Store.str("folderTone"); val a = Store.int("panelAlpha") / 100f; val shape = round(Store.int("panelRadius")); val pane = if (pop) Pal.Pane(Pal.frost, Pal.t) else if (kind == "Light" && Theme.dark) Pal.pane(min(1f, a + .2f), Box4(f.x, f.y, f.w, f.h), Behind.left(), Color(44, 47, 58), true) else Pal.pane(a, Box4(f.x, f.y, f.w, f.h), Behind.left(), tone(kind, Store.str("folderC")), true, null, 9f); val bg = pane.fill; val ink = if (pop || Store.str("labelColor") == "Automatic") pane.ink else labelColor()
+    val L = Launcher; val it = L.folder ?: return; val g = L.geo; Store.rev; val style = L.folderStyle; val pop = style == "Popup window"; val from = L.folderFrom; val items = it.items.toList(); val own = L.ofFolder(it); val f = remember(items.size, pop, g, from.takeIf { pop }, FOLD_KEYS.map(own)) { FoldGeo(items.size, pop, from, g, own) }
+    val pager = rememberPagerState { f.pages }; val kind = own("folderTone").toString(); val a = (own("panelAlpha") as Int) / 100f; val shape = round((own("panelRadius") as Int)); val pane = if (pop) Pal.Pane(Pal.frost, Pal.t) else if (kind == "Light" && Theme.dark) Pal.pane(min(1f, a + .2f), Box4(f.x, f.y, f.w, f.h), Behind.left(), Color(44, 47, 58), true) else Pal.pane(a, Box4(f.x, f.y, f.w, f.h), Behind.left(), tone(kind, own("folderC").toString()), true, null, 9f); val bg = pane.fill; val ink = if (pop || Store.str("labelColor") == "Automatic") pane.ink else labelColor()
     L.folderBox = Box4(f.x, f.y, f.w, f.h)
     val rects = HashMap<String, Box4>(); items.forEachIndexed { i, x -> if (i / f.per == pager.currentPage) rects[x.id] = f.face(i).move(f.x, f.y) }; SideEffect { L.folderRects.clear(); L.folderRects.putAll(rects) }; DisposableEffect(Unit) { onDispose { L.folderRects.clear() } }
     Box(Modifier.fillMaxSize()) {
@@ -55,13 +54,13 @@ private class FoldGeo(n: Int, val pop: Boolean, r: Box4, g: Geo) {
                 "Slide up" -> translationY = q * g.H * d; "Unfold" -> { cameraDistance = 900 * d / 72; rotationX = q * -100 * min(1f, k); alpha = smooth(p * 2) }
                 else -> { alpha = p.coerceIn(0f, 1f); scaleX = 1 - q * .08f * k; scaleY = scaleX }
             }
-        }.then(if (pop) Modifier.halo(.3f, Store.int("panelRadius").toFloat(), 40f, 16f).frost(shape, bg) else Modifier.clip(shape).background(bg).border(.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .4f), Color.White.copy(alpha = .06f))), shape))) {
+        }.then(if (pop) Modifier.halo(.3f, (own("panelRadius") as Int).toFloat(), 40f, 16f).frost(shape, bg) else Modifier.clip(shape).background(bg).border(.8.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = .4f), Color.White.copy(alpha = .06f))), shape))) {
             HorizontalPager(pager, Modifier.fillMaxSize(), userScrollEnabled = f.pages > 1 && L.D == null) { pg ->
                 Box(Modifier.fillMaxSize()) { for (i in pg * f.per until min(items.size, (pg + 1) * f.per)) items.getOrNull(i)?.let { x -> key(x.id) { FoldItem(x, i, pg, f, from, style, pop, ink) } } }
             }
             if (f.pages > 1) Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 9.dp), Arrangement.spacedBy(7.dp)) { repeat(f.pages) { i -> Box(Modifier.size(6.dp).clip(round(6)).background(ink.copy(alpha = if (i == pager.currentPage) 1f else .45f))) } }
         }
-        if (Store.on("folderTitle")) NameField(it, f.nameY, pop)
+        if (own("folderTitle") as Boolean) NameField(it, f.nameY, pop)
     }
 }
 

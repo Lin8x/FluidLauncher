@@ -209,8 +209,11 @@ object Launcher {
     var folderFrom by mutableStateOf(Box4(0f, 0f, 60f, 60f)); var folderStyle by mutableStateOf(""); private set
     val fP = UiSpring(0f); var folderOut by mutableStateOf(false); private set
     var nameFolder by mutableStateOf(false)
-    fun openFolder(it: Item) { if (folder === it && !folderOut) return; closeMenu(); Buzz.tick(6); folderFrom = rectOf(it.id) ?: Box4(W / 2 - 30, H / 2 - 30, 60f, 60f); folderStyle = st("folder"); folder = it; folderOut = false; fP.set(0f); fP.go(1f, "folder") }
-    fun closeFolder() { val f = folder ?: return; if (folderOut) return; rectOf(f.id)?.let { folderFrom = it }; folderOut = true; nameFolder = false; fP.go(0f, "folder") { if (folder === f && folderOut) { folder = null; folderOut = false } } }
+    /** Settings as one folder has them. */
+    fun ofFolder(it: Item): Get { val c = custom("f:" + it.id); return { k -> c[k] ?: Store.get(k) } }
+    private fun closed(it: Item) = rectOf(it.id)?.let { r -> val k = if (it.big) 1f else ofFolder(it)("folderIcon") as Int / 100f; Box4(r.cx - r.w * k / 2, r.cy - r.h * k / 2, r.w * k, r.h * k) }
+    fun openFolder(it: Item) { if (folder === it && !folderOut) return; closeMenu(); folderFrom = closed(it) ?: Box4(W / 2 - 30, H / 2 - 30, 60f, 60f); folderStyle = st("folder"); folder = it; folderOut = false; fP.set(0f); fP.go(1f, "folder") }
+    fun closeFolder() { val f = folder ?: return; if (folderOut) return; closed(f)?.let { folderFrom = it }; folderOut = true; nameFolder = false; fP.go(0f, "folder") { if (folder === f && folderOut) { folder = null; folderOut = false } } }
 
     val sP = UiSpring(0f); var search by mutableStateOf(false); private set; var query by mutableStateOf("")
     /** True while the field should have the keyboard. */

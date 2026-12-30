@@ -39,7 +39,7 @@ private fun entries(m: MenuAt): List<Entry> {
         if (L.isSelf(k)) a += Entry(t("Animations"), "sparkles") { L.openSettings("animations") } else if (s.isEmpty()) a += open else for (x in s) a += Entry((x.shortLabel ?: x.longLabel ?: "").toString(), "zap") { if (!Apps.open(x, null, null)) L.toast(t("%s couldn't be opened", name)) }
         a += Entry(t("App info"), "info") { Apps.info(app) }
     }
-    if (it.isFolder) { a += Entry(t("Rename"), "pencil") { L.openFolder(it); L.main.postDelayed({ L.nameFolder = true }, (420 * slow).toLong()) }; a += Entry(if (it.big) t("Normal size") else t("Large folder"), "layout-grid") { L.snap(); it.big = !it.big; if (it.big && Store.on("free")) L.fit(it); Store.changed() } }
+    if (it.isFolder) { a += Entry(t("Customize folder"), "palette") { L.closeFolder(); L.openSettings("fold:" + it.id) }; a += Entry(t("Rename"), "pencil") { L.openFolder(it); L.main.postDelayed({ L.nameFolder = true }, (420 * slow).toLong()) }; a += Entry(if (it.big) t("Normal size") else t("Large folder"), "layout-grid") { L.snap(); it.big = !it.big; if (it.big && Store.on("free")) L.fit(it); Store.changed() } }
     if (it.isWidget) {
         val w = it.now; if (Widgets.waiting(w)) a += Entry(t("Turn on"), "plug") { Touch.wake(it) } else if (Widgets.canChange(w)) a += Entry(t("Widget settings"), "settings") { L.act?.let { x -> Widgets.change(x, w) } }
         if (w == "photos") a += Entry(t("Choose a photo"), "image") { L.act?.pickPhoto { f -> Store.remember(Widgets.mk("photo"), f) } }; if (w == "weather") a += Entry(t("Change the place"), "map-pin") { L.openSheet("city") }; if (w == "glance") a += Entry(t("Change what it shows"), "type") { L.openSettings("widgets", "glance") }

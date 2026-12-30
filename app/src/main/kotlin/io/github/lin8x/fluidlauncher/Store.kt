@@ -28,7 +28,7 @@ class World(var home: Home = Home()) {
     }
 
     fun json(): JSONObject = JSONObject().put("home", home.json()).put("hidden", JSONArray(hidden)).put("recent", JSONArray(recent))
-        .put("used", JSONObject(used as Map<*, *>)).put("custom", JSONObject(custom.mapValues { JSONObject(it.value) } as Map<*, *>))
+        .put("used", JSONObject(used as Map<*, *>)).put("custom", JSONObject(custom.filterKeys { !it.startsWith("f:") || home.where(it.drop(2)) != null }.mapValues { JSONObject(it.value) } as Map<*, *>))
 
     companion object {
         private val OWN_LOOK = listOf("pack", "look", "tintHue", "tintSat", "iconShadow")
@@ -42,7 +42,7 @@ class World(var home: Home = Home()) {
             val v = o.get(k)
             when {
                 k == "size" -> (v as? Number)?.toInt()?.coerceIn(50, 150)?.let { k to it }
-                k in ICON_KEYS || k in OWN_LOOK -> clean(k, v)?.let { k to it }
+                k in ICON_KEYS || k in OWN_LOOK || k in FOLD_KEYS -> clean(k, v)?.let { k to it }
                 k == "noLabel" || k == "noBadge" -> (v as? Boolean)?.let { k to it }
                 k in OWN -> (v as? String)?.takeIf { it.length <= 300 }?.let { k to it }
                 else -> null

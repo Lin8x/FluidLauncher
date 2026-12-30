@@ -90,7 +90,7 @@ private fun sum(id: String): String { val s = Store::str; val g = L.geo; return 
     "styles" -> styleName()?.let { t(it) } ?: t("Your own mix"); "home" -> t("%s by %s grid", g.cols, g.rows) + ", " + n(L.n, "%s page", "%s pages")
     "labels" -> if (Store.on("labels")) t(s("labelFont")) + ", ${s("labelSize")}%" else t("Hidden")
     "icons" -> (if (s("shape") == "Custom corners") if (Store.on("eachCorner")) t("Four corners") else t("%s%% corners", s("radius")) else t(s("shape"))) + ", " + if (s("look") == "Default") t("original colors") else t(s("look")).lowercase()
-    "dock" -> if (Store.on("dock")) t("%s, up to %s apps", t(s("dockStyle")), s("dockMax")) else t("Off"); "folders" -> t("%s, %s across", t(s("folderLook")), s("folderCols"))
+    "dock" -> if (Store.on("dock")) t("%s, up to %s apps", t(s("dockStyle")), s("dockMax")) else t("Off"); "folders" -> if (s("folderGrid") == "Fits its apps") t("%s, fits its apps", t(s("folderLook"))) else t("%s, %s x %s", t(s("folderLook")), s("folderCols"), s("folderRows"))
     "library" -> when (s("library")) { "Off" -> t("Off"); "Both" -> t("Last page and swipe up"); else -> t(s("libLook")) + ", " + t(s("library")).lowercase() }
     "search" -> listOf("sApps" to "Apps", "sPeople" to "People", "sSettings" to "Settings", "sCalc" to "Calculator", "sWeb" to "Web").filter { Store.on(it.first) }.joinToString(", ") { t(it.second) }.ifEmpty { t("Nothing turned on") }
     "widgets" -> { val c = L.home.pages.sumOf { p -> p.items.count { it.isWidget } }; if (c == 0) t("None yet") else t("%s on your home screen", c) }
@@ -113,22 +113,22 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
 
 // ---------- a page ----------
 @Composable private fun SetPage(page: String, base: Boolean) {
-    val cat = if (page.startsWith("anim:")) CAT[page.drop(5)] else null; val app = if (page.startsWith("app:")) page.drop(4) else null; val s = if (cat == null && app == null) section(page) else null; val asks = Locks.asks(page)
-    val title = cat?.let { t(it.name) } ?: app?.let { L.nameOf(it) } ?: t(s!!.name); val at = remember(page) { L.navRow.takeIf { L.nav.lastOrNull() == page } }
-    val can = !asks && when { app != null -> app in Store.world.custom.also { Store.rev }; cat != null -> cat.id in Store.anim; page == "animations" -> Store.anim.isNotEmpty() || s!!.rows.any { All.own(it) }; else -> s!!.rows.any { All.own(it) } }
+    val cat = if (page.startsWith("anim:")) CAT[page.drop(5)] else null; val app = if (page.startsWith("app:")) page.drop(4) else null; val fold = if (page.startsWith("fold:")) "f:" + page.drop(5) else null; val s = if (cat == null && app == null && fold == null) section(page) else null; val asks = Locks.asks(page)
+    val title = cat?.let { t(it.name) } ?: app?.let { L.nameOf(it) } ?: fold?.let { k -> Store.rev; L.home.where(k.drop(2))?.let { it.list[it.i].name } ?: t("Folder") } ?: t(s!!.name); val at = remember(page) { L.navRow.takeIf { L.nav.lastOrNull() == page } }
+    val can = !asks && when { app != null || fold != null -> (app ?: fold) in Store.world.custom.also { Store.rev }; cat != null -> cat.id in Store.anim; page == "animations" -> Store.anim.isNotEmpty() || s!!.rows.any { All.own(it) }; else -> s!!.rows.any { All.own(it) } }
     Column(Modifier.fillMaxSize().padding(top = (L.geo.top - 14).coerceAtLeast(4f).dp).imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (base) 18.dp else 6.dp, end = 14.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
             if (!base) IconBtn("chevron-left", t("Back"), gl = 24.dp) { if (!L.backInSettings()) L.topWin?.close() }
             Tx(title, 23f, Modifier.weight(1f).semantics { heading() }, 700, lines = 2)
             if (can) Quiet(t("Reset")) { resetPage(page, title) }
         }
-        val showPv = !asks && !L.geo.short && Ts.all < 1.4f && (app != null || s != null && s.preview.isNotEmpty())
-        if (showPv) Preview(app, s?.preview.orEmpty())
+        val showPv = !asks && !L.geo.short && Ts.all < 1.4f && (app != null || fold != null || s != null && s.preview.isNotEmpty())
+        if (showPv) Preview(app, fold ?: s?.preview.orEmpty())
         if (asks) { AskPin(title); return@Column }
         if (page == "oneapp" || page == "lockapps" || page == "decoyapps") { AppList(page); return@Column }
         val sc = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, (L.inB + 40).dp)) {
-            when { app != null -> AppPage(app); cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }
+            when { app != null -> AppPage(app); fold != null -> { Note(t("Starts with the look of all your folders. What you change here is only for this one.")); Cards(FOLD_ROWS, remember(fold) { One(fold) }) }; cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }
                 page == "packs" -> PacksPage(); page == "perms" -> PermsPage(); page == "changed" -> ChangedPage(); page == "locks" -> { LocksPage(); if (Locks.hasPin) Cards(s!!.rows, All, at, false) }
                 page == "decoy" -> { DecoyPage(); if (Locks.hasDecoy) { Cards(s!!.rows, All, at, false); Note(t("The phone's own Settings app still lists every installed app. No launcher can change that."), Modifier.padding(6.dp, 14.dp)) } }
                 else -> Cards(s!!.rows, All, at) }
@@ -138,7 +138,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
 
 private fun resetPage(page: String, title: String) {
     when {
-        page.startsWith("app:") -> { val k = page.drop(4); val was = Store.world.custom[k]; Store.world.custom.remove(k); Store.changed(); L.toast(t("Back to the look of your other icons")) { if (was != null) { Store.world.custom[k] = was; Store.changed() } } }
+        page.startsWith("app:") || page.startsWith("fold:") -> { val app = page.startsWith("app:"); val k = if (app) page.drop(4) else "f:" + page.drop(5); val was = Store.world.custom[k]; Store.world.custom.remove(k); Store.changed(); L.toast(if (app) t("Back to the look of your other icons") else t("Back to the look of your other folders")) { if (was != null) { Store.world.custom[k] = was; Store.changed() } } }
         page.startsWith("anim:") -> { val was = Store.anim; Store.setAnims(was - page.drop(5)); L.toast(t("%s reset", title)) { Store.setAnims(was) } }
         else -> { val ids = section(page).rows.map { it.id }; swapAll(Store.set.filterKeys { it !in ids }, if (page == "animations") emptyMap() else Store.anim, t("%s reset", title)) }
     }

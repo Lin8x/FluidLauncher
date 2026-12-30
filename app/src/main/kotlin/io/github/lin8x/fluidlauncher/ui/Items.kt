@@ -69,17 +69,18 @@ fun shineOf(b: Float) = if (b == 1f) null else if (b < 1) ColorFilter.lighting(C
 @Composable fun OwnIcon(size: Float, m: Modifier = Modifier) { val c = androidx.compose.ui.platform.LocalContext.current; val px = (size * Launcher.den).toInt().coerceIn(48, 640); val b = remember(px) { LauncherIcon.own(c, LauncherIcon.current(c), px) }; androidx.compose.foundation.Image(b, null, m.size(size.dp)) }
 @Composable fun SelfIcon(size: Float) { val k = Apps.all.firstOrNull { Launcher.isSelf(it.key) }?.key; if (k != null) AppIcon(k, size, shadow = false) else OwnIcon(size) }
 
-fun folderColor(): Color { val a = Store.int("folderGlass") / 100f; val kind = Store.str("folderTone"); return if (kind == "Light" && Theme.dark) Color(200, 205, 220).copy(alpha = a * .75f) else tone(kind, Store.str("folderC")).copy(alpha = a) }
+fun folderColor(g: Get = Store.get): Color { val a = g("folderGlass") as Int / 100f; val kind = g("folderTone") as String; return if (kind == "Light" && Theme.dark) Color(200, 205, 220).copy(alpha = a * .75f) else tone(kind, g("folderC") as String).copy(alpha = a) }
 
 /** A closed folder: its shape with small icons in it. */
 @Composable fun FolderTile(it: Item, w: Float, h: Float, m: Modifier = Modifier) {
-    val look = Store.str("folderLook"); val shape = Store.str("folderShape"); val path = remember(shape, if (shape == "Same as icons") shapePath(Store.get) else "") { androidx.compose.ui.graphics.vector.PathParser().parsePathString(if (shape == "Same as icons") shapePath(Store.get) else SHAPES[shape] ?: SHAPES.getValue("Smooth")).toPath() }
-    val c = folderColor(); val line = Store.int("folderBorder"); val shine = LocalShine.current; val r = Store.int("widgetRadius")
-    Box(m.size(w.dp, h.dp).drawBehind {
+    val g = Launcher.ofFolder(it); val own = if (it.big) 1f else (g("folderIcon") as Int) / 100f
+    val look = g("folderLook").toString(); val shape = g("folderShape").toString(); val path = remember(shape, if (shape == "Same as icons") shapePath(Store.get) else "") { androidx.compose.ui.graphics.vector.PathParser().parsePathString(if (shape == "Same as icons") shapePath(Store.get) else SHAPES[shape] ?: SHAPES.getValue("Smooth")).toPath() }
+    val c = folderColor(g); val line = (g("folderBorder") as Int); val shine = LocalShine.current; val r = Store.int("widgetRadius")
+    Box(m.size(w.dp, h.dp).then(if (own == 1f) Modifier else Modifier.graphicsLayer { scaleX = own; scaleY = own; compositingStrategy = CompositingStrategy.ModulateAlpha }).drawBehind {
         val f = shineOf(shine()); if (it.big) { drawRoundRect(c, cornerRadius = CornerRadius(r.dp.toPx()), colorFilter = f); if (line > 0) drawRoundRect(Color.White, cornerRadius = CornerRadius(r.dp.toPx()), style = Stroke(line * w / 100 * density)) }
         else scale(size.width / 100, size.height / 100, Offset.Zero) { drawPath(path, c, colorFilter = f); if (line > 0) clipPath(path) { drawPath(path, Color.White, style = Stroke(line * 2f)) } }
     }) {
-        val fill = Store.int("folderFill") / 100f; val n = if (it.big) 3 else when (look) { "Grid of 9" -> 3; "Grid of 4" -> 2; "Row" -> 3; else -> 1 }; val items = it.items
+        val fill = (g("folderFill") as Int) / 100f; val n = if (it.big) 3 else when (look) { "Grid of 9" -> 3; "Grid of 4" -> 2; "Row" -> 3; else -> 1 }; val items = it.items
         if (!it.big && (look == "Stack" || look == "Fan")) {
             val s = min(w, h) * .72f * fill; val i0 = s * .76f; val x0 = (w - i0) / 2; val y0 = (h - i0) / 2
             val at = if (look == "Stack") listOf(listOf(-.14f, .12f, 1f, 0f), listOf(.04f, -.02f, .94f, 0f), listOf(.2f, -.14f, .88f, 0f)) else listOf(listOf(-.22f, .06f, 1f, -18f), listOf(0f, -.08f, 1f, 0f), listOf(.22f, .06f, 1f, 18f))

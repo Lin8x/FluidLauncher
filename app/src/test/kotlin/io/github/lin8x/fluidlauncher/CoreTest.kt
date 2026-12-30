@@ -174,6 +174,12 @@ class CoreTest {
         assertNull("another profile", Heal.to("c.d/c.d.Main@10", have)); assertNull("not on the phone", Heal.to("x.y/x.y.Main", have)); assertNull("a shortcut", Heal.to("s:a.b|gone", have)); assertNull("longer name", Heal.to("a/a.Main", have))
         assertEquals(mapOf("c.d/c.d.Was" to "c.d/c.d.Main"), Heal.moves(listOf("c.d/c.d.Was", "c.d/c.d.Main", "x.y/z"), have))
     }
+    @Test fun `a folder keeps its grid or fits its apps`() {
+        fun of(n: Int, fits: Boolean, short: Boolean = false) = Folds.of(n, fits, 3, 3, 4, short).let { Triple(it.cols, it.rows, it.pages) }
+        for (n in listOf(0, 1, 9)) assertEquals(Triple(3, 3, 1), of(n, false)); assertEquals("the next page", Triple(3, 3, 2), of(10, false)); assertEquals(Triple(3, 2, 2), of(9, false, true))
+        assertEquals(Triple(2, 1, 1), of(1, true)); assertEquals(Triple(2, 2, 1), of(4, true)); assertEquals(Triple(3, 2, 1), of(5, true)); assertEquals(Triple(3, 3, 1), of(9, true)); assertEquals(Triple(4, 3, 1), of(12, true)); assertEquals(Triple(4, 5, 2), of(21, true)); assertEquals("wider when it's low", Triple(4, 2, 1), of(8, true, true))
+        assertTrue("folderGrid" in FOLD_KEYS && "folderSize" in FOLD_KEYS && "folderTap" !in FOLD_KEYS)
+    }
     @Test fun `only updates that keep moving show`() {
         val a = Moves(.1f); assertFalse("one nudge", a.at(0, .15f)); assertFalse("the same again", a.at(1000, .15f)); assertFalse("another a minute later", a.at(60_000, .2f)); assertFalse(a.at(120_000, .3f))
         val b = Moves(0f); b.at(0, .01f); b.at(300, .02f); assertTrue("a real one", b.at(600, .05f)); assertTrue(b.quiet < 20_000); b.at(900, .85f); assertTrue("installing says little", b.quiet > 60_000)

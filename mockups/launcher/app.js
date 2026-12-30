@@ -259,8 +259,10 @@
   const fP = new Value(0, drawFolder);
   function openFolder(it) {
     E.fold.classList.toggle("nonm", !S.folderNames); E.fold.classList.toggle("nott", !S.folderTitle);
-    if (R.folder && R.folder.it === it) return; closeMenu(); const el = els.get(it.id), src = $(".ico", el), r = restRect(src), pop = Motion.style("folder") === "Popup window"; haptic(6);
-    const c = S.folderCols, rows = Math.min(G.short ? 2 : S.folderRows, Math.max(1, Math.ceil(it.items.length / c))), per = c * (G.short ? 2 : S.folderRows), cell = Math.min(G.icon * 1.55, (G.W - 60) / c, (G.H * (G.short ? .62 : .6)) / Math.max(rows, 2)), w = cell * c + 26, hh = cell * Math.max(rows, pop ? 1 : Math.min(c, G.short ? 2 : Math.min(3, S.folderRows))) + 30;
+    if (R.folder && R.folder.it === it) return; closeMenu(); const el = els.get(it.id), src = $(".ico", el), r = restRect(src), pop = Motion.style("folder") === "Popup window";
+    const n = it.items.length, fit = S.folderGrid === "Fits its apps", k = S.folderSize / 100, side = k > 1 ? 36 : 60, most = Math.max(3, Math.min(6, Math.floor((G.W - side) / (G.icon * 1.3)))), top = G.short ? 2 : 5; let c = S.folderCols, rows = G.short ? Math.min(2, S.folderRows) : S.folderRows;
+    if (fit) { c = Math.min(most, Math.max(2, Math.ceil(Math.sqrt(n)))); while (c < most && c * top < n) c++; rows = Math.min(top, Math.max(1, Math.ceil(n / c))); }
+    const per = c * rows, cell = Math.min(G.icon * 1.55 * k, (G.W - side) / c, (G.H * (G.short ? .62 : .6)) / Math.max(rows, 2)), w = cell * c + 26, hh = cell * rows + 30;
     const pages = Math.ceil(it.items.length / per); E.fold.innerHTML = `<div class="fscrim"></div><input class="fname" value="${esc(it.name)}" aria-label="Folder name" maxlength="24"><div class="fpan" style="width:${w}px;height:${hh}px;--cell:${cell}px;--fc:${c}"><div class="fgrid">${Array.from({ length: pages }, () => `<div class="fpg"></div>`).join("")}</div>${pages > 1 ? `<div class="fdots">${"<i></i>".repeat(pages)}</div>` : ""}</div>`;
     const pan = $(".fpan", E.fold); let x = (G.W - w) / 2, y = Math.max(G.short ? 44 : 110, (G.H - hh) / 2); if (pop) { x = clamp(r.x + r.w / 2 - w / 2, 10, G.W - w - 10); y = clamp(r.y + r.h / 2 - hh / 2, 60, G.H - hh - 30); } pan.style.left = x + "px"; pan.style.top = y + "px";
     const nm = $(".fname", E.fold); nm.style.top = (pop ? y - 44 : G.short ? 6 : Math.max(54, y - 66)) + "px"; nm.onchange = () => { it.name = nm.value.trim() || "Folder"; render(); }; nm.onkeydown = (e) => { if (e.key === "Enter") nm.blur(); e.stopPropagation(); };
