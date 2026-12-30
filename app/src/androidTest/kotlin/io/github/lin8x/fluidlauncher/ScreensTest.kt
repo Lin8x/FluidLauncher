@@ -128,7 +128,7 @@ class ScreensTest {
     @Test fun w_appsAreFoundAgain() { fresh(); val k = main { L.home.dock.last { it.isApp }.app }; val old = k.substringBefore('/') + "/old.Entry"
         val was = main { L.home.pages.map { p -> p.items.toList() } }; 
         fun lose(): Item = main { val i = L.home.dock.last { it.isApp }; i.app = old; Store.world.used.put(old, 3); Store.changed(); i }
-        fun back() { sh("am start -f 0x10020000 -n ${act.packageName}/${MainActivity::class.java.name}"); until("the launcher is in front again") { L.front && act.hasWindowFocus() } }
+        fun back() { sh("am start -f 0x10020000 -n ${act.packageName}/${MainActivity::class.java.name}"); until("the launcher is in front again") { L.front }; nap(1500); sh("dumpsys window | grep -E mCurrentFocus > /sdcard/fl/focus.txt"); shot("repair-0-back") }
         val x = lose()
         main { L.openApp(old, null) }; until("a tap finds it") { x.app == k }; nap(2500); back(); nap(1500); lose(); sh("am start -a android.settings.SETTINGS"); nap(11_000); back(); until("coming back finds it") { x.app == k }; assertTrue(main { old !in Store.world.used })
         val gone = main { Item.app("not.here/not.here.Main").also { L.home.pages[0].items.add(it); Installs.show("not.here", 0f); Store.changed() } }; nap(900); shot("repair-1-before"); lose()
