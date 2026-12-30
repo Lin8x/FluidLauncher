@@ -220,4 +220,14 @@ class ScreensTest {
             play("Lemon", 0xfffff27a, 0xffffffff); play("Paper", 0xffffffff, 0xff111111); main { Store.put("musicArt", false) }; nap(1200); shot("music-off")
         } finally { main { s.release() }; sh("cmd notification disallow_listener $me") }
     }
+    /** Six full pages, turned with a finger. Writes down how long the app itself worked on each frame. */
+    @Test fun v_pagesTurnSmoothly() { fresh()
+        main { val apps = Apps.all.map { it.key }; var n = 0; L.home.pages.clear(); repeat(6) { p -> L.home.pages += Page(((if (p == 2) listOf(Item.widget("weather", "M"), Item.widget("calendar", "S"), Item.widget("clock", "S")) else emptyList()) + List(if (p == 2) 8 else 20) { Item.app(apps[n++ % apps.size]) }).toMutableList()) }; Store.changed(); L.goPage(0) }; nap(4000)
+        val all = java.util.Collections.synchronizedList(ArrayList<Double>()); val t = android.os.HandlerThread("frames").apply { start() }
+        val see = android.view.Window.OnFrameMetricsAvailableListener { _, m, _ -> all += listOf(android.view.FrameMetrics.INPUT_HANDLING_DURATION, android.view.FrameMetrics.ANIMATION_DURATION, android.view.FrameMetrics.LAYOUT_MEASURE_DURATION, android.view.FrameMetrics.DRAW_DURATION).sumOf { m.getMetric(it) } / 1e6 }
+        val (w, h) = main { L.W * L.den to L.H * L.den }; val out = StringBuilder(); fun turn(to: Int) { val a = (w * if (to > 0) .85 else .15).toInt(); sh("input swipe $a ${(h * .5).toInt()} ${w.toInt() - a} ${(h * .5).toInt()} 160"); nap(1100) }
+        fun round(name: String) { all.clear(); main { act.window.addOnFrameMetricsAvailableListener(see, android.os.Handler(t.looper)) }; repeat(5) { turn(1) }; assertEquals("on the last page", 5, main { L.page() }); repeat(5) { turn(-1) }; main { act.window.removeOnFrameMetricsAvailableListener(see) }
+            val l = all.toList().sorted(); out.append("$name: ${l.size} frames, half under %.1f ms, 95%% under %.1f ms, slowest %.1f ms, over 8 ms: %d, over 16 ms: %d\n".format(l[l.size / 2], l[l.size * 95 / 100], l.last(), l.count { it > 8 }, l.count { it > 16 })) }
+        round("first time"); round("again"); t.quitSafely(); android.util.Log.i("FluidLauncher", "pages: $out"); java.io.File(act.getExternalFilesDir(null), "pages.txt").writeText(out.toString()); sh("cp ${act.getExternalFilesDir(null)}/pages.txt /sdcard/fl/pages.txt")
+    }
 }
