@@ -126,7 +126,9 @@ class ScreensTest {
     }
     /** An app that changed its entry is found again, by itself, by a tap and with the button, and a missing one stays where it is. */
     @Test fun w_appsAreFoundAgain() { fresh(); val k = main { L.home.dock.last { it.isApp }.app }; val old = k.substringBefore('/') + "/old.Entry"
-        val was = main { L.home.pages.map { p -> p.items.toList() } }; fun lose(): Item = main { L.home.dock.last { it.isApp }.also { it.app = old; Store.world.used[old] = 3; Store.changed() } }; val x = lose()
+        val was = main { L.home.pages.map { p -> p.items.toList() } }; 
+        fun lose(): Item = main { val i = L.home.dock.last { it.isApp }; i.app = old; Store.world.used.put(old, 3); Store.changed(); i }
+        val x = lose()
         main { L.openApp(old, null) }; until("a tap finds it") { x.app == k }; nap(2500); sh("input keyevent HOME"); nap(1500); lose(); sh("am start -a android.settings.SETTINGS"); nap(11_000); sh("input keyevent HOME"); until("coming back finds it") { x.app == k }; assertTrue(main { old !in Store.world.used })
         val gone = main { Item.app("not.here/not.here.Main").also { L.home.pages[0].items.add(it); Installs.show("not.here", 0f); Store.changed() } }; nap(900); shot("repair-1-before"); lose()
         main { L.openSettings("about") }; nap(1200); shot("repair-2-button"); main { L.closeAll(); L.repair() }; until("the button finds it") { x.app == k }; nap(1500); shot("repair-3-after")

@@ -104,7 +104,7 @@ class CoreTest {
     @Test fun `PINs match only themselves`() {
         val a = Pins.make("4821", 1000); val b = Pins.make("9070", 1000)
         assertEquals(1, Pins.match("4821", a, b, 1000)); assertEquals(2, Pins.match("9070", a, b, 1000)); assertEquals(0, Pins.match("0000", a, b, 1000)); assertEquals(0, Pins.match("4821", null, null, 1000))
-        val back = Pins.Hash.of(a.toString())!!; assertEquals(1, Pins.match("4821", back, null, 1000)); assertNull(Pins.Hash.of("nonsense")); assertFalse("4821" in a.toString())
+        val back = Pins.Hash.of(a.toString())!!; assertEquals(1, Pins.match("4821", back, null, 1000)); assertNull(Pins.Hash.of("nonsense")); assertFalse("482190736154" in Pins.make("482190736154", 1000).toString())
         assertNotEquals(a.toString(), Pins.make("4821", 1000).toString())
     }
     @Test fun `waits grow after five misses`() {
