@@ -3,6 +3,32 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-30
+
+
+### Features
+
+- The music widget takes the colors of the cover (70b9c45)
+- Smooth pages, icons that keep their size, more for single apps, one swipe down for the phone's panel (c5cc20b)
+
+### Fixes
+
+- Livelier colors for the music widget (d0200f3)
+- A quick page swipe counts even on a slow frame (a01b8b6)
+- A swipe during a page turn counts without a known speed (f739060)
+
+### Performance
+
+- Pages move as one picture each (9a8325a)
+- Keep built pages, and drop moving them as pictures (35fde60)
+
+### Other
+
+- Measure page swipes (9aa9f4d)
+- See what a page swipe spends its time on (5ea0bf4)
+- Measure page swipes by processor time (cb03630)
+- Compare pages built ahead with pages built on the way (e3394b3)
+
 ## [0.1.5] - 2026-12-29
 
 
