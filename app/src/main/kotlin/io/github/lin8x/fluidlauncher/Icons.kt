@@ -109,13 +109,15 @@ object Icons {
 
     private fun name(k: Look, slot: String) = Apps.by[k.app]?.let { slot + "_" + looks(k) + "_" + h(it.stamp + "|" + IconPacks.stamp(k.pack) + "|" + Build.FINGERPRINT) }
     /** Keeps an icon that was already drawn for something else, like a preview in the settings. Not on the main thread. */
-    fun keep(k: Look, px: Int, pic: ImageBitmap) { val slot = slot(k, px); val name = name(k, slot) ?: return; if (kept[slot] != name && waiting[slot]?.first != name) keep(slot, name, pic.asAndroidBitmap()) }
+    fun keep(k: Look, px: Int, pic: ImageBitmap) { val slot = slot(k, px); val name = name(k, slot) ?: return; if (there(slot, name)) return; if (waiting[slot]?.first != name) keep(slot, name, pic.asAndroidBitmap()) }
+    /** True when this look is on the phone already. Another one that still waits to be written was only tried out, and must not take its place. */
+    private fun there(slot: String, name: String) = (kept[slot] == name).also { if (it) waiting.remove(slot) }
 
     /** [home] is for icons as they are on the home screen, which are worth keeping. */
     fun make(k: Look, px: Int, home: Boolean = false): ImageBitmap {
         val id = k.key + "@" + px; cache.get(id)?.let { return it }
         val slot = slot(k, px); val name = if (home) name(k, slot) else null
-        if (name != null && kept[slot] == name) read(name)?.let { b -> b.prepareToDraw(); return b.asImageBitmap().also { cache.put(id, it) } }
+        if (name != null && there(slot, name)) read(name)?.let { b -> b.prepareToDraw(); return b.asImageBitmap().also { cache.put(id, it) } }
         // A stand-in is never kept: it would stay after the app is known, because the name it is kept under is the same.
         val p = parts(k)
         val b = try { draw(k, px, p) } catch (e: Exception) { Log.w(TAG, "can't draw an icon", e); Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888) }
