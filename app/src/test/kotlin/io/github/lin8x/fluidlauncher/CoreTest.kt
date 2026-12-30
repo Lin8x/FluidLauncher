@@ -163,9 +163,9 @@ class CoreTest {
         for (c in listOf(0xffffff00, 0xffffffff, 0xff00ffff, 0xff000000, 0xffff80c0, 0xff80ff80, 0xff101080)) { val t = of(c to 100)!!; for (x in listOf(t.first, t.second)) assertTrue("white reads well on it", Clear.contrast(1f, lum(x)) >= 4.5f) }
     }
     @Test fun `quick page swipes all count`() {
-        assertEquals("a flick", 1, Motion.turn(0, .05f, 2f, 1f)); assertEquals("the same the other way", -1, Motion.turn(0, -.05f, -2f, 1f))
-        assertEquals("a second flick before the first has landed", 2, Motion.turn(1, .8f, 2f, 1f)); assertEquals(1, Motion.turn(2, 2.2f, -2f, 1f)); assertEquals("back on the way", 1, Motion.turn(2, 1.3f, -2f, 1f))
-        assertEquals("let go early", 0, Motion.turn(0, .3f, .1f, 1f)); assertEquals("let go late", 1, Motion.turn(0, .6f, 0f, 1f)); assertEquals("never two at once", 1, Motion.turn(0, 1.9f, .3f, 1f))
+        assertEquals("a flick", 1, Motion.turn(0, 0f, .05f, 2f, 1f)); assertEquals("the same the other way", -1, Motion.turn(0, 0f, -.05f, -2f, 1f))
+        assertEquals("a second flick before the first has landed", 2, Motion.turn(1, .7f, .8f, 2f, 1f)); assertEquals(1, Motion.turn(2, 2.3f, 2.2f, -2f, 1f)); assertEquals("back on the way", 1, Motion.turn(2, 1.4f, 1.3f, -2f, 1f))
+        assertEquals("let go early", 0, Motion.turn(0, 0f, .3f, .1f, 1f)); assertEquals("let go late", 1, Motion.turn(0, 0f, .6f, 0f, 1f)); assertEquals("no speed known, and the page before was still moving", 3, Motion.turn(2, 1.3f, 2f, 0f, 1f)); assertEquals(0, Motion.turn(1, 1.7f, 1f, 0f, 1f)); assertEquals("held on the way and let go", 1, Motion.turn(2, 1.4f, 1.3f, 0f, 1f)); assertEquals("never two at once", 1, Motion.turn(0, 0f, 1.9f, .3f, 1f))
     }
     @Test fun `only updates that keep moving show`() {
         val a = Moves(.1f); assertFalse("one nudge", a.at(0, .15f)); assertFalse("the same again", a.at(1000, .15f)); assertFalse("another a minute later", a.at(60_000, .2f)); assertFalse(a.at(120_000, .3f))

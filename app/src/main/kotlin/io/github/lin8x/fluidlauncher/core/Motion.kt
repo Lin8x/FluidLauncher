@@ -71,8 +71,9 @@ class Move(val off: Boolean, val r: Double, val z: Double, val delay: Double = 0
 
 /** Every movement in the launcher goes through here, so the Animations settings can change any of it. */
 object Motion {
-    /** The page to go to when the finger lets go at [x]. [from] is the page it was on or on its way to, so quick swipes one after another all count. */
-    fun turn(from: Int, x: Float, v: Float, s: Float): Int = if (kotlin.math.abs(v) > .55f / s) (if (v > 0) from + 1 else from - 1) else (x + v * .22f * s).let { kotlin.math.floor(it + .5f).toInt() }.coerceIn(from - 1, from + 1)
+    /** The page to go to when the finger lets go at [x]. [from] is the page it was on or on its way to, so quick swipes one after another all count.
+     * [start] is where the pages were when the finger took them: more than half a screen from there turns the page, even if they were still moving. */
+    fun turn(from: Int, start: Float, x: Float, v: Float, s: Float): Int = if (kotlin.math.abs(v) > .55f / s) (if (v > 0) from + 1 else from - 1) else if (kotlin.math.abs(x - start) > .5f) (if (x > start) from + 1 else from - 1) else (x + v * .22f * s).let { kotlin.math.floor(it + .5f).toInt() }.coerceIn(from - 1, from + 1)
     fun move(cat: String, g: Get, anim: Map<String, Anim>, reduced: Boolean): Move {
         val c = CAT.getValue(cat); val o = anim[cat] ?: Anim()
         if (reduced || !o.on) return Move(true, .01, 1.0)

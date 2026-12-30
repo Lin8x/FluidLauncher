@@ -188,7 +188,7 @@ object Touch {
         T = null; dockAt = null; t.hold?.let { L.main.removeCallbacks(it) }; press(t, false); if (c.uptimeMillis - t.t > 90) { t.vx = 0f; t.vy = 0f }
         val dx = t.x - t.x0; val dy = t.y - t.y0; val tap = !cancel && hypot(dx, dy) < 10; val H = L.geo.H; if (t.mine) c.consume()
         when (t.kind) {
-            "page" -> { val s = Store.int("swipe") / 100f; val v = -t.vx / L.geo.W; if (cancel) L.goPage(L.pos.to.roundToInt()) /* Android took the finger for its own gesture. */ else L.goPage(Motion.turn(L.pos.to.roundToInt(), L.pos.x, v, s), v) }
+            "page" -> { val s = Store.int("swipe") / 100f; val v = -t.vx / L.geo.W; if (cancel) L.goPage(L.pos.to.roundToInt()) /* Android took the finger for its own gesture. */ else L.goPage(Motion.turn(L.pos.to.roundToInt(), t.start, L.pos.x, v, s), v) }
             // The whole way counts, from where the finger went down: on a slow frame a quick swipe is only noticed near its end.
             "pull" -> if (!cancel && (L.sP.x > .45f || t.sgn * dy > FAR && t.sgn * t.vy > -200 || t.sgn * t.vy > 500)) { Buzz.tick(6); L.openSearch((t.sgn * t.vy / (H * .3f)).coerceIn(-4f, 8f)) } else L.closeSearch()
             "lift" -> if (!cancel && (L.dP.x > .3f || t.sgn * dy > H * .25f || t.sgn * t.vy > 450)) L.openDrawer((t.sgn * t.vy / H).coerceIn(0f, 5f)) else L.closeDrawer()
