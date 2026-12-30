@@ -112,7 +112,7 @@ object Behind {
 @Composable private fun HomeLayer() {
     val L = Launcher; val g = L.geo; val n = L.n
     // Building a page takes longer than a frame, so the pages next to this one are built while nothing moves, and then stay.
-    var kept by remember { mutableStateOf(emptySet<Int>()) }; val at by remember { derivedStateOf { (0 until L.n).minByOrNull { abs(L.dist(it)) } ?: 0 } }; val reach = if (L.edit) 1 else if (Theme.lowRam) 1 else 3
+    var kept by remember { mutableStateOf(emptySet<Int>()) }; val at by remember { derivedStateOf { (0 until L.n).minByOrNull { abs(L.dist(it)) } ?: 0 } }; val reach = if (L.edit || Theme.lowRam) min(1, L.ahead) else L.ahead
     val need by remember { derivedStateOf { (0 until L.n).filter { abs(L.dist(it)) < 1.02f || it == L.page() } } }; val shown = (0 until n).filter { it in need || it in kept && abs(L.apart(it, at)) <= reach + 1 }
     LaunchedEffect(at, n, reach, Apps.ready) { if (!Apps.ready) return@LaunchedEffect; for (r in 1..reach) for (i in (0 until n).filter { abs(L.apart(it, at)) == r }) if (i !in kept) { L.still(); kept = kept + i; withFrameNanos { } }
         L.still(); kept = kept.filter { it < n && abs(L.apart(it, at)) <= reach + 1 }.toSet() }

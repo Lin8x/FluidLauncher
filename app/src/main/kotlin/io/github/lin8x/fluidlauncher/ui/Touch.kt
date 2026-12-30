@@ -62,7 +62,9 @@ object Touch {
         if (e.type == PointerEventType.Exit) dockAt = null
         for (c in e.changes) {
             val x = c.position.x / den; val y = c.position.y / den
-            when { c.changedToDownIgnoreConsumed() -> down(c, x, y, e.buttons.isSecondaryPressed && c.type == PointerType.Mouse); c.pressed -> move(c, x, y); c.previousPressed -> up(c, x, y, c.isConsumed) }
+            when { c.changedToDownIgnoreConsumed() -> down(c, x, y, e.buttons.isSecondaryPressed && c.type == PointerType.Mouse); c.pressed -> move(c, x, y); c.previousPressed -> {
+                // On a slow frame a quick swipe can end before its last steps were seen. Where the finger lifts still counts.
+                val gone = c.isConsumed; T?.let { t -> if (!gone && t.id == c.id.value && hypot(x - t.x, y - t.y) > 1) move(c, x, y) }; up(c, x, y, gone) } }
         }
     }
     private fun hover(x: Float, y: Float) { val b = L.geo.dockBox; dockAt = if (L.geo.hasDock && plain() && b.has(x, y)) (if (L.geo.side) y else x) else null }
@@ -164,7 +166,7 @@ object Touch {
         if (it != null && L.edit && t.mouse && t.side) { t.kind = "sdrag"; L.startDrag(it, t.x0, t.y0); L.moveSide(t.x, t.y); return }
         if (it != null && L.edit && t.mouse) { t.kind = "drag"; L.startDrag(it, t.x0, t.y0); L.moveDrag(t.x, t.y, t.vx); return }
         t.sx = t.x; t.sy = t.y; val sys = it != null && it.isWidget && Widgets.isSys(it.now) && !L.edit && Widgets.scrolls(it.now)
-        if (abs(dx) > abs(dy)) { t.kind = "page"; t.start = L.pos.x; L.showDots() } else if (t.side || sys) { t.kind = "done"; t.mine = false }
+        if (abs(dx) > abs(dy)) { t.kind = "page"; t.start = L.pos.x; if (abs(dx) > 20) t.sx = t.x0 + sign(dx) * 9; L.showDots() } else if (t.side || sys) { t.kind = "done"; t.mine = false }
         else if (it != null && it.isWidget && it.w.size > 1) t.kind = "stack" else if (it != null && dy < 0 && (upOf(it) != "Nothing" || it.isFolder && Store.str("folderTap") == "Open first app")) t.kind = "iconup"
         else {
             val g = if (dy > 0) L.downAt(t.x0) else Store.str("gUp"); t.g = g; t.sgn = sign(dy); t.kind = if (L.edit) "done" else if (g == "Search") "pull" else if (g == "All apps" && (Store.str("library") != "Last page" || Store.on("loop"))) "lift" else "vert"
