@@ -80,12 +80,14 @@ object IconPacks {
 
     /** The picture a pack has for an app, or null. */
     fun drawable(pack: String, a: App): Drawable? = when {
-        a.shortcut != null -> null
+        // A web app has no entry of its own, so its name decides.
+        a.shortcut != null || a.pkg.startsWith("org.chromium.webapk") -> named(pack, a)?.let { picture(pack, it) }
         pack.startsWith("p:") -> filter(pack.drop(2))[a.pkg + "/" + a.cls]?.let { picture(pack, it) }
         pack.startsWith("o:") -> own(pack.drop(2))?.let { o -> (o.given[a.key] ?: o.names[norm(a.label)] ?: o.names[norm(a.pkg)] ?: o.names[norm(a.pkg.substringAfterLast('.'))])?.let { picture(pack, it) } }
         else -> null
     }
-    fun has(pack: String, a: App): Boolean = if (pack.startsWith("p:")) a.pkg + "/" + a.cls in filter(pack.drop(2)) else own(pack.drop(2))?.let { o -> a.key in o.given || norm(a.label) in o.names || norm(a.pkg) in o.names || norm(a.pkg.substringAfterLast('.')) in o.names } == true
+    private fun named(pack: String, a: App): String? { val n = norm(a.label); return if (n.length < 3) null else if (pack.startsWith("p:")) filter(pack.drop(2)).values.firstOrNull { norm(it) == n } else if (pack.startsWith("o:")) own(pack.drop(2))?.let { it.given[a.key] ?: it.names[n] } else null }
+    fun has(pack: String, a: App): Boolean = if (a.shortcut != null || a.pkg.startsWith("org.chromium.webapk")) named(pack, a) != null else if (pack.startsWith("p:")) a.pkg + "/" + a.cls in filter(pack.drop(2)) else own(pack.drop(2))?.let { o -> a.key in o.given || norm(a.label) in o.names || norm(a.pkg) in o.names || norm(a.pkg.substringAfterLast('.')) in o.names } == true
 
     fun picture(pack: String, name: String): Drawable? = try {
         if (pack.startsWith("p:")) { val r = c.packageManager.getResourcesForApplication(pack.drop(2)); val id = r.getIdentifier(name, "drawable", pack.drop(2)).takeIf { it != 0 } ?: r.getIdentifier(name, "mipmap", pack.drop(2)); if (id == 0) null else r.getDrawableForDensity(id, 640, null) }

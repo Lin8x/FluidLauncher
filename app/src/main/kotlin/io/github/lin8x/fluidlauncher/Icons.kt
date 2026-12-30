@@ -133,14 +133,34 @@ object Icons {
         val real = its != null; val d = its ?: c.packageManager.defaultActivityIcon
         val a = Apps.by[k.app]; val robot = its != null && !packed && k.photo == null && a != null && a.shortcut == null && robot(d)
         if (robot && blank.add(a!!.key + a.stamp)) Handler(Looper.getMainLooper()).postDelayed({ Apps.refresh(a.pkg) }, 3000)
-        if (d is AdaptiveIconDrawable) return Parts(d, real = real, robot = robot)
+        val how = k.g("tune"); val styled = k.look != "Default" || k.pack in DRAWN || !packed && STYLE.any { k.g(it) != DEFAULTS[it] }
+        if (d is AdaptiveIconDrawable) {
+            val web = a != null && (a.shortcut != null || a.pkg.startsWith("org.chromium.webapk"))
+            val one = k.look in ONE || k.g("fx") == "Neon" || k.pack in DRAWN
+            if (!packed && (styled || web && how != "Off") && !(one && Build.VERSION.SDK_INT >= 33 && d.monochrome != null)) whole(d, web)?.let { return Parts(null, d, it, real, robot) }
+            return Parts(d, real = real, robot = robot)
+        }
         // A style goes for every icon, so it needs the drawing on its own, also when a pack made it.
-        val how = k.g("tune"); val fits = how == "Every icon" || how == "Only missing" && !packed || k.look != "Default" || k.g("fx") == "Neon"
+        val fits = how == "Every icon" || how == "Only missing" && !packed || styled || k.g("fx") == "Neon"
         return Parts(null, d, if (fits) Fit.of(pixels(d), k.g("tuneBg") as String) else null, real, robot)
     }
+    private val DRAWN = listOf("Pastel", "Line", "Ink"); private val ONE = listOf("Clear", "Tinted", "Themed"); private val STYLE = listOf("fx", "iconBg", "artColor", "artSize", "artX", "artY", "artTurn")
+    /**
+     * Web apps, and some other apps, hand over one finished picture as the top layer, with nothing behind it that shows. A style has
+     * nothing to work on then, so the picture is taken apart like any other. Null for an icon that comes in real layers.
+     */
+    private fun whole(d: AdaptiveIconDrawable, web: Boolean): Fit? {
+        val n = Fit.N; val top = d.foreground ?: return null; val p = grab(n) { layer(it, top, n) }
+        if (p.count { it ushr 24 > 200 } > n * n * .985) return Fit.of(grab(n) { cv -> d.background?.let { layer(cv, it, n) }; layer(cv, top, n) })
+        // A web app's own tile, put small on a white one.
+        return if (web) Fit.of(p)?.takeIf { it.kind != Fit.Kind.CUTOUT && minOf(it.box[2], it.box[3]) > n * .5 } else null
+    }
+    /** Other icons for the tests, because an emulator has no web apps. */
+    @androidx.annotation.VisibleForTesting @Volatile var stand: Map<String, Drawable> = emptyMap()
+
     /** True for an app whose own icon is a plain picture, the kind that has to be fitted. Not on the main thread. */
     fun loose(a: App) = runCatching { own(a).let { it != null && it !is AdaptiveIconDrawable } }.getOrDefault(false)
-    private fun own(a: App): Drawable? = if (a.shortcut != null) Apps.shortcutIcon(a.shortcut, dpi) else a.info?.getIcon(dpi)
+    private fun own(a: App): Drawable? = stand[a.key] ?: if (a.shortcut != null) Apps.shortcutIcon(a.shortcut, dpi) else a.info?.getIcon(dpi)
 
     /** A picture someone gave to an app: a file of their own, or "pack id|name" out of an icon pack. */
     fun picture(s: String): Drawable? = if ('|' in s) IconPacks.picture(s.substringBefore('|'), s.substringAfter('|')) else File(Pics.dir, s).takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.path) }?.let { BitmapDrawable(c.resources, it) }
@@ -312,7 +332,7 @@ object Icons {
             if (gap == 0f && round == 0f) cv.drawBitmap(small, null, android.graphics.RectF(0f, 0f, 100f, 100f), Paint().apply { isFilterBitmap = false; isAntiAlias = false })
             else { val u = 100f / m; val w = u * (1 - gap); val o = (u - w) / 2; val dot = Paint(Paint.ANTI_ALIAS_FLAG); for (i in dots.indices) if (dots[i] ushr 24 > 0) { dot.color = dots[i]; val x = i % m * u + o; val y = i / m * u + o; cv.drawRoundRect(x, y, x + w, y + w, w * round, w * round, dot) } }
         }
-        if (k.lock) mark(cv, "lock", 0xf0202228.toInt()) else if ('@' in k.app) mark(cv, "briefcase", 0xff2f6fe0.toInt())
+        if (k.lock) mark(cv, "lock", 0xf0202228.toInt()) else if ('@' in k.app && !k.app.startsWith("s:")) mark(cv, "briefcase", 0xff2f6fe0.toInt())
         return out
     }
     /** A small sign in the corner: locked, or from a work profile. */
