@@ -77,9 +77,6 @@ object Launcher {
     fun apart(i: Int, from: Int): Int { val d = i - from; if (!Store.on("loop")) return d; val c = hi - lo + 1; return d - (d / c.toFloat()).roundToInt() * c }
     /** How many pages on each side are built ahead. Only tests change it. */
     var ahead = 3
-    var asPicture = true
-    /** Whether the screen is on its way from one page to another. */
-    fun between() = pos.x.let { abs(it - it.roundToInt()) > .001f }
     /** Waits until no page moves and no finger is down. */
     suspend fun still() { var calm = 0; while (calm < 6) { androidx.compose.runtime.withFrameNanos { }; calm = if (pos.busy || Touch.down) 0 else calm + 1 } }
     /** How much the widgets page or the last page with all apps shows. */

@@ -112,10 +112,10 @@ object Behind {
 @Composable private fun HomeLayer() {
     val L = Launcher; val g = L.geo; val n = L.n
     // Building a page takes longer than a frame, so the pages next to this one are built while nothing moves, and then stay.
-    var kept by remember { mutableStateOf(emptySet<Int>()) }; val at by remember { derivedStateOf { (0 until L.n).minByOrNull { abs(L.dist(it)) } ?: 0 } }; val reach = if (L.edit || Theme.lowRam) min(1, L.ahead) else L.ahead
-    val need by remember { derivedStateOf { (0 until L.n).filter { abs(L.dist(it)) < 1.02f || it == L.page() } } }; val shown = (0 until n).filter { it in need || it in kept && abs(L.apart(it, at)) <= reach + 1 }
-    LaunchedEffect(at, n, reach, Apps.ready) { if (!Apps.ready) return@LaunchedEffect; for (r in 1..reach) for (i in (0 until n).filter { abs(L.apart(it, at)) == r }) if (i !in kept) { L.still(); kept = kept + i; withFrameNanos { } }
-        L.still(); kept = kept.filter { it < n && abs(L.apart(it, at)) <= reach + 1 }.toSet() }
+    var kept by remember { mutableStateOf(emptySet<Int>()) }; val at by remember { derivedStateOf { (0 until L.n).minByOrNull { abs(L.dist(it)) } ?: 0 } }; val reach = if (L.edit || Theme.lowRam) min(1, L.ahead) else L.ahead; val stay = if (L.edit || Theme.lowRam || L.ahead == 0 || n > 9) reach + 1 else n
+    val need by remember { derivedStateOf { (0 until L.n).filter { abs(L.dist(it)) < 1.02f || it == L.page() } } }; val shown = (0 until n).filter { it in need || it in kept && abs(L.apart(it, at)) <= stay }
+    LaunchedEffect(at, n, reach, stay, Apps.ready) { if (!Apps.ready) return@LaunchedEffect; for (r in 1..reach) for (i in (0 until n).filter { abs(L.apart(it, at)) == r }) if (i !in kept) { L.still(); kept = kept + i; withFrameNanos { } }
+        L.still(); kept = kept.filter { it < n && abs(L.apart(it, at)) <= stay }.toSet() }
     val gone by remember { derivedStateOf { Behind.show() < .01f } }; val covered by remember { derivedStateOf { L.wins.any { !it.closing && it.p.x > .999f && it.m.x > .999f } } }
     EditPulse()
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (gone || covered || L.bare && false) 0f else Behind.show(); compositingStrategy = CompositingStrategy.ModulateAlpha }.then(if (gone || covered) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -157,13 +157,8 @@ object Behind {
         }
         translationX = x * p; translationY += (lerp(g.rest, g.raised, up.x) - g.top) * p
     }.then(if (L.place != null) Modifier.drawBehind { drawRoundRect(Color.White.copy(alpha = .55f), size = Size(g.aw.dp.toPx(), g.ah.dp.toPx()), cornerRadius = CornerRadius(24.dp.toPx()), style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f)))) } else Modifier)) {
-        // While pages move, each one is drawn once and then only its picture moves. Painting every icon, shadow and name again on each frame is too slow.
-        // The picture is a little larger than the page, so nothing at its edges is cut off.
-        val pw = if (g.side) g.aw else W - g.mx * 2; val ph = max(1f, g.H - g.top); val out = 24f
-        Box(Modifier.requiredSize((pw + out * 2).dp, (ph + out * 2).dp).graphicsLayer { compositingStrategy = if (L.asPicture && L.between() && abs(L.dist(i)) < 1.02f && !L.edit) CompositingStrategy.Offscreen else CompositingStrategy.ModulateAlpha }) { Box(Modifier.offset(out.dp, out.dp).size(pw.dp, ph.dp)) {
         for (c in v.cells) key(c.item.id) { HomeItem(c.item, i, c.c * g.cw, c.r * g.ch, c.w * g.cw, c.h * g.ch, g.face(c.item, c.w, c.h), g, c, style) }
         if (v.cells.isEmpty() && L.n == 1 && Apps.ready && !L.edit) Column(Modifier.width(g.aw.dp).padding(top = (g.ah * .36f).dp, start = 24.dp, end = 24.dp), Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) { Tx(t("No apps on this page yet"), 19f, w = 700, c = labelColor(), align = TextAlign.Center, shadow = labelShade()); Tx(t("Touch and hold anywhere to add widgets, or swipe up for All apps."), 15f, c = labelColor(), align = TextAlign.Center, shadow = labelShade()) }
-        } }
     }
 }
 
