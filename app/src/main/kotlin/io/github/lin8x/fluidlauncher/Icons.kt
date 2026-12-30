@@ -215,7 +215,7 @@ object Icons {
             k.look == "Clear" -> -1
             k.pack == "Ink" -> 0xff1d1d1f.toInt()
             k.pack == "Line" -> mix(if (lum(main) < .4f) mix(main, -1, .4f) else main, -1, .15f)
-            k.look == "Dark" && bg == null -> if (p.fit != null) p.fit.onDark else if (fgFit != null && grey(fgFit.main)) (if (grey(main)) 0xffe9ebef.toInt() else if (lum(main) < .45f) mix(main, -1, .4f) else main) else 0
+            k.look == "Dark" && bg == null -> if (p.fit != null && !(p.fit.kind == Fit.Kind.PLATE && grey(p.fit.main))) p.fit.onDark else if (fit != null && grey(fit.main)) (if (grey(main)) 0xffe9ebef.toInt() else if (lum(main) < .45f) mix(main, -1, .4f) else main) else 0
             k.glyph != null -> if (p.icon != null && lum(bgTone) > .8f || p.fit != null && p.fit.kind != Fit.Kind.PLATE) 0xff3a3f49.toInt() else -1
             else -> 0
         }

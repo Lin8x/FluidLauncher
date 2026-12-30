@@ -143,7 +143,8 @@ class ScreensTest {
         try { fun draw(a: App, m: Map<String, Any>): IntArray { val b = Icons.make(main { Icons.look(a.key, emptyMap(), { k -> m[k] ?: DEFAULTS.getValue(k) }) }, 144).asAndroidBitmap(); return IntArray(144 * 144).also { b.getPixels(it, 0, 144, 0, 0, 144, 144) } }
             fun same(x: IntArray, y: IntArray) = x.indices.count { i -> listOf(16, 8, 0).all { s -> kotlin.math.abs((x[i] shr s and 255) - (y[i] shr s and 255)) < 40 } } / x.size.toFloat()
             val all = FX.map { mapOf<String, Any>("fx" to it) } + (LOOKS - "Automatic" - "Default").map { mapOf<String, Any>("look" to it) } + listOf(mapOf("iconBg" to "One color"), mapOf("pack" to "Line"), mapOf("pack" to "Ink"), mapOf("artColor" to "Black"))
-            for (m in all) for (a in l.drop(1)) { val s = same(draw(l[0], m), draw(a, m)); assertTrue("$m comes out differently: $s", s > .9f) }
+            val bad = all.flatMap { m -> l.drop(1).mapIndexedNotNull { i, a -> val s = same(draw(l[0], m), draw(a, m)); if (s > .9f) null else "$m, icon ${i + 2}: $s" } }
+            assertTrue("these come out differently: $bad", bad.isEmpty())
             main { L.home.pages.clear(); L.home.pages += Page(l.map { Item.app(it.key) }.toMutableList()); Store.changed() }
             for ((i, m) in listOf(mapOf("fx" to "3D"), mapOf("fx" to "Neon"), mapOf("fx" to "Sticker"), mapOf("look" to "Themed")).withIndex()) { main { Store.assign(m, emptyMap()); Store.put("phoneWall", "No") }; nap(1200); shot("web-${i + 1}") }
         } finally { Icons.stand = emptyMap(); Thread { Icons.wipe() }.start() } }
