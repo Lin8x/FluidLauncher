@@ -3,6 +3,26 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-30
+
+
+### Features
+
+- folders: Fixed or fitting grid, sizes, and looks for a single folder (d8a4fde)
+- icons: Details for every effect (a2a301f)
+
+### Fixes
+
+- Find apps again, and no download signs on apps that open (8e77bef)
+- A syntax error in the bubble effect (9a0514f)
+- icons: A look that was only tried out no longer replaces the kept icon (df052cd)
+
+### Other
+
+- A PIN check that can't fail by chance, and a syntax error (cf93045)
+- Come back to the launcher without it being the home app (32ec4bb)
+- Don't wait for the window's focus after coming back (c9d55a9)
+
 ## [0.1.6] - 2026-12-30
 
 
