@@ -292,8 +292,11 @@ fun useStyle(set: Map<String, Any>, anim: Map<String, Anim>, say: String?, place
 // ---------- one app ----------
 private val LIKED = "heart star house music camera phone mail map-pin book-open gamepad-2 rocket leaf sun moon zap flame cat dog bird car plane bike utensils palette briefcase".split(" ")
 private val SKIP = Regex("^(chevron|arrow|circle-|x$|check$|git-|shield-|star-half|ellipsis|copy|trash|minus$|plus$)")
-private val APP_ROWS: List<Row> = ICON.map { if (it.id == "shape") Row(it.kind, it.id, it.label, it.def, it.opts, help = "Starts with the look of all your icons. What you change here is only for this app.") else it } + listOf(
-    Row(Kind.HEAD, "", "Style"), Row(Kind.FACES, "look", "Style", "Default", LOOKS - "Automatic"), Row(Kind.CHOICE, "pack", "Icon pack", SAME, listOf(SAME) + PACKS, help = "Take just this icon from another pack.", menu = true),
+private val FX_AT = ICON.indexOfFirst { it.id == "fx" } - 1
+private val APP_ROWS: List<Row> = listOf(Row(Kind.HEAD, "", "Style"), Row(Kind.FACES, "look", "Style", "Default", LOOKS - "Automatic", help = "Starts with the look of all your icons. What you change here is only for this app."),
+    Row(Kind.SLIDER, "tintHue", "Tint color", 38, min = 0, max = 360, unit = "hue") { g -> g("look") == "Tinted" }, Row(Kind.SLIDER, "tintSat", "Tint strength", 85, min = 0, max = 100, unit = "%") { g -> g("look") == "Tinted" },
+    Row(Kind.CHOICE, "pack", "Icon pack", SAME, listOf(SAME) + PACKS, help = "Take just this icon from another pack.", menu = true)) + ICON.drop(FX_AT) + listOf(
+    Row(Kind.HEAD, "", "Size"), Row(Kind.SLIDER, "size", "Icon size", 100, min = 50, max = 150, unit = "%", help = "Only this app, on top of the size of all icons."), Row(Kind.SLIDER, "iconShadow", "Shadow", 20, min = 0, max = 100, unit = "%")) + ICON.take(FX_AT) + listOf(
     Row(Kind.HEAD, "", "Name and badge"), Row(Kind.TOGGLE, "noLabel", "Hide its name", false), Row(Kind.TOGGLE, "noBadge", "No badge", false),
     Row(Kind.HEAD, "", "Gestures"), Row(Kind.CHOICE, "up", "Swipe up on it", SAME, listOf(SAME, "Nothing", "Open its menu", "Edit icon", "Search") + ACTS.drop(2), menu = true), Row(Kind.CHOICE, "anim", "Opens with", SAME, listOf(SAME) + CAT.getValue("open").styles, menu = true))
 

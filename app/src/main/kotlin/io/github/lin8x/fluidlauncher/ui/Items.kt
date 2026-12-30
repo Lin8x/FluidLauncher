@@ -45,10 +45,11 @@ private val sameLook = object : SnapshotMutationPolicy<Look> { override fun equi
     val app1 = Apps.by[app]; val load = Installs.of(app1?.pkg ?: app.removePrefix("s:").substringBefore('/').substringBefore('|'), app1?.user ?: Apps.me); val away = remember(app1) { app1 != null && Installs.archived(app1) }
     // While an app is missing its last picture stays, and until the apps have been read there is the one from last time.
     val ready = Apps.ready; LaunchedEffect(look.key, px, list, ready) { if (app1 == null && look.photo == null) { if (pic == null) pic = withContext(Icons.pool) { Icons.saved(look, px) }; if (pic != null || !ready) return@LaunchedEffect }; val had = Icons.cached(look.key + "@" + px); if (had != null) { pic = had; withContext(Icons.pool) { Icons.keep(look, px, had) } } else pic = withContext(Icons.pool) { Icons.make(look, px, true) } }
-    val g = look.g; val strength = if (!shadow || Theme.plain || g("iconBg") == "None") 0 else Store.int("iconShadow"); val soft = Store.int("shadowBlur"); val dist = Store.int("shadowDist") / 100f
+    val g = look.g; val strength = if (!shadow || Theme.plain || g("iconBg") == "None") 0 else Launcher.custom(app)["iconShadow"] as? Int ?: Store.int("iconShadow"); val soft = Store.int("shadowBlur"); val dist = Store.int("shadowDist") / 100f
     val sh = remember(strength, soft, look.key, px) { if (strength == 0) null else Icons.shadow(shapePath(g), soft, strength, px) }; val shine = LocalShine.current
     val veil = follow(load != null || away, "menu"); val far = remember { UiSpring(load ?: 0f) }; LaunchedEffect(load) { far.go(load ?: if (far.x > 0f) 1f else 0f, mv("menu").calm(1.0)) }
-    Box(m.size(size.dp).drawWithContent { drawContent(); if (veil.x > .01f) loading(shapePath(g), veil.x.coerceIn(0f, 1f), if (away && load == null) null else far.x) }.drawBehind {
+    val own = (Launcher.custom(app)["size"] as? Int ?: 100) / 100f
+    Box(m.size(size.dp).then(if (own == 1f) Modifier else Modifier.graphicsLayer { scaleX = own; scaleY = own; compositingStrategy = CompositingStrategy.ModulateAlpha }).drawWithContent { drawContent(); if (veil.x > .01f) loading(shapePath(g), veil.x.coerceIn(0f, 1f), if (away && load == null) null else far.x) }.drawBehind {
         val w = this.size.width.roundToInt(); val p = pic ?: return@drawBehind; val b = shine()
         if (sh != null) drawImage(sh, dstOffset = IntOffset(-w / 4, (-w / 4 + w * dist).roundToInt()), dstSize = IntSize(w * 3 / 2, w * 3 / 2), filterQuality = FilterQuality.Low)
         drawImage(p, dstSize = IntSize(w, w), filterQuality = FilterQuality.Medium, colorFilter = shineOf(b))

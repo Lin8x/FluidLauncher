@@ -66,7 +66,7 @@ object Icons {
         val dark = Theme.dark; var l = (own?.get("look") ?: g("look")) as String; if (l == "Automatic") l = if (dark) "Dark" else "Default"
         val hue = Theme.hue
         return Look(app, v, l, (own?.get("pack") ?: g("pack")) as String, own?.get("glyph") as String?, own?.get("photo") as String?, dark, Theme.accent,
-            if (l == "Themed") (if (dark) hsl(hue, 80, 82) else hsl(hue, 65, 32)) else hsl(g("tintHue") as Int, g("tintSat") as Int, 68),
+            if (l == "Themed") (if (dark) hsl(hue, 80, 82) else hsl(hue, 65, 32)) else hsl((own?.get("tintHue") ?: g("tintHue")) as Int, (own?.get("tintSat") ?: g("tintSat")) as Int, 68),
             if (dark) hsl(hue, 25, 20) else hsl(hue, 70, 91), !plain && Locks.marked(app))
     }
 
@@ -162,7 +162,7 @@ object Icons {
 
         // The colors the icon came with.
         val fgPix = p.icon?.foreground?.let { f -> grab(n) { layer(it, f, n) } }; val bgTone = p.icon?.background?.let { f -> tone(grab(48) { layer(it, f, 48) }) } ?: 0
-        val fgFit = fgPix?.let { Fit.of(it, cut = true) }; val fit = p.fit ?: fgFit
+        val fgFit = fgPix?.let { Fit.layer(it) }; val fit = p.fit ?: fgFit
         val main = when { p.icon != null && (fgFit == null || grey(fgFit.main)) && bgTone != 0 && !grey(bgTone) -> bgTone; fit != null -> if (p.fit?.kind == Fit.Kind.PLATE && grey(fit.main)) fit.tile(.5f, .5f) else fit.main; else -> bgTone }
 
         val fx = g("fx") as String; val amt = (g("fxAmt") as Int) / 100f
@@ -223,7 +223,7 @@ object Icons {
         val themed = if (Build.VERSION.SDK_INT >= 33) p.icon?.monochrome else null
         when {
             k.glyph != null -> Glyphs.draw(cv, k.glyph, 24f, 24f, 52f, if (one != 0) one else -1, 2.1f)
-            one != 0 && themed != null -> { cv.saveLayer(null, tinted); cv.scale(100f / px, 100f / px); layer(cv, themed, px); cv.restore() }
+            one != 0 && themed != null -> { cv.saveLayer(null, tinted); val z = if (fgFit == null) 1f else (fgFit.span().let { if (it > .97f) .66f else it } / Fit.span(grab(n) { layer(it, themed, n) }).coerceAtLeast(.1f)).coerceIn(.6f, 2f); cv.scale(z, z, 50f, 50f); cv.scale(100f / px, 100f / px); layer(cv, themed, px); cv.restore() }
             one != 0 && fit != null && !(ac != 0 && p.fit?.kind == Fit.Kind.PICTURE) -> fitted(fit, fit.mono, tinted)
             one != 0 && p.icon != null && fgFit == null -> { val all = Fit.of(grab(n) { cc -> p.icon.background?.let { layer(cc, it, n) } }); if (all != null) fitted(all, all.mono, tinted) }
             p.icon != null -> p.icon.foreground?.let { f -> cv.scale(100f / px, 100f / px); layer(cv, f, px) }

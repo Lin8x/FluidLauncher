@@ -69,7 +69,7 @@ object All : Src() {
 
 class One(val app: String) : Src() {
     private val mine get() = Launcher.custom(app)
-    override fun get(k: String): Any = mine[k] ?: when (k) { "pack", "up", "anim" -> SAME; "noLabel", "noBadge" -> false; else -> Store.get(k) }
+    override fun get(k: String): Any = mine[k] ?: when (k) { "pack", "up", "anim" -> SAME; "noLabel", "noBadge" -> false; "size" -> 100; else -> Store.get(k) }
     override fun write(k: String, v: Any) = Launcher.change(app, k, v.takeIf { it != SAME && it != false || k !in listOf("pack", "up", "anim", "noLabel", "noBadge") })
     override fun own(r: Row) = r.id in mine
     override fun reset(r: Row) = Launcher.change(app, r.id, null)

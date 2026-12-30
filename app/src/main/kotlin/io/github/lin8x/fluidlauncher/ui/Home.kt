@@ -111,7 +111,11 @@ object Behind {
 // ---------- pages ----------
 @Composable private fun HomeLayer() {
     val L = Launcher; val g = L.geo; val n = L.n
-    val shown by remember { derivedStateOf { val p = L.pos.x; (0 until L.n).filter { abs(L.dist(it)) < 1.6f || it == L.page() }.also { p } } }
+    // Building a page takes longer than a frame, so the pages next to this one are built while nothing moves, and then stay.
+    var kept by remember { mutableStateOf(emptySet<Int>()) }; val at by remember { derivedStateOf { (0 until L.n).minByOrNull { abs(L.dist(it)) } ?: 0 } }; val reach = if (L.edit) 1 else if (Theme.lowRam) 1 else 3
+    val need by remember { derivedStateOf { (0 until L.n).filter { abs(L.dist(it)) < 1.02f || it == L.page() } } }; val shown = (0 until n).filter { it in need || it in kept && abs(L.apart(it, at)) <= reach + 1 }
+    LaunchedEffect(at, n, reach, Apps.ready) { if (!Apps.ready) return@LaunchedEffect; for (r in 1..reach) for (i in (0 until n).filter { abs(L.apart(it, at)) == r }) if (i !in kept) { L.still(); kept = kept + i; withFrameNanos { } }
+        L.still(); kept = kept.filter { it < n && abs(L.apart(it, at)) <= reach + 1 }.toSet() }
     val gone by remember { derivedStateOf { Behind.show() < .01f } }; val covered by remember { derivedStateOf { L.wins.any { !it.closing && it.p.x > .999f && it.m.x > .999f } } }
     EditPulse()
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (gone || covered || L.bare && false) 0f else Behind.show(); compositingStrategy = CompositingStrategy.ModulateAlpha }.then(if (gone || covered) Modifier.clearAndSetSemantics { } else Modifier)) {
@@ -129,6 +133,7 @@ object Behind {
 /** The page left of the first one, or right of the last. It only exists while some of it shows. */
 @Composable private fun Side(i: Int, on: Boolean, f: @Composable () -> Unit) {
     val L = Launcher; val near by remember(i, on) { derivedStateOf { on && abs(L.dist(i)) < .999f } }; var ready by remember(on) { mutableStateOf(false) }; if (near) ready = true
+    LaunchedEffect(on, Apps.ready) { if (on && Apps.ready && !Theme.lowRam) { delay(1500); L.still(); ready = true } }
     if (ready && on) Box(Modifier.fillMaxSize().graphicsLayer { val d = L.dist(i); translationX = d * size.width; alpha = if (abs(d) < 1.01f) 1f else 0f; compositingStrategy = CompositingStrategy.ModulateAlpha }.then(if (near) Modifier else Modifier.clearAndSetSemantics { })) { f() }
 }
 

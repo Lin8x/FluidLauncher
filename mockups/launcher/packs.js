@@ -37,7 +37,7 @@
     if (sum < SZ * SZ * .003) return solid < .95 && !cut ? fit(img, bgMode, true) : picture(); // A plain dot is the drawing itself.
     const main = tone.map((v) => v / sum); c.putImageData(d, 0, 0);
     // Solid drawings look bigger than thin ones, so they get a little less room. The middle sits between the box and the visual weight.
-    const gw = gx1 - gx0 + 1, gh = gy1 - gy0 + 1, dense = sum / (gw * gh), want = SZ * (dense > .75 ? .5 : dense > .45 ? .55 : .6), s = clamp(want / Math.max(gw, gh), .4, 3), ox = (gx0 + gw / 2) * .7 + mx / sum * .3, oy = (gy0 + gh / 2) * .7 + my / sum * .3;
+    const gw = gx1 - gx0 + 1, gh = gy1 - gy0 + 1, dense = sum / (gw * gh), want = SZ * (dense > .88 ? .58 : dense > .45 ? .66 : .7), s = clamp(want / Math.max(gw, gh), .4, 3), ox = (gx0 + gw / 2) * .7 + mx / sum * .3, oy = (gy0 + gh / 2) * .7 + my / sum * .3;
     const place = () => { o.clearRect(0, 0, SZ, SZ); o.imageSmoothingQuality = "high"; o.drawImage(cv, SZ / 2 - ox * s, SZ / 2 - oy * s, SZ * s, SZ * s); return out.toDataURL(); }; const fg = place();
     // One-color version for Clear, Tinted and Themed: shades inside the drawing become lighter and stronger parts.
     const flat = l2 / sum - (l1 / sum) ** 2 < .012, dark = lum(main) < .5; for (let i = 0; i < p.length; i += 4) if (p[i + 3]) { const l = (lum([p[i], p[i + 1], p[i + 2]]) - lo) / (hi - lo || 1); if (!flat) p[i + 3] *= .4 + .6 * clamp(dark ? 1 - l : l, 0, 1); p[i] = p[i + 1] = p[i + 2] = 255; } c.putImageData(d, 0, 0); const mono = place();

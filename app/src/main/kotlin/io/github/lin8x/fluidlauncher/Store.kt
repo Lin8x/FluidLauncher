@@ -23,6 +23,7 @@ class World(var home: Home = Home()) {
         .put("used", JSONObject(used as Map<*, *>)).put("custom", JSONObject(custom.mapValues { JSONObject(it.value) } as Map<*, *>))
 
     companion object {
+        private val OWN_LOOK = listOf("pack", "look", "tintHue", "tintSat", "iconShadow")
         val OWN = listOf("name", "glyph", "photo", "pack", "look", "noLabel", "noBadge", "up", "anim")
         fun of(o: JSONObject) = World(o.optJSONObject("home")?.let { Home.of(it) } ?: Home()).also { w ->
             w.hidden += o.optJSONArray("hidden").strings(); w.recent += o.optJSONArray("recent").strings().take(20)
@@ -32,7 +33,8 @@ class World(var home: Home = Home()) {
         private fun change(o: JSONObject?): Map<String, Any> = o?.keys()?.asSequence()?.mapNotNull { k ->
             val v = o.get(k)
             when {
-                k in ICON_KEYS || k == "pack" || k == "look" -> clean(k, v)?.let { k to it }
+                k == "size" -> (v as? Number)?.toInt()?.coerceIn(50, 150)?.let { k to it }
+                k in ICON_KEYS || k in OWN_LOOK -> clean(k, v)?.let { k to it }
                 k == "noLabel" || k == "noBadge" -> (v as? Boolean)?.let { k to it }
                 k in OWN -> (v as? String)?.takeIf { it.length <= 300 }?.let { k to it }
                 else -> null

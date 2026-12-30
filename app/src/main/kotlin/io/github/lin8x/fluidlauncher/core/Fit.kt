@@ -39,8 +39,15 @@ class Fit(
         return rgb(p[0].at(a, b), p[1].at(a, b), p[2].at(a, b))
     }
 
+    /** The same with the drawing left where it was and as large as it was, so a style never makes an icon smaller. */
+    private fun kept() = Fit(kind, art, mono, 1f, N / 2f, N / 2f, box, plane, flat, useMono, onDark, main)
+    /** How much of the icon the drawing takes up, from 0 to 1. */
+    fun span() = span(art) * scale
+
     companion object {
         const val N = 192
+        /** The longer side of what can be seen in a picture, from 0 to 1. */
+        fun span(p: IntArray): Float { var x0 = N; var y0 = N; var x1 = -1; var y1 = -1; for (y in 0 until N) for (x in 0 until N) if (p[y * N + x] ushr 24 > 127) { x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y) }; return if (x1 < 0) 0f else max(x1 - x0 + 1, y1 - y0 + 1) / N.toFloat() }
 
         private fun DoubleArray.at(x: Double, y: Double) = this[0] + this[1] * x + this[2] * y
         private fun rgb(r: Double, g: Double, b: Double) = (255 shl 24) or (r.roundToInt().coerceIn(0, 255) shl 16) or (g.roundToInt().coerceIn(0, 255) shl 8) or b.roundToInt().coerceIn(0, 255)
@@ -58,6 +65,9 @@ class Fit(
             doubleArrayOf(sv - a * sx - b * sy, a, b)
         }
         private fun off(p: Array<DoubleArray>, t: Dot): Double { val a = p[0].at(t.x, t.y) - t.v[0]; val b = p[1].at(t.x, t.y) - t.v[1]; val c = p[2].at(t.x, t.y) - t.v[2]; return kotlin.math.sqrt(a * a + b * b + c * c) }
+
+        /** Reads the drawing of an icon that was made for Android: only what is see-through is left out, unless it fills everything. */
+        fun layer(src: IntArray): Fit? { val f = of(src, cut = true) ?: return null; val b = f.box; return if (b[2] < N * .97 || b[3] < N * .97 || (0 until N * N).count { src[it] ushr 24 > 200 } < N * N * .95) f.kept() else of(src) }
 
         /** [src] is [N] by [N] pixels (ARGB) with the picture centered in it. Null when it's empty. */
         fun of(src: IntArray, behind: String = "Automatic", cut: Boolean = false): Fit? {
@@ -103,8 +113,9 @@ class Fit(
             // Nothing on the tile: a plain dot or bar is the drawing itself, only a plain square is a full picture.
             if (sum < N * N * .003) return if (!cut && (solid < .95 || w.toDouble() / h !in .85..1.18)) of(src, behind, true) else picture()
             val main = rgb(tone[0] / sum, tone[1] / sum, tone[2] / sum); val ml = lum(main)
-            // Solid drawings look bigger than thin ones, so they get a little less room. The middle sits between the box and the visual weight.
-            val gw = gx1 - gx0 + 1; val gh = gy1 - gy0 + 1; val dense = sum / (gw * gh); val want = N * if (dense > .75) .5 else if (dense > .45) .55 else .6
+            // Solid drawings look bigger than thin ones, so they get a little less room, as much as icons made for Android have.
+            // A drawing on its own tile keeps the size it has there. The middle sits between the box and the visual weight.
+            val gw = gx1 - gx0 + 1; val gh = gy1 - gy0 + 1; val dense = sum / (gw * gh); val room = if (dense > .88) .58 else if (dense > .45) .66 else .7; val want = N * if (plate) (max(gw, gh).toDouble() / max(w, h)).coerceIn(.5, .8) else room
             val s = (want / max(gw, gh)).coerceIn(.4, 3.0); val ox = (gx0 + gw / 2.0) * .7 + mx / sum * .3; val oy = (gy0 + gh / 2.0) * .7 + my / sum * .3
             val flat = l2 / sum - (l1 / sum).pow(2) < .012; val dark = ml < .5
             val mono = IntArray(N * N) { i -> val c = p[i]; var a = (c ushr 24) / 255.0; if (a > 0 && !flat) { val l = ((lum(c) - lo) / (hi - lo).let { if (it == 0.0) 1.0 else it }).coerceIn(0.0, 1.0); a *= .4 + .6 * if (dark) 1 - l else l }; white(a) }

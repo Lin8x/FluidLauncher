@@ -130,7 +130,7 @@ val SECTIONS: List<Sec> = listOf(
     )),
     Sec("icons", "App icons", "layout-grid", preview = "icons", rows = listOf(
         N("iconSize", "Size", 100, 40, 180, "%", "", "bigger smaller scale"),
-        Link("oneapp", "Change one app", "Its own name, picture, shape, colors and gestures.", "pencil", "single icon rename custom picture"),
+        Link("oneapp", "Change one app", "Its own style, effect, size, icon pack, name and gestures.", "pencil", "single icon rename custom picture"),
         G("Style for all icons"),
         C("look", "Style", "Default", LOOKS, "Goes for every icon, also the ones from your icon packs. Themed follows your accent color.", "monochrome minimal glass theme", Kind.FACES),
         N("tintHue", "Tint color", 38, 0, 360, "hue", "", "colour") { g -> g("look") == "Tinted" },
@@ -249,8 +249,8 @@ val SECTIONS: List<Sec> = listOf(
     Sec("gestures", "Gestures", "hand", rows = listOf(
         G("One finger"),
         C("gUp", "Swipe up", "All apps", ACTS, "All apps opens with its search field. Starts above the bottom edge; the edge itself belongs to the phone.", "", menu = true),
-        C("gDown", "Swipe down", "Search", ACTS, "", "", menu = true),
-        T("gSplit", "Left and right do their own thing", true, "Swiping down near a side can do something else than in the middle.", "swipe down sides control quick settings"),
+        C("gDown", "Swipe down", "Notifications", ACTS, "Notifications opens them together with the phone's quick settings.", "control center panel shade", menu = true),
+        T("gSplit", "Left and right do their own thing", false, "Swiping down near a side can do something else than in the middle.", "swipe down sides control quick settings"),
         C("gDownL", "Swipe down on the left", MIDDLE, SIDE_ACTS, "", "", menu = true) { g -> g("gSplit") == true },
         C("gDownR", "Swipe down on the right", "Phone's quick settings", SIDE_ACTS, "Brightness, wifi and the phone's other switches.", "control center panel", menu = true) { g -> g("gSplit") == true },
         C("gDouble", "Double tap", "Nothing", ACTS, "On an empty spot.", "tap lock sleep", menu = true),
@@ -422,7 +422,7 @@ fun clean(id: String, v: Any?): Any? {
 private fun styles(vararg p: Pair<String, String>) = p.associate { it.first to Anim(style = it.second) }
 
 val STYLES: List<Style> = listOf(
-    Style("Signature", "Glass dock, app groups on the last page, search on a swipe down. The default.", mapOf()),
+    Style("Signature", "Glass dock, app groups on the last page, search on a swipe up. The default.", mapOf()),
     Style("Thumb first", "Dark dock with search built in, all apps on a swipe up, gaps allowed.", mapOf("radius" to 32, "free" to true, "dockSearch" to "Right", "dockTone" to "Dark", "dockGlass" to 40, "dockRadius" to 30, "dockIconSize" to 92, "dockPad" to 26, "library" to "Swipe up", "libLook" to "Shelves", "libSearch" to "Bottom", "gUp" to "All apps", "folderLook" to "Grid of 4", "folderTone" to "Dark", "folderCols" to 4, "panelAlpha" to 50, "pageMark" to "Dots", "removeX" to false, "widgetLabels" to false, "accentHue" to 168, "accentSat" to 78, "wallpaper" to "Forest"), styles("folder" to "Popup window", "library" to "Slide up", "press" to "Shrink", "arrive" to "Rise", "dots" to "Stretch")),
     Style("Round and simple", "Circles in your accent color, no dock background.", mapOf("shape" to "Circle", "cols" to 5, "dockMax" to 5, "dockStyle" to "None", "library" to "Swipe up", "gUp" to "All apps", "pageMark" to "Dots", "libLook" to "Grid", "gDown" to "Notifications", "look" to "Themed", "badges" to "Dots", "wallpaper" to "Paper folds", "speed" to 125, "bounce" to -10, "size" to 100), styles("open" to "Zoom from icon", "library" to "Slide up", "folder" to "Popup window", "press" to "Shrink", "dots" to "Stretch", "arrive" to "Rise")),
     Style("Soft squares", "Cushion icons, bright colors, stretchy page dots.", mapOf("shape" to "Cushion", "iconSize" to 106, "dockStyle" to "None", "pageMark" to "Dots", "library" to "Swipe up", "gUp" to "All apps", "libLook" to "Grid", "gDown" to "Notifications", "wallpaper" to "Color wash", "speed" to 105)),

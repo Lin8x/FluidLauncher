@@ -162,4 +162,21 @@ class CoreTest {
         assertNull(of(0x00ffffffL to 100)); assertNotNull(of(0xff000000 to 100))
         for (c in listOf(0xffffff00, 0xffffffff, 0xff00ffff, 0xff000000, 0xffff80c0, 0xff80ff80, 0xff101080)) { val t = of(c to 100)!!; for (x in listOf(t.first, t.second)) assertTrue("white reads well on it", Clear.contrast(1f, lum(x)) >= 4.5f) }
     }
+    @Test fun `quick page swipes all count`() {
+        assertEquals("a flick", 1, Motion.turn(0, .05f, 2f, 1f)); assertEquals("the same the other way", -1, Motion.turn(0, -.05f, -2f, 1f))
+        assertEquals("a second flick before the first has landed", 2, Motion.turn(1, .8f, 2f, 1f)); assertEquals(1, Motion.turn(2, 2.2f, -2f, 1f)); assertEquals("back on the way", 1, Motion.turn(2, 1.3f, -2f, 1f))
+        assertEquals("let go early", 0, Motion.turn(0, .3f, .1f, 1f)); assertEquals("let go late", 1, Motion.turn(0, .6f, 0f, 1f)); assertEquals("never two at once", 1, Motion.turn(0, 1.9f, .3f, 1f))
+    }
+    @Test fun `only updates that keep moving show`() {
+        val a = Moves(.1f); assertFalse("one nudge", a.at(0, .15f)); assertFalse("the same again", a.at(1000, .15f)); assertFalse("another a minute later", a.at(60_000, .2f)); assertFalse(a.at(120_000, .3f))
+        val b = Moves(0f); b.at(0, .01f); b.at(300, .02f); assertTrue("a real one", b.at(600, .05f)); assertTrue(b.quiet < 20_000); b.at(900, .85f); assertTrue("installing says little", b.quiet > 60_000)
+    }
+    @Test fun `a style keeps the size of an icon`() {
+        // Drawings of different sizes, as in icons made for Android: each stays as it was.
+        for (r in listOf(30, 48, 66)) { val p = draw { x, y -> if ((x - 96) * (x - 96) + (y - 96) * (y - 96) < r * r) red else 0 }; val f = Fit.layer(p)!!; assertEquals(Fit.span(p), f.span(), .02f) }
+        // One on its own tile keeps its size on that tile.
+        val t = Fit.of(draw { x, y -> if (x in 40..151 && y in 40..151 && (x - 96) * (x - 96) + (y - 96) * (y - 96) < 56 * 56) -1 else blue })!!; assertEquals(Fit.Kind.PLATE, t.kind); assertEquals(.58f, t.span(), .04f)
+        // A drawing that brings its own full background is taken off it.
+        assertTrue(Fit.layer(draw { x, y -> if (x in 60..130 && y in 60..130) -1 else blue })!!.span() < .6f)
+    }
 }

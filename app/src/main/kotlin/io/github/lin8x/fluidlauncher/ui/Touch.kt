@@ -17,8 +17,6 @@ import io.github.lin8x.fluidlauncher.*
 import io.github.lin8x.fluidlauncher.core.*
 import kotlin.math.abs
 import kotlin.math.atan2
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -37,12 +35,16 @@ object Touch {
         var a0 = 0f; var d0 = 1f; var mid = 0f
     }
     private val at = LinkedHashMap<Long, FloatArray>(); private var T: Finger? = null; private var lastTap = 0L; private var wheel = 0L
+    val down get() = at.isNotEmpty()
     /** Parts of the screen that handle touches themselves. */
     val skip = HashMap<String, Box4>()
     /** Where a finger or pointer is along the dock. */
     var dockAt by mutableStateOf<Float?>(null); private set
 
     fun preview(at: Float?) { dockAt = at }
+
+    /** A swipe up or down counts from here. The same everywhere, so no part of the screen feels harder than another. */
+    private const val FAR = 50
 
     val root: Modifier = Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) event(awaitPointerEvent(PointerEventPass.Initial), density) } }
 
@@ -146,6 +148,8 @@ object Touch {
             "folder" -> if (far > 9) { t.hold?.let { L.main.removeCallbacks(it) }; press(t, false); if (t.it != null && L.edit && t.mouse) { t.kind = "drag"; t.mine = true; L.startDrag(t.it!!, t.x0, t.y0); L.moveDrag(x, y, t.vx) } else t.kind = "fold2" }
             "home" -> if (far > 9) turnInto(t, dx, dy)
             "page" -> { var p = t.start - (x - t.sx) / W; val lo = L.lo.toFloat(); val hi = L.hi.toFloat(); if (!Store.on("loop")) { if (p < lo) p = lo + Motion.rubber(p - lo, 1f, .5f); if (p > hi) p = hi + Motion.rubber(p - hi, 1f, .5f) }; L.pos.hold(p) }
+            // The phone's own panel opens on the way, without waiting for the finger to lift.
+            "vert" -> if (abs(y - t.y0) > FAR && (t.g == "Notifications" || t.g == "Phone's quick settings")) { t.kind = "done"; L.act(t.g) }
             "pull" -> { val p = max(0f, t.sgn * (y - t.sy)) / (H * .3f); L.sP.hold(if (p > 1) 1 + Motion.rubber(p - 1, 1f, .3f) else p) }
             "lift" -> L.dP.hold((t.sgn * (y - t.sy) / (H * .75f)).coerceIn(0f, 1f))
             "drawer" -> if (far > 7) { if (t.top && dy > 6 && dy > abs(dx)) { t.kind = "drop"; t.mine = true; t.sy = y } else t.kind = "done" }
@@ -182,12 +186,12 @@ object Touch {
         T = null; dockAt = null; t.hold?.let { L.main.removeCallbacks(it) }; press(t, false); if (c.uptimeMillis - t.t > 90) { t.vx = 0f; t.vy = 0f }
         val dx = t.x - t.x0; val dy = t.y - t.y0; val tap = !cancel && hypot(dx, dy) < 10; val H = L.geo.H; if (t.mine) c.consume()
         when (t.kind) {
-            "page" -> { val s = Store.int("swipe") / 100f; val v = -t.vx / L.geo.W; val from = t.start.roundToInt(); var to = (L.pos.x + v * .22f * s).roundToInt(); if (abs(v) > .55f / s) to = if (v > 0) floor(L.pos.x).toInt() + 1 else ceil(L.pos.x).toInt() - 1; L.goPage(to.coerceIn(from - 1, from + 1), v) }
+            "page" -> { val s = Store.int("swipe") / 100f; val v = -t.vx / L.geo.W; if (cancel) L.goPage(L.pos.to.roundToInt()) /* Android took the finger for its own gesture. */ else L.goPage(Motion.turn(L.pos.to.roundToInt(), L.pos.x, v, s), v) }
             // The whole way counts, from where the finger went down: on a slow frame a quick swipe is only noticed near its end.
-            "pull" -> if (!cancel && (L.sP.x > .45f || t.sgn * dy > H * .16f || t.sgn * t.vy > 500)) { Buzz.tick(6); L.openSearch((t.sgn * t.vy / (H * .3f)).coerceIn(-4f, 8f)) } else L.closeSearch()
+            "pull" -> if (!cancel && (L.sP.x > .45f || t.sgn * dy > FAR && t.sgn * t.vy > -200 || t.sgn * t.vy > 500)) { Buzz.tick(6); L.openSearch((t.sgn * t.vy / (H * .3f)).coerceIn(-4f, 8f)) } else L.closeSearch()
             "lift" -> if (!cancel && (L.dP.x > .3f || t.sgn * dy > H * .25f || t.sgn * t.vy > 450)) L.openDrawer((t.sgn * t.vy / H).coerceIn(0f, 5f)) else L.closeDrawer()
             "drop" -> if (L.dP.x < .75f || t.vy > 450) L.closeDrawer() else L.dP.go(1f, "library")
-            "vert" -> if (abs(dy) > 50 && !cancel) L.act(t.g)
+            "vert" -> if (abs(dy) > FAR && !cancel) L.act(t.g)
             "stack" -> if (abs(dy) > 24) L.turn(t.it!!, if (dy < 0) 1 else -1)
             "iconup" -> if (-dy > 30) iconUp(t.it!!)
             "resize" -> L.rectOf(t.it!!.id)

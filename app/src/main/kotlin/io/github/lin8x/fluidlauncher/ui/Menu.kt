@@ -48,7 +48,7 @@ private fun entries(m: MenuAt): List<Entry> {
     }
     a += Entry(""); if (!m.list && !L.edit) a += Entry(if (side) t("Edit widgets") else t("Edit home screen"), if (side) "pencil" else "smartphone") { L.editMode(true) }
     if (it.isApp && app != null) {
-        a += Entry(t("Edit icon"), "palette") { L.openSettings("app:$k") }; if (m.list) a += Entry(t("Add to home screen"), "plus") { L.add(k) }
+        a += Entry(t("Customize app"), "palette") { L.openSettings("app:$k") }; if (m.list) a += Entry(t("Add to home screen"), "plus") { L.add(k) }
         if (!L.isSelf(k) && app.shortcut == null) {
             val on = Locks.hasPin && Locks.isLocked(k)
             a += Entry(if (on) t("Remove lock") else t("Lock app"), if (on) "lock-open" else "lock") { if (!Locks.hasPin) Pins2.choose(false) { Locks.toggle(k); L.toast(t("%s is locked", name)) } else if (on) Pins2.confirm(t("Remove the lock?")) { Locks.toggle(k); L.toast(t("%s opens without a PIN", name)) } else { Locks.toggle(k); L.toast(t("%s is locked", name)) } }
