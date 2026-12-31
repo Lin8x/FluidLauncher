@@ -59,11 +59,11 @@
 
   // ---------- the editor ----------
   const SHAPES = [["Free", 0], ["Original", -1], ["Screen", -2], ["Square", 1], ["4:3", 4 / 3], ["3:4", 3 / 4], ["16:9", 16 / 9], ["9:16", 9 / 16]];
-  let lastTool = "fit";
+  
   /** For every wallpaper. m and f are for a photo, video or GIF. Built-in ones have pick (light or dark version) or tint (two colors). look is the blur, darkness and color of this one. */
   function open(o) {
-    const { m, W, H, look } = o, f = o.f || {}, vid = m && m.kind === "video", TOOLS = m ? [["fit", "Fit", "fit"], ["crop", "Crop", "crop"], ["look", "Look", "back"], ...(vid ? [["cut", "Length", "cut"]] : [])] : [o.tint ? ["tint", "Colors", "back"] : ["ver", "Version", "fit"], ["look", "Look", "back"]], pal = m && colors(m), sec = (t) => m.dur < 10 ? t.toFixed(1) + " s" : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-    let tool = TOOLS.some((x) => x[0] === lastTool) ? lastTool : TOOLS[0][0], shape = "Free", bare = false, T = 0; const steps = [], state = () => JSON.stringify([f, m && m.from, m && m.to, look, o.pick, o.tint]), first = state(), keep = () => { const s = state(); if (steps[steps.length - 1] !== s) steps.push(s); };
+    const { m, W, H, look } = o, f = o.f || {}, vid = m && m.kind === "video", TOOLS = m ? [["fit", "Fit", "fit"], ["crop", "Crop", "crop"], ["look", "Look", "back"], ...(vid ? [["cut", "Length", "cut"]] : [])] : [o.tint ? ["tint", "Colors", "back"] : ["ver", o.pair ? "Light and dark" : "Version", "fit"], ["look", "Look", "back"]], pal = m && colors(m), sec = (t) => m.dur < 10 ? t.toFixed(1) + " s" : `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+    let tool = TOOLS[0][0], shape = "Free", bare = false, T = 0; const steps = [], state = () => JSON.stringify([f, m && m.from, m && m.to, look, o.pick, o.tint]), first = state(), keep = () => { const s = state(); if (steps[steps.length - 1] !== s) steps.push(s); };
     const back = (s) => { const q = JSON.parse(s); Object.assign(f, q[0]); if (m) { m.from = q[1]; m.to = q[2]; } Object.assign(look, q[3]); if (o.pick) Object.assign(o.pick, q[4]); if (o.tint) { Object.assign(o.tint, q[5]); o.tinted(); } };
     const el = L.h(`<div class="edt ${W > H ? "wide" : ""}" role="dialog" aria-label="Edit ${L.esc(o.name)}">
       <header><button data-a="x" aria-label="Cancel">${L.gl("x")}</button><span></span><button data-a="undo" aria-label="Undo">${L.gl("undo-2")}</button><button data-a="eye"></button><button data-a="full" aria-label="Full screen">${ic("full")}</button></header>
@@ -96,7 +96,7 @@
         h = `<div class="ech">${chip("f", "auto", "Auto fit", f.said, L.gl("sparkles"))}${chip("f", "fill", "Fill screen", !f.said && b.full)}${chip("f", "all", "Show all", !f.said && !b.full && Math.abs(b.z - 1) < .01)}</div>` + (b.full ? `<p>${f.said || "Drag to move, pinch to zoom."}</p>` : `<h6>Around it</h6><div class="esw">${dot(`data-b="Blur"`, f.back === "Blur", `url(${pal.soft}) center/cover`, "The same picture, soft")}${pal.list.map((c) => dot(`data-col="${c}"`, f.back === "Color" && c === f.color, c, `Color ${c}`)).join("")}${pal.pairs.map((g, i) => dot(`data-gr="${i}"`, f.back === "Gradient" && g.join() === f.g.join(), `linear-gradient(${g})`, `Gradient ${i + 1}`)).join("")}<label class="ecp" title="Any color"><input type="color" data-k="c" value="${f.color}" aria-label="Any color"></label></div>`); }
       if (tool === "crop") h = `<div class="ech">${chip("u", "turn", "Turn", false, ic("turn"))}${chip("u", "flip", "Flip", f.flip, ic("flip"))}<i></i>${SHAPES.map(([n]) => chip("c", n, n, n === shape)).join("")}</div>${range("tilt", "Straighten", -45, 45, 1, f.tilt, say.tilt())}`;
       if (tool === "look") h = range("blur", "Blur", 0, 100, 1, look.blur, say.blur()) + range("dim", "Darken", 0, 80, 1, look.dim, say.dim()) + range("sat", "Color", 0, 200, 1, look.sat, say.sat());
-      if (tool === "ver") h = `<div class="ech">${["Light", "Dark"].map((n, i) => chip("v", i, n + " version", +o.pick.dark === i)).join("")}</div>`;
+      if (tool === "ver") h = `<div class="ech">${["Light", "Dark"].map((n, i) => chip("v", i, n + (o.pair ? "" : " version"), +o.pick.dark === i)).join("")}</div>${o.pair ? "<p>You get both. Tap one to see it.</p>" : ""}`;
       if (tool === "tint") h = `<div class="esw">${["a", "b"].map((k, i) => `<label class="ecp own" style="--c:${o.tint[k]}"><input type="color" data-k="${k}" value="${o.tint[k]}" aria-label="${i ? "Bottom" : "Top"} color"></label>`).join("")}</div><p>The color on top and the one at the bottom.</p>`;
       if (tool === "cut") h = `<div class="wtr"><div class="wst"></div><i></i><input type="range" min="0" max="${m.dur}" step=".05" value="${m.from}" data-e="from" aria-label="Start"><input type="range" min="0" max="${m.dur}" step=".05" value="${m.to}" data-e="to" aria-label="End"></div><p class="wln"></p>`;
       pn.innerHTML = h; pn.scrollTop = 0; if (tool === "cut") { const s = $(".wst"); for (let i = 0; i < 7; i++) { const q = canvas(96, 72); q.getContext("2d").drawImage(m.el || m.at(m.dur * i / 7), 0, 0, 96, 72); s.append(q); } trim(); }
@@ -152,7 +152,7 @@
 
     ["pointerdown", "pointermove", "pointerup", "wheel", "contextmenu"].forEach((n) => el.addEventListener(n, (e) => e.stopPropagation())); el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") o.cancel(); });
     el.addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if (d.t) { tool = lastTool = d.t; return upd(); } if (!d.a) return;
+      const b = e.target.closest("button"); if (!b) return; const d = b.dataset; if (d.t) { tool = d.t; return upd(); } if (!d.a) return;
       if (d.a === "x") return o.cancel(); if (d.a === "undo") { let s = steps.pop(); if (s === state() && steps.length) s = steps.pop(); if (s) back(s); return upd(); }
       if (d.a === "eye") { bare = !bare; return upd(); } if (d.a === "full") { el.classList.add("full"); upd(); return L.toast("Tap to go back"); } o.done(d.a === "both");
     });
