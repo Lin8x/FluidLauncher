@@ -222,7 +222,8 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
         if (cells.size < small.size) return null; if (test) return out
         var from = 0
         if (down) { var r = grid.rows - 1; while (r > 0 && cells.count { it.second >= r } < small.size) r--; from = cells.indexOfFirst { it.second >= r }.coerceAtLeast(0) }
-        val spots = if (up) cells.drop(from).sortedBy { -it.second }.take(small.size) else cells.subList(from, from + small.size); settle(small, spots).forEachIndexed { i, u -> put(u, spots[i].first, spots[i].second) }
+        // At the bottom the lowest rows are full, and what is missing is missing in the top one.
+        val pool = cells.drop(from); val spots = if (small.isEmpty()) emptyList() else if (up) pool.sortedBy { -it.second }.take(small.size) else if (down) { val top = pool.count { it.second == pool[0].second }; pool.take(top - (pool.size - small.size)) + pool.drop(top) } else cells.subList(from, from + small.size); settle(small, spots).forEachIndexed { i, u -> put(u, spots[i].first, spots[i].second) }
         return out
     }
 }
