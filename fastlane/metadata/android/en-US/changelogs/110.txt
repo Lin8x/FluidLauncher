@@ -1,0 +1,6 @@
+Place, crop and blend any wallpaper, use GIFs, and give the lock screen its own.
+- The Wallpaper page is one simple grid. Tap a picture to see it large, behind your own icons
+- Add photos, videos and GIFs with the same button. They are fitted to your screen by themselves
+- Drag and pinch to place them, or use Crop to cut, turn, flip and straighten
+- Show all of a picture and fill the room around it with a soft copy of it, a gradient or any color
+- Trim videos and GIFs to the 

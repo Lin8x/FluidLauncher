@@ -3,6 +3,32 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.10] - 2026-12-31
+
+
+### Features
+
+- wallpaper: One grid, a large view to crop, fit, trim and color any wallpaper, and GIFs (f739078)
+- mockup: Ask where a wallpaper shows, home screen, lock screen or both (8b8fb1a)
+- wallpaper: A wallpaper of its own for the lock screen, asked for when one is set (1f0ef2b)
+
+### Fixes
+
+- mockup: Turn the picture inside the crop frame when the angle changes (950659b)
+- wallpaper: No thin line next to a picture that almost fills the screen (7099d5e)
+
+### Docs
+
+- mockup: An editor for wallpaper photos, videos and GIFs (54c0bae)
+- mockup: One editor for every wallpaper, with a single blur (4d2845b)
+- mockup: Picking any wallpaper opens its own full page (d824a4f)
+- mockup: Start the wallpaper screens over with one grid and one small bar (c5caa52)
+
+### Other
+
+- The lock screen's wallpaper and the GIF fixture compile (5b416ca)
+- wallpaper: A flipped picture in the middle stays exactly in the middle (50e2ac9)
+
 ## [0.1.9] - 2026-12-31
 
 
