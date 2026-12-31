@@ -25,7 +25,13 @@ import java.io.IOException
 import java.util.concurrent.Executors
 
 /** One of your own photos, videos or GIFs. Its [id] is the name of its file. Videos and GIFs play from [from] to [to], in milliseconds. */
-data class Medium(val id: String, val name: String, val video: Boolean, val w: Int, val h: Int, val long: Int = 0, val from: Int = 0, val to: Int = long, val up: Placing = Placing(), val side: Placing = Placing()) {
+data class Medium(val id: String, val name: String, val video: Boolean, val w: Int, val h: Int, val long: Int = 0, val from: Int = 0, val to: Int = long, val up: Placing = Placing(), val side: Placing = Placing(), val lock: Held? = null) {
+    /** How it is on the lock screen, once it was set there. */
+    data class Held(val from: Int, val to: Int, val up: Placing, val side: Placing)
+    /** The way it is on the home screen or on the lock screen. */
+    fun on(lock: Boolean): Medium { val k = if (lock) this.lock else null; return if (k == null) copy(lock = null) else copy(from = k.from, to = k.to, up = k.up, side = k.side, lock = null) }
+    /** Keeps what was changed in [x], for one of the two or for both. */
+    fun keep(x: Medium, home: Boolean, lock: Boolean): Medium { val m = if (lock) copy(lock = Held(x.from, x.to, x.up, x.side)) else this; return if (home) m.copy(from = x.from, to = x.to, up = x.up, side = x.side) else m }
     val file get() = File(Pics.dir, if (id == OWN_PHOTO) "wall.webp" else id)
     val gif get() = id.endsWith(".gif")
     val moves get() = video || gif
@@ -33,7 +39,7 @@ data class Medium(val id: String, val name: String, val video: Boolean, val w: I
     fun fit(w: Float, h: Float) = if (w > h * 1.05f) side else up
     fun with(w: Float, h: Float, f: Placing) = if (w > h * 1.05f) copy(side = f) else copy(up = f)
 
-    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("video", video).put("w", w).put("h", h).put("long", long).put("from", from).put("to", to).put("up", json(up)).put("side", json(side))
+    fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("video", video).put("w", w).put("h", h).put("long", long).put("from", from).put("to", to).put("up", json(up)).put("side", json(side)).also { o -> lock?.let { k -> o.put("lock", JSONObject().put("from", k.from).put("to", k.to).put("up", json(k.up)).put("side", json(k.side))) } }
     companion object {
         private fun json(f: Placing) = JSONObject().put("whole", f.whole).put("zoom", f.zoom.toDouble()).put("x", f.x.toDouble()).put("y", f.y.toDouble()).put("turn", f.turn).put("flip", f.flip).put("tilt", f.tilt).put("crop", JSONArray(listOf(f.crop.x, f.crop.y, f.crop.w, f.crop.h).map { it.toDouble() })).put("fill", f.fill).put("top", f.top).put("low", f.low).put("auto", f.auto)
         private val COLOR = Regex("#[0-9a-fA-F]{6}")
@@ -44,7 +50,7 @@ data class Medium(val id: String, val name: String, val video: Boolean, val w: I
         private val FILE = Regex("bg[0-9]{1,20}\\.(webp|vid|gif)")
         fun of(o: JSONObject): Medium? {
             val id = o.optString("id"); val w = o.optInt("w"); val h = o.optInt("h"); if (id != OWN_PHOTO && !FILE.matches(id) || w <= 0 || h <= 0) return null; val long = o.optInt("long").coerceAtLeast(0); val from = o.optInt("from").coerceIn(0, long)
-            return Medium(id, o.optString("name").take(30), id.endsWith(".vid"), w, h, long, from, o.optInt("to", long).coerceIn(from, long), fit(o.optJSONObject("up")), fit(o.optJSONObject("side")))
+            return Medium(id, o.optString("name").take(30), id.endsWith(".vid"), w, h, long, from, o.optInt("to", long).coerceIn(from, long), fit(o.optJSONObject("up")), fit(o.optJSONObject("side")), o.optJSONObject("lock")?.let { k -> val a = k.optInt("from").coerceIn(0, long); Held(a, k.optInt("to", long).coerceIn(a, long), fit(k.optJSONObject("up")), fit(k.optJSONObject("side"))) })
         }
     }
 }
@@ -89,7 +95,7 @@ object Media {
     operator fun get(id: String) = all.firstOrNull { it.id == id }
     fun name(id: String) = t(get(id)?.name?.ifEmpty { null } ?: id)
     /** What can be picked. Decoy mode only knows what is on its screen already, so it doesn't give away your pictures. */
-    fun shown(): List<Medium> { if (!Locks.decoy) return all; val used = Walls.slots().map { it.name }; return all.filter { it.id in used || it.id in fresh } }
+    fun shown(): List<Medium> { if (!Locks.decoy) return all; val used = (Walls.slots() + Walls.lock()).map { it.name }; return all.filter { it.id in used || it.id in fresh } }
     private fun save() = Store.remember("media", json(all))
     fun json(l: List<Medium>) = JSONArray(l.map { it.json() }).toString()
     fun put(m: Medium) { all = if (get(m.id) == null) all + m else all.map { if (it.id == m.id) m else it }; save() }

@@ -90,19 +90,27 @@ object Walls {
     fun minute(): Double { val n = LocalTime.now(); return n.toSecondOfDay() / 60.0 }
     fun slots(g: Get = Store.get) = Backs.slots(g, sun) { Media[it] != null }
     fun showing(dark: Boolean = Theme.dark) = Backs.showing(slots(), minute(), dark, WALL_FADE[Store.str("wallFade")] ?: 0)
+    /** The same for the lock screen, which can be left alone. */
+    fun lock(g: Get = Store.get) = Backs.lock(g, sun) { Media[it] != null }
+    fun lockShows(): Showing? = lock().takeIf { it.isNotEmpty() }?.let { Backs.showing(it, minute(), Theme.dark, 0) }
     /** What is done to each background, by [key]. */
     var shades by mutableStateOf<Map<String, Shade>>(emptyMap()); private set
     /** Your own look the same in light and dark, the built-in ones have two versions. */
-    fun key(n: String, dark: Boolean) = if (Media[n] != null) n else if (dark) "$n|D" else "$n|L"
-    fun shade(b: Back) = if (b.name == PHONES) Shade() else shades[key(b.name, b.dark)] ?: Shade()
-    fun shade(k: String, v: Shade) = shades(if (v == Shade()) shades - k else shades + (k to v))
+    fun key(n: String, dark: Boolean, lock: Boolean = false) = (if (Media[n] != null) n else if (dark) "$n|D" else "$n|L") + if (lock) "@lock" else ""
+    /** The lock screen looks like the home screen until it was changed there. */
+    fun shade(n: String, dark: Boolean, lock: Boolean) = (if (lock) shades[key(n, dark, true)] else null) ?: shades[key(n, dark)] ?: Shade()
+    fun shade(b: Back) = if (b.name == PHONES) Shade() else shade(b.name, b.dark, b.lock)
+    fun shade(k: String, v: Shade) = shades(if (v == Shade() && !k.endsWith("@lock")) shades - k else shades + (k to v))
     fun shades(m: Map<String, Shade>) { shades = m; Store.remember("wallShades", if (m.isEmpty()) null else shadesJson(m)) }
     fun shadesJson(m: Map<String, Shade> = shades): String = JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, JSONArray(listOf(v.blur, v.dim, v.sat))) } }.toString()
     fun shades(s: String?): Map<String, Shade> { val o = runCatching { JSONObject(s ?: "{}") }.getOrNull() ?: return emptyMap(); return o.keys().asSequence().mapNotNull { k -> o.optJSONArray(k)?.let { k to Shade(it.optInt(0).coerceIn(0, 100), it.optInt(1).coerceIn(0, 80), it.optInt(2, 100).coerceIn(0, 200)) } }.toMap() }
     /** The phone's own wallpaper can only be made darker, by painting over it. The others have that in their picture. */
     val dim get() = if (Store.str("wallpaper") == PHONES) Store.int("phoneDim") / 100f else 0f
     /** Older versions had one blur, darkness and color for everything. What is on the screen keeps them. */
-    private fun adopt() { val s = Shade(Store.int("wallBlur"), Store.int("wallDim"), Store.int("wallSat")); if (s == Shade()) return; for (k in listOf("wallBlur", "wallDim", "wallSat")) Store.put(k, null); if (Store.str("wallpaper") == PHONES) Store.put("phoneDim", s.dim) else shades(shades + slots().associate { key(it.name, it.dark) to s }) }
+    private fun adopt() { val p = Store.str("phoneWall")
+        // It used to be one switch: the home screen, that and the lock screen, or nothing.
+        if (p != "Home screen") { Store.put("phoneWall", null); if (p == "No") Store.put("wallPhone", false) else if (Store.str("wallpaper") != PHONES && lock().isEmpty()) { val l = slots(); Store.put("lockOne", l.size == 1); Store.put("lockL", Backs.code(l[0].name, l[0].dark, l[0].move)); if (l.size > 1) Store.put("lockD", Backs.code(l[1].name, l[1].dark, l[1].move)) } }
+        val s = Shade(Store.int("wallBlur"), Store.int("wallDim"), Store.int("wallSat")); if (s == Shade()) return; for (k in listOf("wallBlur", "wallDim", "wallSat")) Store.put(k, null); if (Store.str("wallpaper") == PHONES) Store.put("phoneDim", s.dim) else shades(shades + slots().associate { key(it.name, it.dark) to s }) }
     /** Looks at the clock. Called every minute, and after a setting changed. */
     fun tick() { adopt()
         val d = LocalDate.now(); val at = Weather.spot(); sun = at?.let { Backs.sun(it.first, it.second, d.dayOfYear, TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000) } ?: (420 to 1140)
@@ -120,7 +128,7 @@ object Walls {
         override fun toString() = "${b.id}, $m, ${tone?.array?.contentToString()}, $shade"
     }
     /** One photo for both light and dark gets darker at night. */
-    private fun shot(b: Back, all: List<Back>): Shot { val m = Media[b.name]; return Shot(b, m, if (m != null && b.night && Store.on("wallDark") && all[0].name == b.name) NIGHT else null, shade(b)) }
+    private fun shot(b: Back, all: List<Back>): Shot { val m = Media[b.name]?.on(b.lock); return Shot(b, m, if (m != null && b.night && Store.on("wallDark") && all[0].name == b.name) NIGHT else null, shade(b)) }
     fun shots(s: Showing) = s.both.map { shot(it, s.all) }
     private val NIGHT = ColorMatrix(floatArrayOf(.55f, 0f, 0f, 0f, 2.25f, 0f, .55f, 0f, 0f, 3.6f, 0f, 0f, .55f, 0f, 12.6f, 0f, 0f, 0f, 1f, 0f))
     fun own() = IntArray(4) { hex(Store.str(listOf("wA", "wB", "wC", "wD")[it])) }
@@ -137,11 +145,12 @@ object Walls {
     fun names(): String = if (Store.str("wallpaper") == PHONES) t(PHONES) else slots().map { Media.name(it.name) }.distinct().let { if (it.size == 2) t("%s and %s", it[0], it[1]) else it[0] }
 
     /** Remembers which backgrounds are chosen. Running it puts them back. */
-    fun hold(): () -> Unit { val was = (WALL_KEYS + OWN_KEYS).associateWith { Store.set[it] }; val moves = Store.on("wallMove"); val look = shades; return { was.forEach { (k, v) -> Store.put(k, v) }; Store.put("wallMove", moves); shades(look); changed() } }
-    fun changed() { tick(); Launcher.act?.applied("wallpaper"); chosen() }
+    fun hold(): () -> Unit { val was = (WALL_KEYS + OWN_KEYS).associateWith { Store.set[it] }; val moves = Store.on("wallMove"); val look = shades; return { was.forEach { (k, v) -> Store.put(k, v) }; Store.put("wallMove", moves); shades(look); changed(false) } }
+    /** [home] says that the home screen has a new one, so the phone is told even if it was never told before. */
+    fun changed(home: Boolean = true) { tick(); Launcher.act?.applied("wallpaper"); chosen(home) }
     /** Uses [n] as [at] says: "pair" for both of its versions, "always", "light" or "dark". What the other half of the day had stays. Gives back a way to undo it. */
-    fun choose(n: String, at: String, dark: Boolean, move: Boolean): () -> Unit {
-        val back = hold(); val code = Backs.code(n, dark, move); val one = Store.on("wallOne"); if (Store.str("wallpaper") == PHONES) Store.put("wallpaper", PAINTED[0])
+    fun choose(n: String, at: String, dark: Boolean, move: Boolean, home: Boolean = true, lock: Boolean = false): () -> Unit {
+        val back = hold(); if (lock) locked(n, at, dark, move); if (!home) { changed(false); return back }; val code = Backs.code(n, dark, move); val one = Store.on("wallOne"); if (Store.str("wallpaper") == PHONES) Store.put("wallpaper", PAINTED[0])
         when (at) {
             "pair" -> { Store.put("wallOne", false); Store.put("wallpaper", n); Store.put("wallL", if (move) Backs.code(n, false, true) else ""); Store.put("wallD", if (move) Backs.code(n, true, true) else "") }
             "always" -> { Store.put("wallOne", true); Store.put("wallL", code) }
@@ -150,8 +159,12 @@ object Walls {
         // A moving one that stands still would look broken.
         if (move || Media[n]?.moves == true) Store.put("wallMove", true); changed(); return back
     }
+    private fun locked(n: String, at: String, dark: Boolean, move: Boolean) { val code = Backs.code(n, dark, move); val one = Store.on("lockOne"); val old = Store.str("lockL"); Store.remember("lockSent", null); Store.put("lockOne", at == "always")
+        when (at) { "pair" -> { Store.put("lockL", Backs.code(n, false, move)); Store.put("lockD", Backs.code(n, true, move)) }; "always" -> { Store.put("lockL", code); Store.put("lockD", "") }; else -> { if (one) Store.put("lockD", old); Store.put(if (at == "dark") "lockD" else "lockL", code) } } }
+    /** From now on the lock screen keeps the picture it has. */
+    fun freeLock(): () -> Unit { val back = hold(); for (k in LOCK_KEYS) Store.put(k, null); Store.remember("lockSent", null); changed(false); return back }
     /** After a photo or video was deleted. */
-    fun gone(m: Medium) { for (k in listOf("wallL", "wallD")) if (Store.str(k).substringBefore('|') == m.id) Store.put(k, ""); if (m.id == Store.str("wallpaper")) Store.put("wallpaper", PAINTED[0]); changed() }
+    fun gone(m: Medium) { for (k in listOf("wallL", "wallD", "lockL", "lockD")) if (Store.str(k).substringBefore('|') == m.id) Store.put(k, ""); if (m.id == Store.str("wallpaper")) Store.put("wallpaper", PAINTED[0]); changed(false) }
     /** The gesture: the next one, light and dark. */
     fun next() { val now = if (Store.str("wallpaper") == PHONES) "" else showing().now.name; choose(PAINTED[(PAINTED.indexOf(now) + 1) % PAINTED.size], if (Store.on("wallOne")) "always" else "pair", Theme.dark, false) }
 
@@ -165,7 +178,7 @@ object Walls {
 
     /** Paints again if anything that matters changed. */
     fun update(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return; lastW = w; lastH = h; tick()
+        if (w <= 0 || h <= 0) return; lastW = w; lastH = h; tick(); follow()
         val own = own(); val much = Store.int("uiBlur"); val phone = Store.str("wallpaper") == PHONES; val s = showing(); val l = shots(s); val step = if (s.mix < 1) floor(s.mix * 24) / 24 else 1f
         val k = listOf(phone, l, step, w, h, own.toList(), much, Store.memo["photoN"]).joinToString(); if (k == key) return; key = k
         if (phone) {
@@ -174,7 +187,7 @@ object Walls {
             // Android looked at the picture itself and says when dark writing suits it.
             lum = if (android.os.Build.VERSION.SDK_INT >= 31 && cl != null && cl.colorHints and android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0) max(usual, .75f) else usual; top = lum; val f = FloatArray(3); android.graphics.Color.colorToHSV(p, f); hue = f[0].roundToInt(); return
         }
-        val swap = shows?.now?.let { it.id != s.now.id || it.key != s.now.key } == true; follow()
+        val swap = shows?.now?.let { it.id != s.now.id || it.key != s.now.key } == true
         work.execute {
             try {
                 val bmp = picture(l, step, w, h, own)
@@ -225,34 +238,37 @@ object Walls {
 
     // ---------- the phone's own wallpaper ----------
     /** Someone chose a picture, so the phone gets it too. Waits a moment, because colors change with every move of a finger. */
-    fun chosen() { main.removeCallbacks(send); plan(); if (Store.str("phoneWall") != "No" && Store.str("wallpaper") != PHONES && !Locks.decoy && Launcher.setup == null) main.postDelayed(send, 900) }
-    private fun sent(s: Shot) = listOf(s, if (s.b.name == OWN_COLORS) own().toList() else "", Store.str("phoneWall")).joinToString()
+    fun chosen(home: Boolean = true) { main.removeCallbacks(send); plan(); if (Locks.decoy || Launcher.setup != null) return; val l = wanted(); if (home && "wallSent" in l) Store.remember("wallSent", ""); if (l.isNotEmpty()) main.postDelayed(send, 900) }
+    /** What the phone should have now, by the name it is remembered under: the home screen's and the lock screen's. */
+    private fun wanted(): Map<String, Shot> = buildMap { if (Store.on("wallPhone") && Store.str("wallpaper") != PHONES) put("wallSent", shots(showing())[0]); lockShows()?.let { put("lockSent", shots(it)[0]) } }
+    private fun sent(s: Shot) = listOf(s, if (s.b.name == OWN_COLORS) own().toList() else "").joinToString()
     /** Light and dark took turns. The phone only follows once something was set from here. */
-    private fun follow() { val was = Store.memo["wallSent"] ?: return; if (was != sent(shots(showing())[0])) chosen() }
+    private fun late() = wanted().any { (k, s) -> Store.memo[k].let { it != null && it != sent(s) } }
+    private fun follow() { if (late()) chosen(false) }
     /** The next time light and dark change, the phone's wallpaper has to change as well, even while another app is open. */
     fun plan() { val a = c.getSystemService(AlarmManager::class.java) ?: return; val p = PendingIntent.getBroadcast(c, 7, Intent(c, WallReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val end = if (Backs.timed(Store.get) && Store.str("phoneWall") != "No" && Store.str("wallpaper") != PHONES) showing().now.to else null; if (end == null) return a.cancel(p)
+        val end = (if (Store.on("wallPhone") && Store.str("wallpaper") != PHONES) showing().now.to else null) ?: lockShows()?.now?.to ?: return a.cancel(p)
         val wait = ((end - minute() + Backs.DAY) % Backs.DAY).let { if (it < .5) Backs.DAY.toDouble() else it }; a.setWindow(AlarmManager.RTC, System.currentTimeMillis() + (wait * 60_000).toLong() + 20_000, 600_000, p) }
     /** Runs when that time has come. [done] has to be called when nothing is left to do. */
-    fun due(done: () -> Unit) { tick(); plan(); main.removeCallbacks(send); if (Store.memo["wallSent"].let { it == null || it == sent(shots(showing())[0]) } || Store.str("phoneWall") == "No" || Store.str("wallpaper") == PHONES || Locks.decoy) return done(); send(done) }
+    fun due(done: () -> Unit) { tick(); plan(); main.removeCallbacks(send); if (Locks.decoy || !late()) return done(); send(done) }
 
     /** Whether the phone uses the moving version, which Android has to be asked for. */
-    fun live(): Boolean = runCatching { WallpaperManager.getInstance(c).wallpaperInfo?.packageName == c.packageName }.getOrDefault(false)
+    fun live(): Boolean = runCatching { val m = WallpaperManager.getInstance(c); m.wallpaperInfo?.packageName == c.packageName || Build.VERSION.SDK_INT >= 34 && m.getWallpaperInfo(WallpaperManager.FLAG_LOCK)?.packageName == c.packageName }.getOrDefault(false)
     fun askLive() { if (live()) return; val a = Launcher.act ?: return; runCatching { a.startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(a, LiveWall::class.java))) }.onFailure { Store.put("wallLive", false); Launcher.toast(t("This phone doesn't let apps set a moving wallpaper")) } }
     /** Back from Android's question: the switch says what is really the case. */
     fun checkLive() { if (Store.on("wallLive") && !live()) Store.put("wallLive", false) }
 
     private val send = Runnable { send {} }
     private fun send(done: () -> Unit) {
-        val lock = Store.str("phoneWall") == "Home and lock screen"; val own = own(); val size = Store.memo["wallSize"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }; val w = if (lastW > 0) lastW else size?.get(0) ?: 0; val h = if (lastH > 0) lastH else size?.get(1) ?: 0
-        if (Store.str("wallpaper") == PHONES || w <= 0 || h <= 0) return done(); val s = shots(showing())[0]; val mark = sent(s); Store.remember("wallSize", "${w}x$h")
-        if (Store.on("wallLive") && live()) { Store.remember("wallSent", mark); LiveWall.again(); return done() }
+        val own = own(); val size = Store.memo["wallSize"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }; val w = if (lastW > 0) lastW else size?.get(0) ?: 0; val h = if (lastH > 0) lastH else size?.get(1) ?: 0
+        val l = wanted().filter { (k, s) -> val was = Store.memo[k]; was != sent(s) && (was != null || k == "lockSent") }; if (l.isEmpty() || w <= 0 || h <= 0) return done(); Store.remember("wallSize", "${w}x$h")
+        if (Store.on("wallLive") && live()) { l.forEach { (k, s) -> Store.remember(k, sent(s)) }; LiveWall.again(); return done() }
         work.execute {
-            val ok = try {
-                val m = WallpaperManager.getInstance(c); val bmp = picture(listOf(s), 1f, w, h, own)
-                m.isWallpaperSupported && m.isSetWallpaperAllowed && m.setBitmap(bmp, null, true, if (lock) WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM) != 0
-            } catch (e: Throwable) { Log.w(TAG, "can't set the phone's wallpaper", e); false }
-            main.post { if (ok) Store.remember("wallSent", mark); if (!ok) { if (Launcher.front) Launcher.toast(t("The phone didn't accept the wallpaper")) } else if (Store.memo["phoneWall"] == null) { Store.remember("phoneWall", "1"); Launcher.toast(if (lock) t("Your phone's home and lock screen have it too") else t("Your phone's home screen has it too")) }; done() }
+            // The home screen goes first: Android gives the lock screen the same one while it has none of its own.
+            val ok = l.mapValues { (k, s) -> try {
+                val m = WallpaperManager.getInstance(c); m.isWallpaperSupported && m.isSetWallpaperAllowed && m.setBitmap(picture(listOf(s), 1f, w, h, own), null, true, if (k == "lockSent") WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM) != 0
+            } catch (e: Throwable) { Log.w(TAG, "can't set the phone's wallpaper", e); false } }
+            main.post { ok.forEach { (k, y) -> if (y) Store.remember(k, sent(l.getValue(k))) }; if (ok.containsValue(false)) { if (Launcher.front) Launcher.toast(t("The phone didn't accept the wallpaper")) } else if ("wallSent" in ok && Store.memo["phoneWall"] == null) { Store.remember("phoneWall", "1"); if ("lockSent" !in ok) Launcher.toast(t("Your phone's home screen has it too")) }; done() }
         }
     }
     /** One of them as it looks in the end: placed, softened and colored. */

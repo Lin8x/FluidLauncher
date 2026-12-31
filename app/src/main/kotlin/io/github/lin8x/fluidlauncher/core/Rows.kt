@@ -364,12 +364,12 @@ val SECTIONS: List<Sec> = listOf(
     )),
     Sec("walls", "Wallpaper", "image", rows = listOf(
         C("wallpaper", "Wallpaper", "Alpenglow", WALLS, "Still or moving, always the same or light and dark.", "background picture photo video gif crop trim zoom fit turn flip blur darken saturation color effects live moving dynamic animated light dark night day schedule time sunset sunrise", Kind.WALLS),
-        Kept("wallOne", "Always the same wallpaper", false), Kept("wallWhen", "Switch to dark", WALL_WHEN[0], WALL_WHEN), Kept("wallL", "Light wallpaper", ""), Kept("wallD", "Dark wallpaper", ""),
+        Kept("wallOne", "Always the same wallpaper", false), Kept("wallWhen", "Switch to dark", WALL_WHEN[0], WALL_WHEN), Kept("wallL", "Light wallpaper", ""), Kept("wallD", "Dark wallpaper", ""), Kept("lockOne", "Always the same lock screen", false), Kept("lockL", "Light lock screen", ""), Kept("lockD", "Dark lock screen", ""),
         Kept("wallFrom", "Light from", 420, max = 1439), Kept("wallTo", "Dark from", 1140, max = 1439), Kept("wA", "Top color", "#f08a5d"), Kept("wB", "Bottom color", "#2b3a67"), Kept("wC", "Top color, dark", "#5b2c22"), Kept("wD", "Bottom color, dark", "#0e1430"),
     )),
     Sec("wallmore", "Wallpaper options", "sliders-horizontal", hide = true, rows = listOf(
         // What older versions set for all wallpapers at once, see Walls.adopt.
-        Kept("wallBlur", "Blur", 0, max = 100), Kept("wallDim", "Darken", 0, max = 80), Kept("wallSat", "Color", 100, max = 200), Kept("wallDark", "Darken photos at night", true),
+        Kept("wallBlur", "Blur", 0, max = 100), Kept("wallDim", "Darken", 0, max = 80), Kept("wallSat", "Color", 100, max = 200), Kept("wallDark", "Darken photos at night", true), Kept("phoneWall", "Set it on the phone too", "Home screen", listOf("Home screen", "Home and lock screen", "No")),
         G("Moving wallpapers"),
         T("wallMove", "Let wallpapers move", true, "Off keeps moving wallpapers and videos still.", "live animate dynamic video"),
         N("wallSpeed", "Speed", 100, 25, 300, "%", "Videos keep their own speed.", "", 5) { g -> g("wallMove") == true },
@@ -381,8 +381,8 @@ val SECTIONS: List<Sec> = listOf(
         G("On the phone"),
         Own("phonewall", "", "", "phone's own system wallpaper"),
         N("phoneDim", "Darken it", 0, 0, 80, "%", "", "dim wallpaper background") { g -> g("wallpaper") == PHONES },
-        C("phoneWall", "Set it on the phone too", "Home screen", listOf("Home screen", "Home and lock screen", "No"), "What you pick here becomes the phone's own wallpaper as well, and follows the times you set. The launcher can't bring the old one back.", "lock screen system android whole phone") { g -> g("wallpaper") != PHONES },
-        T("wallLive", "Moves on the lock screen too", false, "Android asks you once. Without this, the lock screen shows a still picture of it. Videos fill the lock screen there, without your crop and effects.", "live lock screen") { g -> g("wallpaper") != PHONES && g("phoneWall") == "Home and lock screen" },
+        T("wallPhone", "Set it on the phone too", true, "Your home screen wallpaper becomes the phone's own as well, and follows the times you set. The launcher can't bring the old one back.", "system android whole phone") { g -> g("wallpaper") != PHONES },
+        T("wallLive", "Moves on the lock screen too", false, "Android asks you once. Without this, the lock screen shows a still picture of it. Videos fill the lock screen there, without your crop and effects.", "live lock screen") { g -> g("lockL") != "" || g("lockD") != "" },
     )),
     Sec("packs", "Icon packs", "package"),
     Sec("badges", "Notification badges", "bell", preview = "badges", rows = listOf(
@@ -500,7 +500,7 @@ fun clean(id: String, v: Any?): Any? {
         else -> (if (id == "wallpaper" || id == "decoyWall") (v as? String)?.let { Backs.renamed(it) } else if (id == "tune" && v is Boolean) (if (v) "Every icon" else "Off") else v as? String)?.takeIf { s ->
             when {
                 r.kind == Kind.COLOR || r.kind == Kind.KEPT && r.def.toString().startsWith("#") -> Regex("#[0-9a-fA-F]{6}").matches(s)
-                id == "wallL" || id == "wallD" -> Backs.valid(s)
+                id == "wallL" || id == "wallD" || id == "lockL" || id == "lockD" -> Backs.valid(s)
                 id == "pack" -> s.length <= 200
                 r.opts === ACTS || r.opts === SIDE_ACTS -> s in r.opts || s.startsWith("Open ") && s.length <= 300
                 else -> s in r.opts

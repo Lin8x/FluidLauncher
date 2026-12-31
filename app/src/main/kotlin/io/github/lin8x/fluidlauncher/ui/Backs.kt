@@ -88,11 +88,15 @@ private val times = HashMap<String, FilmTime>()
     val x = b; if (x == null) Box(m.background(Pal.fill)) else Image(x, null, m, contentScale = ContentScale.Crop)
 }
 /** One background with everything that is set for it, behind your own icons. It moves if it does on the home screen. */
-@Composable private fun OnScreen(s: Walls.Shot, w: Float, h: Float) {
+@Composable private fun OnScreen(s: Walls.Shot, w: Float, h: Float, lock: Boolean = false) {
     val d = L.den; val k = listOf(s, w, h, Walls.own().toList()).joinToString(); var b by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(k) { val p = Walls.still(listOf(s), 1f, (w * d).roundToInt(), (h * d).roundToInt()); b = withContext(Icons.pool) { runCatching { p.value.asImageBitmap() }.getOrNull() } }
-    Box(Modifier.fillMaxSize().background(Pal.fill)) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (Walls.moving(listOf(s))) MovingPicture(listOf(s), Modifier.fillMaxSize(), go = { L.front && !TryOut.open }); SmallHome(w) }
+    Box(Modifier.fillMaxSize().background(Pal.fill)) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (!lock && Walls.moving(listOf(s))) MovingPicture(listOf(s), Modifier.fillMaxSize(), go = { L.front && !TryOut.open }); if (lock) LockFace(w) else SmallHome(w) }
 }
+/** The date and the time, the way a lock screen has them. */
+@Composable internal fun LockFace(w: Float) { val g = L.geo; val s = w / g.W; Box(Modifier.fillMaxSize().clearAndSetSemantics { }) { Column(Modifier.wrapContentSize(Alignment.TopStart, true).size(g.W.dp, g.H.dp).graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = s; scaleY = s }.padding(top = (g.H * .09f).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val d = LocalDate.now(); Tx(d.format(java.time.format.DateTimeFormatter.ofPattern(android.text.format.DateFormat.getBestDateTimePattern(Clock.loc, "EEEEMMMMd"), Clock.loc)), min(20f, g.H * .05f), w = 600, c = Color.White, scale = false)
+    Tx(java.time.LocalTime.now().format(java.time.format.DateTimeFormatter.ofPattern(if (Store.on("clock24")) "H:mm" else "h:mm", Clock.loc)), min(g.W * .25f, g.H * .28f), w = 600, c = Color.White.copy(alpha = .93f), scale = false) } } }
 /** Stays above the settings that change it, so every step shows at once. */
 @Composable fun WallPeek() {
     if (Store.str("wallpaper") == PHONES) return; val l = Walls.slots()
@@ -112,16 +116,16 @@ private fun clock(m: Int): String = LocalDate.now().atTime(m / 60 % 24, m % 60).
 // ---------- the page ----------
 /** What you have now, and one grid with everything there is. A tap shows one of them large. */
 @Composable fun WallsPage() {
-    val phone = Store.str("wallpaper") == PHONES; val l = Walls.slots(); val two = l.size > 1; val night = if (Theme.dark) 1 else 0
-    if (phone) Row(Modifier.fillMaxWidth().padding(6.dp, 14.dp, 6.dp, 20.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { Gl("smartphone", 26.dp, Pal.acc); Tx(t("Your phone's own wallpaper is showing"), 16f, Modifier.weight(1f), 600) }
-    else BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 22.dp), Alignment.Center) {
+    val phone = Store.str("wallpaper") == PHONES; val l = if (phone) emptyList() else Walls.slots(); val k = Walls.lock(); val two = l.size > 1 || k.size > 1; val night = if (Theme.dark) 1 else 0; var day by remember { mutableIntStateOf(night) }
+    if (two) Box(Modifier.fillMaxWidth().padding(top = 8.dp), Alignment.Center) { Box(Modifier.widthIn(max = 280.dp)) { Seg(SIDES, SIDES[day]) { day = SIDES.indexOf(it) } } }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 22.dp), Alignment.Center) {
         val ar = L.W / L.H; val h = min(min(L.H * .36f, 300f), (min(maxWidth.value, 680f) - 28) / 2 / ar); val w = h * ar
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { l.forEachIndexed { i, x -> val says = if (!two) t("Change the wallpaper, now %s", Media.name(x.name)) else if (i == 0) t("Change the light one, now %s", Media.name(x.name)) else t("Change the dark one, now %s", Media.name(x.name))
-            Column(Modifier.clip(round(24)).semantics(true) { contentDescription = says }.tap(fill = Color.Transparent) { TryOut.show(x.name, x) }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                Box(Modifier.size(w.dp, h.dp).clip(round(24))) { OnScreen(Walls.shots(Showing(l, i))[0], w, h) }
-                if (two) Row(Modifier.padding(bottom = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Gl(if (i == 0) "sun" else "moon", 15.dp, Pal.t2); Tx(t(SIDES[i]), 14f, w = 600, c = Pal.t2) } } } }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { listOf(l to t("Home screen"), k to t("Lock screen")).forEachIndexed { i, (all, name) -> val at = min(day, all.size - 1); val x = all.getOrNull(at); val says = if (x == null) t("%s, your phone's own", name) else t("%s, now %s", name, Media.name(x.name))
+            Column(Modifier.clip(round(24)).semantics(true) { contentDescription = says }.tap(fill = Color.Transparent) { if (x != null) TryOut.show(x.name, x) else L.toast(if (i == 0) t("Pick one below, tap Set, then Home screen") else t("Pick one below, tap Set, then Lock screen")) }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+                Box(Modifier.size(w.dp, h.dp).clip(round(24))) { if (x != null) OnScreen(Walls.shots(Showing(all, at))[0], w, h, i == 1) else Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xff4b5563), Color(0xff1f2937))))) { if (i == 0) SmallHome(w) else LockFace(w); if (i == 1) Tx(t("Your phone's own"), 12.5f, Modifier.align(Alignment.BottomCenter).padding(8.dp, 18.dp).clearAndSetSemantics { }, c = Color.White.copy(alpha = .8f)) } }
+                Tx(name, 14f, Modifier.padding(bottom = 4.dp).clearAndSetSemantics { }, 600, Pal.t2) } } }
     }
-    val used = if (phone) emptyList() else l.map { it.name }; val all = Media.shown().map { it.id } + SETS.filter { it !in Media.gone }.sortedByDescending { it in ALWAYS_MOVES }
+    val used = (l + k).map { it.name }; val all = Media.shown().map { it.id } + SETS.filter { it !in Media.gone }.sortedByDescending { it in ALWAYS_MOVES }
     Tiles(listOf("") + all, 92f, gap = 10f) { n, w -> if (n.isEmpty()) Plus(w) { L.act?.pickMedia { TryOut.show(it.id) } } else { val m = Media[n]; Tile(n, night, n in used, if (m?.gif == true) "GIF" else if (m?.video == true || n in ALWAYS_MOVES) "play" else null, w) { TryOut.show(n) } } }
     Spacer(Modifier.height(20.dp)); Grp { NavRow(t("Options")) { L.go("wallmore") } }
 }
@@ -129,7 +133,7 @@ private fun clock(m: Int): String = LocalDate.now().atTime(m / 60 % 24, m % 60).
 // ---------- options ----------
 /** When light turns dark. Nothing to choose while one wallpaper is always on. */
 @Composable fun WallTimes() {
-    val ctx = LocalContext.current; if (Store.str("wallpaper") == PHONES || Store.on("wallOne")) return; val l = Walls.slots()
+    val ctx = LocalContext.current; val l = (if (Store.str("wallpaper") == PHONES) emptyList() else Walls.slots()).takeIf { it.size > 1 } ?: Walls.lock().takeIf { it.size > 1 } ?: return
     Gh(t("Switch to dark"), true); Grp { Column(Modifier.fillMaxWidth().padding(16.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
         val own = Store.str("wallWhen"); Seg(WALL_WHEN, own) { L.set("wallWhen", it); Walls.tick() }
         when (own) {
@@ -141,7 +145,9 @@ private fun clock(m: Int): String = LocalDate.now().atTime(m / 60 % 24, m % 60).
         }
     } }
 }
-@Composable fun WallsBack() { if (Media.gone.isEmpty()) return; Spacer(Modifier.height(14.dp)); Grp { NavRow(t("Bring back removed wallpapers"), end = null) { Media.allBack(); L.toast(t("They are back in the list")) } } }
+@Composable fun WallsBack() {
+    if (Walls.lock().isNotEmpty()) { Spacer(Modifier.height(14.dp)); Grp { NavRow(t("Stop changing the lock screen"), t("It keeps the picture it has now."), end = null) { val back = Walls.freeLock(); L.toast(t("The lock screen is left alone now"), back) } } }
+    if (Media.gone.isEmpty()) return; Spacer(Modifier.height(14.dp)); Grp { NavRow(t("Bring back removed wallpapers"), end = null) { Media.allBack(); L.toast(t("They are back in the list")) } } }
 
 private fun setTime(k: String, at: Int): Boolean { val from = if (k == "wallFrom") at else Store.int("wallFrom"); val to = if (k == "wallTo") at else Store.int("wallTo"); if (!Backs.fits(from, to)) return false; L.set(k, at); Walls.tick(); return true }
 

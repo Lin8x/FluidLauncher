@@ -294,7 +294,7 @@ object Launcher {
         }
     }
 
-    private val WALL_SET = WALL_KEYS + OWN_KEYS + listOf("wallDark", "phoneWall")
+    private val WALL_SET = WALL_KEYS + OWN_KEYS + listOf("wallDark", "wallPhone")
     /** Changes a setting. Some belong together, so changing one keeps the other working. */
     fun set(k: String, v: Any) {
         when (k) {

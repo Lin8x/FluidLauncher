@@ -322,6 +322,12 @@ class CoreTest {
         assertNull(Backs.sun(69.6, 18.9, 172, 120)); assertNull(Backs.sun(69.6, 18.9, 355, 60))
     }
 
+    @Test fun `the lock screen has its own wallpaper`() {
+        fun lock(vararg o: Pair<String, Any>) = Backs.lock({ k -> o.toMap()[k] ?: DEFAULTS[k] }, 400 to 1100) { it == "bg1.webp" }.map { it.id + "|" + it.from }
+        assertEquals("left alone", emptyList<String>(), lock()); assertEquals("a photo that is gone", emptyList<String>(), lock("lockL" to "bg2.webp|L")); assertEquals(listOf("bg1.webp|false|false|null"), lock("lockOne" to true, "lockL" to "bg1.webp|L", "wallWhen" to "At sunset"))
+        assertEquals("the other half has what the home screen has", listOf("Desert|false|false|400", "City|true|true|1100"), lock("wallpaper" to "Desert", "lockD" to "City|D|M", "wallWhen" to "At sunset")); assertEquals(listOf("Forest|true|false|400", "City|true|false|1100"), lock("wallOne" to true, "wallL" to "Forest|D", "lockD" to "City|D", "wallWhen" to "At sunset"))
+    }
+
     @Test fun `photos fill the screen, fit in whole and stay where they are put`() {
         fun at(f: Placing) = Backs.spot(900f, 600f, 1000f, 2000f, f); var s = at(Placing()); assertEquals(3000f, s.w, .01f); assertEquals(2000f, s.h, .01f); assertTrue(s.full); s = at(Placing(true)); assertEquals(1000f, s.w, .01f); assertEquals(666.67f, s.h, .01f); assertFalse(s.full)
         var f = Backs.move(900f, 600f, 1000f, 2000f, Placing(auto = true), 500f, 300f); assertEquals(.5f, f.x, .001f); assertEquals(0f, f.y); assertFalse(f.auto); f = Backs.move(900f, 600f, 1000f, 2000f, f, 9000f, 0f); assertEquals("the left edge stays covered", 1000f, at(f).x, .01f)

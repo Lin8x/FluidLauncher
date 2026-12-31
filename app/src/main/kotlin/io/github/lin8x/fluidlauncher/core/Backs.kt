@@ -26,14 +26,16 @@ val WALL_WHEN = listOf("With theme", "At sunset", "My times")
 val WALL_FADE = linkedMapOf("At once" to 0, "Over 10 minutes" to 10, "Over 30 minutes" to 30, "Over 2 hours" to 120)
 val WALL_REST = linkedMapOf("Never" to Long.MAX_VALUE, "After 10 seconds" to 10_000L, "After 30 seconds" to 30_000L, "After 2 minutes" to 120_000L)
 private val OLD_NAMES = mapOf("Night city" to "City", "Black" to "Plain", "Desert noon" to "Desert", "Light grey" to "Grey")
+/** The lock screen has its own. Both of the last two are empty while it is left alone. */
+val LOCK_KEYS get() = listOf("lockOne", "lockL", "lockD")
 /** What decides about the background. A look you pick changes these together. */
-val WALL_KEYS = listOf("wallpaper", "wallOne", "wallL", "wallD", "wallWhen", "wallFrom", "wallTo")
+val WALL_KEYS = listOf("wallpaper", "wallOne", "wallL", "wallD", "wallWhen", "wallFrom", "wallTo") + LOCK_KEYS
 
 /** The two colors for light and for dark of [OWN_COLORS]. */
 val OWN_KEYS = listOf("wA", "wB", "wC", "wD")
 
 /** One of the two backgrounds, or the only one. [night] is its place, [dark] its version, and [from] and [to] are minutes of the day. */
-class Back(val key: String, val name: String, val dark: Boolean, val move: Boolean, val night: Boolean, val from: Int?, val to: Int?) {
+class Back(val key: String, val name: String, val dark: Boolean, val move: Boolean, val night: Boolean, val from: Int?, val to: Int?, val lock: Boolean = false) {
     val id get() = "$name|$dark|$move"
     fun at(m: Double) = from == null || to == null || from == to || if (from < to) m >= from && m < to else m >= from || m < to
 }
@@ -83,6 +85,14 @@ object Backs {
             val m = SLOT.matchEntire(g(k) as String)?.groupValues?.takeIf { it[1] in SETS || has(it[1]) }; val n = m?.get(1) ?: base
             Back(k, n, if (m != null) m[2] == "D" else i == 1, n in ALWAYS_MOVES || m != null && m[3].isNotEmpty() && n in SETS && n !in NEVER_MOVES, i == 1, if (i == 0) t?.first else t?.second, if (i == 0) t?.second else t?.first)
         }
+    }
+
+    /** What the lock screen has, or nothing when it is left alone. The half of the day that wasn't set has what the home screen has then. */
+    fun lock(g: Get, sun: Pair<Int, Int>, has: (String) -> Boolean): List<Back> {
+        fun of(k: String) = SLOT.matchEntire(g(k) as String)?.groupValues?.takeIf { it[1] in SETS || has(it[1]) }
+        if (of("lockL") == null && of("lockD") == null) return emptyList(); val one = g("lockOne") == true && of("lockL") != null; val home = slots(g, sun, has); val t = if (one || g("wallWhen") == WALL_WHEN[0]) null else if (g("wallWhen") == "My times") g("wallFrom") as Int to g("wallTo") as Int else sun
+        return (if (one) listOf("lockL") else listOf("lockL", "lockD")).mapIndexed { i, k -> val m = of(k); val h = home[min(i, home.size - 1)]; val n = m?.get(1) ?: h.name
+            Back(k, n, if (m != null) m[2] == "D" else h.dark, if (m == null) h.move else n in ALWAYS_MOVES || m[3].isNotEmpty() && n in SETS && n !in NEVER_MOVES, i == 1, if (i == 0) t?.first else t?.second, if (i == 0) t?.second else t?.first, true) }
     }
 
     /** What shows at minute [m] of the day. [dark] is the theme, for backgrounds that go with it. */

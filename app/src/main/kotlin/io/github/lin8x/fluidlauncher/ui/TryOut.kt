@@ -62,11 +62,15 @@ object TryOut {
     /** [cur] is the place it has already, when it was opened from there. Then it is only saved. */
     class At(val name: String, dark: Boolean, move: Boolean, val m: Medium?, val cur: Back?) {
         var dark by mutableStateOf(dark); var move by mutableStateOf(move); var fit by mutableStateOf(m?.fit(L.W, L.H) ?: Placing()); var from by mutableIntStateOf(m?.from ?: 0); var to by mutableIntStateOf(m?.to ?: 0)
-        var shade by mutableStateOf(Walls.shades[Walls.key(name, dark)] ?: Shade()); val first = shade; val colors = mutableStateListOf<String>().also { l -> l += OWN_KEYS.map { Store.str(it) } }
+        var shade by mutableStateOf(Walls.shade(name, dark, cur?.lock == true)); val first = shade; val colors = mutableStateListOf<String>().also { l -> l += OWN_KEYS.map { Store.str(it) } }
         /** The tool that took the place of the bar, or nothing. */
         var tool by mutableStateOf("")
         /** Asking when it should show. */
         var ask by mutableStateOf(false)
+        /** The first answer: "home", "lock" or "both". Nothing while that is asked. */
+        var place by mutableStateOf("")
+        /** The date and time are on it instead of your icons. */
+        val lock get() = cur?.lock == true || place == "lock"
         /** Only the wallpaper, on the whole screen. */
         var bare by mutableStateOf(false)
         var held by mutableStateOf(false); var guideX by mutableStateOf(false); var guideY by mutableStateOf(false)
@@ -90,19 +94,19 @@ object TryOut {
     var now by mutableStateOf<At?>(null); private set
     val open get() = now != null
 
-    fun show(name: String, cur: Back? = null) { val m = Media[name]; now = At(name, cur?.dark ?: (m == null && Theme.dark), cur?.move ?: (name in ALWAYS_MOVES), m, cur) }
+    fun show(name: String, cur: Back? = null) { val m = Media[name]?.on(cur?.lock == true); now = At(name, cur?.dark ?: (m == null && Theme.dark), cur?.move ?: (name in ALWAYS_MOVES), m, cur) }
     fun cancel() { now = null }
     /** One step back. */
-    fun back() { val a = now ?: return; if (a.tool.isNotEmpty()) a.close(false) else if (a.ask) a.ask = false else if (a.bare) a.bare = false else cancel() }
-    /** [at] is one of the answers of [Walls.choose], or "save" for one that is in use already. */
-    fun done(at: String) {
-        val a = now ?: return; now = null; val back = Walls.hold(); a.medium?.let { Media.put(it) }; if (a.name == OWN_COLORS) OWN_KEYS.forEachIndexed { i, k -> Store.put(k, a.colors[i]) }
-        if (at != "pair") Walls.shade(Walls.key(a.name, a.dark), a.shade) else if (a.shade != a.first) for (d in listOf(false, true)) Walls.shade(Walls.key(a.name, d), a.shade)
-        val c = a.cur; if (at != "save") Walls.choose(a.name, at, a.dark, a.move) else { if (c != null && (c.dark != a.dark || c.move != a.move)) Store.put(c.key, Backs.code(a.name, a.dark, a.move)); if (a.move) Store.put("wallMove", true); Walls.changed() }
-        L.toast(if (at == "save") t("Saved") else t("Wallpaper set")) { a.m?.let { Media.put(it) }; back() }
+    fun back() { val a = now ?: return; if (a.tool.isNotEmpty()) a.close(false) else if (a.place.isNotEmpty()) a.place = "" else if (a.ask) a.ask = false else if (a.bare) a.bare = false else cancel() }
+    /** [at] is one of the answers of [Walls.choose], or "save" for one that is in use already. Each screen keeps how it was placed and its effects, so changing one leaves the other alone. */
+    fun done(at: String, place: String = "home") {
+        val a = now ?: return; now = null; val back = Walls.hold(); val c = a.cur; val lock = if (at == "save") c?.lock == true else place != "home"; val home = if (at == "save") !lock else place != "lock"; val was = Media[a.name]; val left = Walls.lock().isEmpty(); a.medium?.let { x -> was?.let { Media.put(it.keep(x, home, lock)) } }; if (a.name == OWN_COLORS) OWN_KEYS.forEachIndexed { i, k -> Store.put(k, a.colors[i]) }
+        for (k in listOfNotNull(false.takeIf { home }, true.takeIf { lock })) if (at != "pair") Walls.shade(Walls.key(a.name, a.dark, k), a.shade) else if (k || a.shade != a.first) for (d in listOf(false, true)) Walls.shade(Walls.key(a.name, d, k), a.shade)
+        if (at != "save") Walls.choose(a.name, at, a.dark, a.move, home, lock) else { if (c != null && (c.lock || c.dark != a.dark || c.move != a.move)) Store.put(c.key, Backs.code(a.name, a.dark, a.move)); if (a.move && home) Store.put("wallMove", true); Walls.changed(home) }
+        L.toast(if (at == "save") t("Saved") else t("Wallpaper set")) { was?.let { Media.put(it) }; val sent = Store.memo["lockSent"] != null; back(); if (lock && left && sent) L.toast(t("The lock screen keeps this picture until you set another one")) }
     }
     /** Your own ones are deleted, and built-in ones only leave the list. */
-    fun remove() { val a = now ?: return; now = null; val m = a.m
+    fun remove() { val a = now ?: return; now = null; val m = Media[a.name]
         if (m == null) { Media.hide(a.name); L.toast(t("Wallpaper removed")) { Media.back(a.name) } } else { val back = Walls.hold(); Media.remove(m); Walls.gone(m); L.toast(t("Wallpaper removed")) { Media.put(m); back() } } }
 }
 
@@ -119,7 +123,7 @@ object TryOut {
         else { val r = 30 / s.coerceAtLeast(.1f) * if (a.bare) 0f else 1f
             Box(Modifier.size(L.W.dp, L.H.dp).graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = ss.x; scaleY = ss.x; translationX = xx.x * density; translationY = yy.x * density; shape = RoundedCornerShape(r.dp); clip = true }.hand(a)) {
                 Finished(a)
-                val icons = if (a.bare) 0f else if (a.held && a.m != null) .35f else 1f; val seen = remember(a) { UiSpring(1f) }; LaunchedEffect(icons) { seen.go(icons, "nav") }; Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.x.coerceIn(0f, 1f) }) { SmallHome(L.W) }
+                val icons = if (a.bare) 0f else if (a.held && a.m != null) .35f else 1f; val seen = remember(a) { UiSpring(1f) }; LaunchedEffect(icons) { seen.go(icons, "nav") }; Box(Modifier.fillMaxSize().graphicsLayer { alpha = seen.x.coerceIn(0f, 1f) }) { if (a.lock) LockFace(L.W) else SmallHome(L.W) }
                 if (a.guideX) Box(Modifier.align(Alignment.Center).width(1.5.dp).fillMaxHeight().background(Color(0xffffd84d))); if (a.guideY) Box(Modifier.align(Alignment.Center).height(1.5.dp).fillMaxWidth().background(Color(0xffffd84d)))
                 if (!a.bare) Box(Modifier.fillMaxSize().border((1.2f / s).dp, Color.White.copy(alpha = .2f), RoundedCornerShape(r.dp)))
             } }
@@ -129,7 +133,7 @@ object TryOut {
             val go = if (a.cur != null) t("Save") else t("Set"); Box(Modifier.heightIn(min = 44.dp).clip(round(22)).background(Pal.acc).tap { if (a.cur != null) TryOut.done("save") else a.ask = true }.padding(horizontal = 24.dp, vertical = 8.dp), Alignment.Center) { Tx(go, 16f, w = 600, c = Pal.onAcc) }
         } }
         if (!a.bare) Box(Modifier.align(if (wide) Alignment.BottomEnd else Alignment.BottomCenter).padding(start = (L.inL + 14).dp, end = (L.inR + 14).dp, bottom = end.dp).then(if (wide) Modifier.width((side - 14).dp) else Modifier.widthIn(max = 430.dp)).onSizeChanged { low = it.height / L.den }, Alignment.Center) {
-            key(a.tool, a.ask) { val p = rememberIn("nav"); Box(Modifier.graphicsLayer { alpha = p.x.coerceIn(0f, 1f); translationY = (1 - p.x) * 18 * density }) { if (a.ask) Ask(a, wide) else if (a.tool.isEmpty()) Bar(a) else Tray(a) } } }
+            key(a.tool, a.ask, a.place) { val p = rememberIn("nav"); Box(Modifier.graphicsLayer { alpha = p.x.coerceIn(0f, 1f); translationY = (1 - p.x) * 18 * density }) { if (a.ask) { if (a.place.isEmpty()) Where(a, wide) else Ask(a, wide) } else if (a.tool.isEmpty()) Bar(a) else Tray(a) } } }
     }
 }
 @Composable private fun Knob(glyph: String, label: String, bg: Color = Color(0xff24252d), f: () -> Unit) = IconBtn(glyph, label, c = Color.White, bg = bg, gl = 20.dp, f = f)
@@ -172,7 +176,7 @@ object TryOut {
         customActions = listOf(act(if (a.bare) t("Show the buttons") else t("Hide the buttons")) { a.bare = !a.bare }) + if (m == null) emptyList() else listOf(act(t("Zoom in")) { size(a.spot().z * 1.15f) }, act(t("Zoom out")) { size(a.spot().z / 1.15f) }, act(t("Move left")) { move(-L.W / 10, 0f) }, act(t("Move right")) { move(L.W / 10, 0f) }, act(t("Move up")) { move(0f, -L.H / 10) }, act(t("Move down")) { move(0f, L.H / 10) }) }
         .pointerInput(a) { if (m != null) awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Scroll) { size(a.spot().z * if (e.changes[0].scrollDelta.y < 0) 1.06f else .94f); e.changes.forEach { it.consume() } } } } }
         .pointerInput(a) { var tapAt = 0L; awaitEachGesture {
-            awaitFirstDown(false); if (a.ask) { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }); a.ask = false; return@awaitEachGesture }
+            awaitFirstDown(false); if (a.ask) { do { val e = awaitPointerEvent() } while (e.changes.any { it.pressed }); a.ask = false; a.place = ""; return@awaitEachGesture }
             var moved = false; var sum = Offset.Zero; var z = 0f; var x = 0f; var y = 0f; val den = density
             do {
                 val e = awaitPointerEvent(); val pan = e.calculatePan(); val by = e.calculateZoom(); sum += pan
@@ -264,15 +268,25 @@ private fun secs(ms: Int, long: Int) = if (long < 10_000) "%.1f s".format(java.u
     for (first in listOf(true, false)) { val v = if (first) a.from else a.to; Box(Modifier.offset((x(v) - knob / 2).dp).size(knob.dp, 56.dp).semantics { contentDescription = if (first) t("Start") else t("End"); stateDescription = secs(v, m.long); progressBarRangeInfo = ProgressBarRangeInfo(v.toFloat(), 0f..m.long.toFloat()); setProgress { set(first, it.toInt()); true } }, Alignment.Center) { Box(Modifier.size(12.dp, 54.dp).clip(round(6)).background(Color.White), Alignment.Center) { Box(Modifier.size(2.5.dp, 18.dp).background(Color(0xffb0b0b8))) } } }
 }
 
-// ---------- the one question ----------
+// ---------- where, and then when ----------
+/** Where it shows, as pictures of both screens. */
+@Composable private fun Where(a: TryOut.At, wide: Boolean) = Column(Modifier.fillMaxWidth().clip(round(30)).background(PLATE).padding(12.dp, if (wide) 14.dp else 20.dp, 12.dp, 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
+    val ar = L.W / L.H; val h = min(if (wide) 66f else 150f, 74 / ar); val w = h * ar; var pic by remember(a) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(a) { val p = Walls.still(listOf(a.shot()), 1f, max(1, (w * L.den).roundToInt()), max(1, (h * L.den).roundToInt()), a.own()); pic = withContext(Icons.pool) { runCatching { p.value.asImageBitmap() }.getOrNull() } }
+    @Composable fun one(lock: Boolean, k: Float, m: Modifier) = Box(m.size((w * k).dp, (h * k).dp).clip(round(14)).background(Color(0xff3a3b44)).border(1.dp, Color.White.copy(alpha = .25f), round(14))) { pic?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }; if (lock) LockFace(w * k) else SmallHome(w * k) }
+    Tx(t("Where should it show?"), 18f, Modifier.semantics { heading() }, 700, Color.White, TextAlign.Center)
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) { for ((k, n) in listOf("home" to t("Home screen"), "lock" to t("Lock screen"), "both" to t("Both"))) Column(Modifier.weight(1f, false).widthIn(min = 90.dp).clip(round(16)).tap(fill = Color.White.copy(alpha = .1f)) { a.place = k }.padding(3.dp, 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+        Box(Modifier.size(w.dp, h.dp)) { if (k == "both") { one(true, .8f, Modifier.align(Alignment.TopStart)); one(false, .8f, Modifier.align(Alignment.BottomEnd)) } else one(k == "lock", 1f, Modifier) }; Tx(n, 13f, w = 500, c = Color.White, align = TextAlign.Center, lines = 2) } }
+    if ((a.m?.moves ?: a.move) && !Store.on("wallLive")) Tx(t("It stands still on the lock screen."), 13f, c = FAINT, align = TextAlign.Center)
+}
 /** When it shows. Every answer is a picture of what you get: what the other half of the day keeps is in it too. */
 @Composable private fun Ask(a: TryOut.At, wide: Boolean) = Column(Modifier.fillMaxWidth().clip(round(30)).background(PLATE).padding(12.dp, if (wide) 14.dp else 20.dp, 12.dp, 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
     val l = (if (a.m == null) listOf("pair" to t("Light and dark")) else emptyList()) + listOf("always" to t("Always"), "light" to t("Only light"), "dark" to t("Only dark")); val ar = L.W / L.H; val h = min(if (wide) 66f else 134f, 66 / ar); val w = h * ar
-    var pics by remember(a) { mutableStateOf<List<ImageBitmap>>(emptyList()) }; LaunchedEffect(a) { val now = Walls.slots(); val one = Store.on("wallOne"); val pw = max(1, (w * L.den).roundToInt()); val ph = max(1, (h * L.den).roundToInt()); val own = a.own()
-        val it = Walls.still(listOf(a.shot()), 1f, pw, ph, own); val light = Walls.still(listOf(a.shot(false)), 1f, pw, ph, own); val dark = Walls.still(listOf(a.shot(true)), 1f, pw, ph, own); val old = List(2) { i -> Walls.still(Walls.shots(Showing(now, if (one) 0 else i)), 1f, pw, ph) }
+    var pics by remember(a) { mutableStateOf<List<ImageBitmap>>(emptyList()) }; LaunchedEffect(a) { val now = if (a.place == "lock") Walls.lock().ifEmpty { Walls.slots() } else Walls.slots(); val pw = max(1, (w * L.den).roundToInt()); val ph = max(1, (h * L.den).roundToInt()); val own = a.own()
+        val it = Walls.still(listOf(a.shot()), 1f, pw, ph, own); val light = Walls.still(listOf(a.shot(false)), 1f, pw, ph, own); val dark = Walls.still(listOf(a.shot(true)), 1f, pw, ph, own); val old = List(2) { i -> Walls.still(Walls.shots(Showing(now, min(i, now.size - 1))), 1f, pw, ph) }
         pics = withContext(Icons.pool) { runCatching { l.map { (k, _) -> when (k) { "pair" -> split(light.value, dark.value); "light" -> split(it.value, old[1].value); "dark" -> split(old[0].value, it.value); else -> it.value.asImageBitmap() } } }.getOrDefault(emptyList()) } }
-    Tx(t("When should it show?"), 18f, Modifier.semantics { heading() }, 700, Color.White, TextAlign.Center)
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) { l.forEachIndexed { i, (k, n) -> Column(Modifier.weight(1f, false).widthIn(min = 76.dp).clip(round(16)).tap(fill = Color.White.copy(alpha = .1f)) { TryOut.done(k) }.padding(3.dp, 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Knob("chevron-left", t("Back"), Color.Transparent) { a.place = "" }; Tx(when (a.place) { "home" -> t("When should the home screen show it?"); "lock" -> t("When should the lock screen show it?"); else -> t("When should both show it?") }, 18f, Modifier.weight(1f).semantics { heading() }, 700, Color.White, TextAlign.Center, lines = 2); Spacer(Modifier.width(44.dp)) }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) { l.forEachIndexed { i, (k, n) -> Column(Modifier.weight(1f, false).widthIn(min = 76.dp).clip(round(16)).tap(fill = Color.White.copy(alpha = .1f)) { TryOut.done(k, a.place) }.padding(3.dp, 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(w.dp, h.dp).clip(round(14)).background(Color.White.copy(alpha = .1f)).border(1.dp, Color.White.copy(alpha = .25f), round(14))) { pics.getOrNull(i)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) } }; Tx(n, 13f, w = 500, c = Color.White, align = TextAlign.Center, lines = 2) } } }
 }
 /** Light on the upper left, and dark on the lower right. */
