@@ -45,6 +45,8 @@ class Win(val id: String, private val from: Box4?, val item: String?) {
     var stage by mutableStateOf("app"); var pad by mutableStateOf<PadReq?>(null)
     /** The real app has been started and will cover this. */
     var sent = false; private var live = false
+    /** There is no icon on this page to go back into, so it fades on the way instead of sitting there until it has settled. */
+    var lost = false; private set
     var r = rect(); private set
     val zoom get() = mod.isEmpty()
     /** The pad on its way out after the right PIN. */
@@ -53,7 +55,7 @@ class Win(val id: String, private val from: Box4?, val item: String?) {
 
     private fun rect(): Box4 {
         val i = item?.let { k -> Launcher.rectOf(k) ?: Launcher.home.where(k)?.folder?.let { f -> Launcher.rectOf(f.id) } } ?: if (item == null) from else null
-        return i?.takeIf { it.x > -it.w && it.x < Launcher.W } ?: Box4(Launcher.W / 2 - 30, Launcher.H * .45f, 60f, 60f)
+        val at = i?.takeIf { it.x > -it.w && it.x < Launcher.W }; lost = at == null; return at ?: Box4(Launcher.W / 2 - 30, Launcher.H * .45f, 60f, 60f)
     }
     /** 0 is gone, 1 fills the screen. */
     val amt get() = min(p.x, m.x).coerceIn(0f, 1f)
@@ -117,7 +119,7 @@ private class Hole(val at: Offset, val r: Float) : Shape { override fun createOu
     val W = Launcher.W; val H = Launcher.H; val r = w.r
     Box(Modifier.size(W.dp, H.dp).graphicsLayer {
         val d = density; val p = w.p.x; val m = w.m.x; val ww = max(4f, lerp(r.w, W, p)); val hh = max(4f, lerp(r.h, H, p)); val s = ww / W; val rad = lerp(r.w * .24f, 28f, p.coerceIn(0f, 1f)); val q = 1 - m; val k = sz(if (w.closing) "close" else "open")
-        transformOrigin = TransformOrigin(0f, 0f); var tx = w.x.x - ww / 2; var ty = w.y.x - hh / 2; var sc = s; clip = true; shape = if (p > .995f) RectangleShape else Cut(hh / s * d, rad / s * d); var a = 1f
+        transformOrigin = TransformOrigin(0f, 0f); var tx = w.x.x - ww / 2; var ty = w.y.x - hh / 2; var sc = s; clip = true; shape = if (p > .995f) RectangleShape else Cut(hh / s * d, rad / s * d); var a = if (w.closing && w.lost && w.zoom) smooth((p - .03f) / .3f) else 1f
         fun about(f: Float) { tx = W / 2 + (tx - W / 2) * f; ty = H / 2 + (ty - H / 2) * f; sc *= f }
         when (w.mod) {
             "Slide up", "c:Slide down" -> ty += q * H; "Drop in" -> ty -= q * H; "Slide from right" -> tx += q * W

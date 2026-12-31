@@ -157,7 +157,7 @@ class ScreensTest {
                 a.forEachIndexed { i, k -> L.home.pages[i % 3].items += Item.app(k).also { it.cell = (r - 1 - i / 3 % 3) * 100 + i * 2 % c } }; L.geo.grid.freeze(L.home); Store.changed(); L.goPage(0) }
             shot("tidy-1-before"); val mess = main { L.home.json().toString() }; val apps = main { L.home.apps().map { it.app }.sorted() }
             main { L.act("Tidy up") }; shot("tidy-2-page"); main { Store.put("tidyLevel", 5); Store.put("tidyStyle", "Folders") }; shot("tidy-3-folders"); assertEquals("only looking changes nothing", mess, main { L.home.json().toString() })
-            main { L.tidyUp() }; until("it is tidied up") { L.tidied != null }; shot("tidy-4-after"); assertEquals(apps, main { L.home.apps().map { it.app }.sorted() }); assertNotEquals(mess, main { L.home.json().toString() })
+            main { L.tidyUp() }; until("it is tidied up") { L.tidied != null }; nap(200); assertTrue("settings are out of sight", main { L.wins.all { it.lost && it.p.x < .1f } }); shot("tidy-4-after"); assertEquals(apps, main { L.home.apps().map { it.app }.sorted() }); assertNotEquals(mess, main { L.home.json().toString() })
             main { L.openSettings("tidy") }; shot("tidy-5-again"); main { L.tidyBack() }; until("it is back") { L.tidied == null && !L.inSettings }; nap(600); assertEquals(JSONObject(mess).getJSONArray("pages").toString(), main { L.home.json().getJSONArray("pages").toString() })
             main { L.openSettings("home", "newApps") }; shot("tidy-6-setting"); main { L.closeAll(); Store.put("lockLayout", true); L.openSettings("tidy") }; shot("tidy-7-locked"); main { L.closeAll(); Store.put("lockLayout", null) }
             // As if a store had just installed these.
