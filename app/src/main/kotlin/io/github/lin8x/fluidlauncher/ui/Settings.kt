@@ -114,7 +114,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
 // ---------- a page ----------
 @Composable private fun SetPage(page: String, base: Boolean) {
     val cat = if (page.startsWith("anim:")) CAT[page.drop(5)] else null; val app = if (page.startsWith("app:")) page.drop(4) else null; val fold = if (page.startsWith("fold:")) "f:" + page.drop(5) else null; val s = if (cat == null && app == null && fold == null) section(page) else null; val asks = Locks.asks(page)
-    val title = cat?.let { t(it.name) } ?: app?.let { L.nameOf(it) } ?: fold?.let { k -> Store.rev; L.home.where(k.drop(2))?.let { it.list[it.i].name } ?: t("Folder") } ?: if (page == "wallpick") pickTitle() else t(s!!.name); val at = remember(page) { L.navRow.takeIf { L.nav.lastOrNull() == page } }
+    val title = cat?.let { t(it.name) } ?: app?.let { L.nameOf(it) } ?: fold?.let { k -> Store.rev; L.home.where(k.drop(2))?.let { it.list[it.i].name } ?: t("Folder") } ?: t(s!!.name); val at = remember(page) { L.navRow.takeIf { L.nav.lastOrNull() == page } }
     val can = !asks && when { app != null || fold != null -> (app ?: fold) in Store.world.custom.also { Store.rev }; cat != null -> cat.id in Store.anim; page == "animations" -> Store.anim.isNotEmpty() || s!!.rows.any { All.own(it) }; else -> s!!.rows.any { All.own(it) } }
     Column(Modifier.fillMaxSize().padding(top = (L.geo.top - 14).coerceAtLeast(4f).dp).imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (base) 18.dp else 6.dp, end = 14.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -132,7 +132,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
         val sc = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, (L.inB + 40).dp)) {
             when { app != null -> AppPage(app); fold != null -> { Note(t("Starts with the look of all your folders. What you change here is only for this one.")); Cards(FOLD_ROWS, remember(fold) { One(fold) }) }; cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }
-                page == "walls" -> WallsPage(); page == "wallpick" -> PickPage(); page == "wallset" -> DuoPage()
+                page == "walls" -> WallsPage(); page == "wallset" -> DuoPage()
                 page == "packs" -> PacksPage(); page == "perms" -> PermsPage(); page == "changed" -> ChangedPage(); page == "locks" -> { LocksPage(); if (Locks.hasPin) Cards(s!!.rows, All, at, false) }
                 page == "decoy" -> { DecoyPage(); if (Locks.hasDecoy) { Cards(s!!.rows, All, at, false); Note(t("The phone's own Settings app still lists every installed app. No launcher can change that."), Modifier.padding(6.dp, 14.dp)) } }
                 else -> Cards(s!!.rows, All, at) }

@@ -367,7 +367,6 @@ val SECTIONS: List<Sec> = listOf(
         Kept("wallFrom", "Light from", 420, max = 1439), Kept("wallTo", "Dark from", 1140, max = 1439), Kept("wA", "Top color", "#f08a5d"), Kept("wB", "Bottom color", "#2b3a67"), Kept("wC", "Top color, dark", "#5b2c22"), Kept("wD", "Bottom color, dark", "#0e1430"),
     )),
     Sec("wallset", "Your set", "image", hide = true),
-    Sec("wallpick", "Wallpaper", "image", hide = true),
     Sec("wallmore", "Look and movement", "sliders-horizontal", hide = true, rows = listOf(
         G("Look"),
         N("wallBlur", "Blur", 0, 0, 100, "%", "", "wallpaper background"),
@@ -484,7 +483,7 @@ fun parentOf(page: String): String? = when {
     page.startsWith("app:") -> "oneapp"
     page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
-    page == "wallpick" || page == "wallset" || page == "wallmore" -> "walls"
+    page == "wallset" || page == "wallmore" -> "walls"
     page == "tidy" -> "home"
     page == "tidymore" -> "tidy"
     page == "groups" -> "tidymore"
@@ -536,7 +535,7 @@ fun findSettings(query: String): List<Found> {
     fun hit(t: String) = t.lowercase().let { l -> l.split(Regex("[^a-z0-9]+")).any { it.startsWith(q) } || q in l }
     val out = ArrayList<Found>()
     for (s in SECTIONS) {
-        if (s.id !in listOf("oneapp", "lockapps", "decoyapps", "wallpick") && hit(s.name)) out += Found(s.id, "", s.name, "Settings", s.icon)
+        if (s.id !in listOf("oneapp", "lockapps", "decoyapps") && hit(s.name)) out += Found(s.id, "", s.name, "Settings", s.icon)
         for (r in s.rows) if (r.kind != Kind.HEAD && r.kind != Kind.KEPT && r.id != "tidy" && r.label.isNotEmpty() && (hit(r.label) || r.syn.isNotEmpty() && hit(r.syn) || q.length > 3 && hit(r.help))) out += Found(s.id, r.id, r.label, s.name, s.icon)
     }
     for (c in CATS) if (hit(c.name) || hit(c.note) || c.styles.any(::hit)) out += Found("anim:" + c.id, "", c.name, "Animations", c.icon)

@@ -55,8 +55,16 @@ object Media {
     fun load() {
         val l = runCatching { JSONArray(Store.memo["media"] ?: "[]") }.getOrNull().list().mapNotNull { Medium.of(it) }.filter { it.file.exists() }.distinctBy { it.id }
         all = if (l.none { it.id == OWN_PHOTO }) l + listOfNotNull(old()) else l
-        duos = duos(Store.memo["wallSets"])
+        duos = duos(Store.memo["wallSets"]); gone = Store.memo["wallGone"].orEmpty().split('\n').filter { it.isNotEmpty() }.toSet()
     }
+    /** Built-in ones that were taken out of the list, see [key]. */
+    var gone by mutableStateOf(setOf<String>()); private set
+    fun key(n: String, move: Boolean) = if (move) "$n|M" else n
+    private fun gone(l: Set<String>) { gone = l; Store.remember("wallGone", l.joinToString("\n").ifEmpty { null }) }
+    fun hide(n: String, move: Boolean) = gone(gone + key(n, move))
+    fun back(n: String, move: Boolean) = gone(gone - key(n, move))
+    fun allBack() = gone(emptySet())
+    fun bringGone(s: String) { if (s.isNotEmpty()) gone(gone + s.split('\n').filter { it.substringBefore('|') in PAINTED || it.substringBefore('|') in SETS }) }
     /** The photo of older versions, and of a home screen that was brought over. */
     private fun old(): Medium? { val f = File(Pics.dir, "wall.webp"); if (!f.exists()) return null; val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); return if (o.outWidth > 0) Medium(OWN_PHOTO, OWN_PHOTO, false, o.outWidth, o.outHeight) else null }
     /** Call after another file took the place of the old photo. */
