@@ -48,7 +48,7 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
     /** How well an app suits a folder: how many of its kind are in there, and whether it is named after them. */
     private fun fits(app: String, f: Item): Float {
         val c = x.cat(app); if (c.isEmpty() || f.items.isEmpty()) return 0f
-        val share = f.items.count { x.cat(it.app) == c } / f.items.size.toFloat() + if (c.lowercase().substringBefore(' ') in f.name.lowercase()) .35f else 0f
+        val share = f.items.count { x.cat(it.app) == c } / f.items.size.toFloat() + if (Kinds.short(c).lowercase() in f.name.lowercase()) .35f else 0f
         return (share * if (c == "Utilities") .7f else 1f).coerceAtMost(1f)
     }
 

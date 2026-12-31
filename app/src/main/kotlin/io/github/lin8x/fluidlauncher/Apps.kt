@@ -26,7 +26,9 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.lin8x.fluidlauncher.core.Can
 import io.github.lin8x.fluidlauncher.core.Heal
+import io.github.lin8x.fluidlauncher.core.Kinds
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -37,7 +39,7 @@ import java.util.concurrent.Executors
  */
 class App(val key: String, val label: String, val pkg: String, val cls: String, val user: UserHandle, val cat: String, val added: Long, val system: Boolean, val away: Boolean = false, val info: LauncherActivityInfo? = null, val shortcut: ShortcutInfo? = null, /** Changes with every update of the app. */ val stamp: String = "", /** Taken off the phone to save space, but one tap brings it back. */ val archived: Boolean = false)
 
-val CATEGORIES = listOf("Suggestions", "Recently added", "Social", "Productivity", "Entertainment", "Photos and video", "Games", "Utilities", "Travel", "Health and fitness", "Information", "Finance", "Shopping", "Work")
+val CATEGORIES = listOf("Suggestions", "Recently added", "Social", "Productivity", "Entertainment", "Photos and video", "Games", "IT tools", "Utilities", "Travel", "Health and fitness", "Books and news", "Information", "Finance", "Shopping", "Work", Kinds.OTHER)
 
 @SuppressLint("StaticFieldLeak")
 object Apps {
@@ -68,7 +70,7 @@ object Apps {
             override fun onPackagesUnsuspended(p: Array<out String>, u: UserHandle) = refresh(null)
             override fun onShortcutsChanged(p: String, s: MutableList<ShortcutInfo>, u: UserHandle) = refresh(null)
         }, main)
-        Disk.read("apps").let { o -> if (o.optString("for") == phone()) o.optJSONObject("apps")?.let { m -> known = m.keys().asSequence().mapNotNull { k -> m.optJSONArray(k)?.takeIf { it.length() == 4 }?.let { k to Known(it.optString(0), it.optString(1), it.optString(2), it.optLong(3)) } }.toMap() } }
+        Disk.read("apps").let { o -> if (o.optString("for") == phone() && o.optInt("kinds") == KINDS) o.optJSONObject("apps")?.let { m -> known = m.keys().asSequence().mapNotNull { k -> m.optJSONArray(k)?.takeIf { it.length() == 4 }?.let { k to Known(it.optString(0), it.optString(1), it.optString(2), it.optLong(3)) } }.toMap() } }
         Installs.open(la, main); refresh(null)
     }
 
@@ -115,23 +117,25 @@ object Apps {
         val out = ArrayList<App>(); val lang = phone(); val old = if (lang == knownFor) known else if (knownFor == null) known else emptyMap(); knownFor = lang; val now = HashMap<String, Known>()
         for (u in la.profiles) try {
             val quiet = u != me && um.isQuietModeEnabled(u)
-            val list = la.getActivityList(null, u); check(u != me || list.isNotEmpty()) { "no apps at all" }
+            val can by lazy { abilities() }; val list = la.getActivityList(null, u); check(u != me || list.isNotEmpty()) { "no apps at all" }
             for (a in list) {
                 if (a.componentName.packageName == c.packageName && u != me) continue
                 val i = a.applicationInfo; val k = key(a.componentName, u); val st = Integer.toHexString((i.sourceDir ?: "").hashCode())
-                val n = old[k]?.takeIf { it.stamp == st && st != "0" } ?: Known(st, a.label?.toString()?.trim().orEmpty().ifEmpty { i.packageName }, if (u != me) "Work" else category(i), a.firstInstallTime); now[k] = n
+                val n = old[k]?.takeIf { it.stamp == st && st != "0" } ?: a.label?.toString()?.trim().orEmpty().ifEmpty { i.packageName }.let { Known(st, it, if (u != me) "Work" else category(i, it, can), a.firstInstallTime) }; now[k] = n
                 out += App(k, n.label, i.packageName, a.componentName.className, u, n.cat, n.added, i.flags and ApplicationInfo.FLAG_SYSTEM != 0, quiet, a, stamp = st, archived = Installs.archived(i))
             }
             if (canPin() && !quiet && um.isUserUnlocked(u)) la.getShortcuts(LauncherApps.ShortcutQuery().setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED), u)?.forEach { s ->
                 out += App("s:${s.`package`}|${s.id}", (s.shortLabel ?: s.longLabel ?: s.id).toString(), s.`package`, "", u, "", 0, false, false, null, s, s.lastChangedTimestamp.toString()).also { now[it.key] = Known(it.stamp, it.label, "", 0) }
             }
         } catch (e: Exception) { Log.w(TAG, "a profile can't be read", e); val had = out.mapTo(HashSet()) { it.key }; for (a in by.values) if (a.user == u && had.add(a.key)) { out += a; known[a.key]?.let { now[a.key] = it } } }
-        if (now.size != old.size || now.any { (k, v) -> old[k].let { it == null || it.stamp != v.stamp || it.label != v.label } }) Disk.write("apps", JSONObject().put("for", lang).put("apps", JSONObject(now.mapValues { (_, v) -> JSONArray(listOf(v.stamp, v.label, v.cat, v.added)) } as Map<*, *>)))
+        if (now.size != old.size || now.any { (k, v) -> old[k].let { it == null || it != v } }) Disk.write("apps", JSONObject().put("for", lang).put("kinds", KINDS).put("apps", JSONObject(now.mapValues { (_, v) -> JSONArray(listOf(v.stamp, v.label, v.cat, v.added)) } as Map<*, *>)))
         known = now
         return out.distinctBy { it.key }.sortedBy { it.label.lowercase() }
     }
 
     private var knownFor: String? = null
+    /** Goes up when apps are sorted into groups in a new way, so that every app is looked at again. */
+    private const val KINDS = 2
     fun canPin() = runCatching { la.hasShortcutHostPermission() }.getOrDefault(false)
 
     /** The long-press shortcuts an app offers. */
@@ -161,22 +165,44 @@ object Apps {
     fun takesHome() = c.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName == c.packageName
 
     // ---------- what an app is for ----------
-    private val WORDS = listOf(
-        "Finance" to "bank|wallet|budget|money|finance|crypto|invest|stock|pay|tax", "Shopping" to "shop|store|market|deliver|mall|sale", "Health and fitness" to "health|fitness|workout|yoga|medic|sleep|steps|running",
-        "Travel" to "map|travel|transit|flight|hotel|taxi|metro|navig|bike|ride|train|compass", "Photos and video" to "camera|photo|gallery|video|image|picture", "Entertainment" to "music|podcast|radio|movie|audio|player|stream|tv",
-        "Social" to "messag|chat|social|contact|dialer|phone|mms|sms|call|meet", "Productivity" to "mail|calendar|note|office|docs|sheet|task|file|document|drive|remind|keep", "Information" to "weather|news|read|book|dictionary|wiki|learn|recipe",
-        "Games" to "game|puzzle|chess|arcade",
-    ).map { (k, v) -> k to Regex("(^|[^a-z])($v)") }
+    private fun category(i: ApplicationInfo, label: String, can: Map<Can, Set<String>>): String {
+        val says = when (i.category) {
+            ApplicationInfo.CATEGORY_GAME -> "Games"
+            ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO -> "Entertainment"
+            ApplicationInfo.CATEGORY_IMAGE -> "Photos and video"
+            ApplicationInfo.CATEGORY_SOCIAL -> "Social"
+            ApplicationInfo.CATEGORY_NEWS -> "Books and news"
+            ApplicationInfo.CATEGORY_MAPS -> "Travel"
+            ApplicationInfo.CATEGORY_PRODUCTIVITY -> "Productivity"
+            else -> ""
+        }
+        val able = can.filterValues { i.packageName in it }.keys.toMutableSet()
+        runCatching { c.packageManager.getPackageInfo(i.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions?.toSet() }.getOrNull()?.let { p ->
+            if ("android.permission.MANAGE_OWN_CALLS" in p) able += Can.CALLS
+            if (listOf("READ_CONTACTS", "RECORD_AUDIO", "CAMERA").all { "android.permission.$it" in p }) able += Can.CHATS
+            if ("android.permission.REQUEST_INSTALL_PACKAGES" in p || "android.permission.INSTALL_PACKAGES" in p) able += Can.INSTALLS
+            if (p.any { it.startsWith("android.permission.health.") }) able += Can.HEALTH
+        }
+        return Kinds.of(says, able, label, i.packageName)
+    }
 
-    private fun category(i: ApplicationInfo): String = when (i.category) {
-        ApplicationInfo.CATEGORY_GAME -> "Games"
-        ApplicationInfo.CATEGORY_AUDIO, ApplicationInfo.CATEGORY_VIDEO -> "Entertainment"
-        ApplicationInfo.CATEGORY_IMAGE -> "Photos and video"
-        ApplicationInfo.CATEGORY_SOCIAL -> "Social"
-        ApplicationInfo.CATEGORY_NEWS -> "Information"
-        ApplicationInfo.CATEGORY_MAPS -> "Travel"
-        ApplicationInfo.CATEGORY_PRODUCTIVITY -> "Productivity"
-        else -> { val s = (i.packageName + " " + (runCatching { i.loadLabel(c.packageManager) }.getOrNull() ?: "")).lowercase(); WORDS.firstOrNull { it.second.containsMatchIn(s) }?.first ?: "Utilities" }
+    /** Which apps can do what. Asked once for a whole list, and only when there is a new app in it. */
+    private fun abilities(): Map<Can, Set<String>> {
+        val pm = c.packageManager
+        fun view(u: String) = Intent(Intent.ACTION_VIEW, Uri.parse(u))
+        fun main(k: String) = Intent(Intent.ACTION_MAIN).addCategory(k)
+        fun opens(vararg l: Intent) = l.flatMapTo(HashSet()) { x -> runCatching { pm.queryIntentActivities(x, PackageManager.MATCH_ALL).map { it.activityInfo.packageName } }.getOrDefault(emptyList()) }
+        fun serves(a: String) = runCatching { pm.queryIntentServices(Intent(a), 0).mapTo(HashSet()) { it.serviceInfo.packageName } }.getOrDefault(HashSet())
+        fun type(m: String) = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://x/y"), m)
+        // An app that opens every kind of file says nothing about books.
+        val any = opens(type("application/x-nothing-at-all"))
+        return mapOf(
+            Can.VPN to serves("android.net.VpnService"), Can.TEXTS to opens(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))) + opens(Intent(Intent.ACTION_DIAL)), Can.BROWSES to opens(view("https://example.org").addCategory(Intent.CATEGORY_BROWSABLE)),
+            Can.BOOKS to opens(type("application/epub+zip"), type("application/x-mobipocket-ebook"), type("application/vnd.comicbook+zip")) - any, Can.CAMERA to opens(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)), Can.PICTURES to opens(main(Intent.CATEGORY_APP_GALLERY)),
+            Can.PLAYS to opens(main(Intent.CATEGORY_APP_MUSIC)) + serves("android.media.browse.MediaBrowserService"), Can.CALENDAR to opens(main(Intent.CATEGORY_APP_CALENDAR)), Can.MAIL to opens(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))), Can.MAPS to opens(view("geo:0,0")),
+            Can.SUMS to opens(main(Intent.CATEGORY_APP_CALCULATOR)), Can.ALARMS to opens(Intent(AlarmClock.ACTION_SHOW_ALARMS)), Can.FILES to opens(main("android.intent.category.APP_FILES")), Can.PAYS to serves("android.nfc.cardemulation.action.HOST_APDU_SERVICE"),
+            Can.TYPES to serves("android.view.InputMethod"), Can.HOME to opens(main(Intent.CATEGORY_HOME)),
+        )
     }
 
     /** The app the phone uses for something, like "phone" or "browser". Null when it has none or can't decide. */

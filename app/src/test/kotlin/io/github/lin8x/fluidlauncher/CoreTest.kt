@@ -63,6 +63,21 @@ class CoreTest {
         assertEquals(l.size, pages.sumOf { it.size })
         for (p in pages) { val on = HashSet<Int>(); for (c in p) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(on.add(y * 10 + x)); assertTrue(x < 4 && y < 6) } }
     }
+    // ---------- what apps are for ----------
+    private fun kind(label: String, pkg: String = "org.example.one", says: String = "", vararg can: Can) = Kinds.of(says, can.toSet(), label, pkg)
+    @Test fun `apps land in the group they belong to`() {
+        // The three that used to be called utilities: a chat app, a book app and a VPN.
+        assertEquals("Social", kind("Birdgram", can = arrayOf(Can.CALLS))); assertEquals("Social", kind("Birdgram", can = arrayOf(Can.CHATS))); assertEquals("Social", kind("Birdgram", "org.birdgram.messenger"))
+        assertEquals("Books and news", kind("Moonleaf", can = arrayOf(Can.BOOKS))); assertEquals("Books and news", kind("My Books")); assertEquals("Books and news", kind("Leaf Reader"))
+        assertEquals("IT tools", kind("Safe Tunnel")); assertEquals("IT tools", kind("Hideaway", says = "Productivity", can = arrayOf(Can.VPN))); assertEquals("IT tools", kind("FluidNettest")); assertEquals("IT tools", kind("Pocket SSH"))
+        assertEquals("Utilities", kind("Sums", can = arrayOf(Can.SUMS))); assertEquals("Utilities", kind("Calculator")); assertEquals("Utilities", kind("Swift Web", can = arrayOf(Can.BROWSES, Can.VPN)))
+        assertEquals("Productivity", kind("Sheets", "com.example.apps.sheets")); assertEquals("Travel", kind("Easy Booking")); assertEquals("Utilities", kind("Big Store", can = arrayOf(Can.INSTALLS))); assertEquals("Shopping", kind("Big Store")); assertEquals("Finance", kind("North Bank", can = arrayOf(Can.CHATS))); assertEquals("Games", kind("Anything", says = "Games", can = arrayOf(Can.CALLS)))
+    }
+    @Test fun `an app that gives no hint stays without a group`() {
+        for (l in listOf("Orbit", "Feather", "Ready", "Payload", "Trainer", "Rooted", "Shipping")) assertEquals(l, "", kind(l))
+        assertEquals("Productivity", kind("Orbit", says = "Productivity")); assertEquals("IT tools", Kinds.short("IT tools")); assertEquals("Photos", Kinds.short("Photos and video"))
+    }
+
     // ---------- tidying up ----------
     private val kinds = listOf("Games", "Travel", "Finance", "Utilities", "Social and more")
     private fun facts() = TidyFacts({ k -> k.substringAfter('/').toIntOrNull()?.let { kinds[it % 5] }.orEmpty() }, { k -> (k.substringAfter('/').toIntOrNull() ?: 0) * 37 % 41 / 41f }, { it.name + it.app }, { k -> k.length * 40f }, { it.substringBefore(' ') })

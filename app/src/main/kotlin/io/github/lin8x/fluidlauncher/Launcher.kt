@@ -350,7 +350,7 @@ object Launcher {
         val g = geo.grid; val free = Store.on("free"); val now = home.pages.filter { !it.hide && it.items.isNotEmpty() }.flatMap { g.pack(it.items, free) }; val dock = home.dock.toList()
         val u = Store.world.used; val by = u.filterValues { it > 0 }.entries.sortedBy { it.value }.map { it.key }; val use = by.withIndex().associate { (i, k) -> k to (i + 1f) / by.size }
         val apps = Apps.by; val names = (home.apps().map { it.app }).associateWith { nameOf(it) }
-        val facts = TidyFacts({ apps[it]?.cat.orEmpty() }, { use[it] ?: 0f }, { if (it.isApp) names[it.app].orEmpty() else it.name }, { k -> apps[k]?.let { Icons.hue(it) } ?: 999f }, { t(it.substringBefore(' ')) })
+        val facts = TidyFacts({ apps[it]?.cat.orEmpty() }, { use[it] ?: 0f }, { if (it.isApp) names[it.app].orEmpty() else it.name }, { k -> apps[k]?.let { Icons.hue(it) } ?: 999f }, { t(Kinds.short(it)) })
         val o = TidyWish(Store.int("tidyLevel"), Store.str("tidyStyle"), Store.str("tidyGather"), Store.on("tidyWidgets"), Store.on("tidyDock"), Store.on("tidyFirst"), Store.on("tidyFolders"), free)
         return now to { Tidy(g, facts, o).plan(now, dock) }
     }
