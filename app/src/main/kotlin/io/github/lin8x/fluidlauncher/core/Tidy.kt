@@ -121,7 +121,8 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
     private fun sequence(n: Int): Int {
         val first = if (o.keepFirst || L == 4 && !calm) 1 else 0; val stay = all.filter { it.widget || it.p < first }.toMutableList(); var rest = sorted(all.filter { it !in stay })
         if (calm && first == 0) { val top = rest.filter { it.app }.sortedByDescending { it.use }.take(grid.cols); top.forEach { it.p = 0; it.o = 0 }; stay += top; rest = rest.filter { it !in top } }
-        var p = if (calm) 1 else first; fun left(q: Int) = cap - stay.filter { it.p == q }.sumOf { it.size }; var free = left(p)
+        fun left(q: Int) = cap - stay.filter { it.p == q }.sumOf { it.size }
+        var p = if (calm) 1 else first; var free = left(p)
         rest.forEachIndexed { i, u -> while (free < u.size) free = left(++p); u.p = p; u.o = 10 + i; free -= u.size }
         return max(n, p + 1)
     }

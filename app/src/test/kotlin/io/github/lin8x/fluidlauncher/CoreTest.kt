@@ -67,7 +67,9 @@ class CoreTest {
     private val kinds = listOf("Games", "Travel", "Finance", "Utilities", "Social and more")
     private fun facts() = TidyFacts({ k -> k.substringAfter('/').toIntOrNull()?.let { kinds[it % 5] }.orEmpty() }, { k -> (k.substringAfter('/').toIntOrNull() ?: 0) * 37 % 41 / 41f }, { it.name + it.app }, { k -> k.length * 40f }, { it.substringBefore(' ') })
     /** Four pages with widgets, folders and gaps, one of them nearly empty. */
-    private fun messy(g: Grid): List<List<Cell>> { var n = 0; fun some(c: Int) = (0 until c).map { app(n++) }; fun fold(c: Int) = Item("f${n++}", Item.K.FOLDER, name = "Games", items = some(c).toMutableList())
+    private fun messy(g: Grid): List<List<Cell>> { var n = 0
+        fun some(c: Int) = (0 until c).map { app(n++) }
+        fun fold(c: Int) = Item("f${n++}", Item.K.FOLDER, name = "Games", items = some(c).toMutableList())
         val l = listOf(listOf(wide("w1", 2, 2)) + some(9), some(6) + fold(4) + wide("w2", 4, 2) + some(3), some(12) + fold(3).also { it.big = true }, some(2)); return l.flatMap { p -> p.forEachIndexed { i, x -> if (i % 3 == 0 && !x.isWidget) x.cell = (g.rows - 1 - i / 3) * 100 + (i * 7) % g.cols }; g.pack(p, true) } }
     private fun ids(l: List<Item>) = l.flatMap { if (it.isFolder) it.items.map { x -> x.app } else listOf(it.app.ifEmpty { it.id }) }.sorted()
 
@@ -85,7 +87,9 @@ class CoreTest {
         }
     }
     @Test fun `a gentle tidy up keeps things where they are`() {
-        val g = Grid(4, 6); val now = messy(g); fun page(l: List<List<Cell>>) = l.flatMapIndexed { i, p -> p.map { it.item.id to i } }.toMap(); val was = page(now)
+        val g = Grid(4, 6); val now = messy(g)
+        fun page(l: List<List<Cell>>) = l.flatMapIndexed { i, p -> p.map { it.item.id to i } }.toMap()
+        val was = page(now)
         fun moves(level: Int) = Tidy(g, facts(), TidyWish(level, "By type")).plan(now, emptyList()).let { p -> val then = page(p.pages); was.keys.count { then[it] != was[it] } }
         val one = Tidy(g, facts(), TidyWish(1, "By type")).plan(now, emptyList())
         for ((a, b) in now.zip(one.pages)) assertEquals("only gaps keeps the order", a.filter { !it.item.isWidget && !it.item.big }.sortedBy { it.r * 100 + it.c }.map { it.item.id }, b.filter { !it.item.isWidget && !it.item.big }.sortedBy { it.r * 100 + it.c }.map { it.item.id })

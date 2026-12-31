@@ -161,7 +161,8 @@ class ScreensTest {
             main { L.openSettings("tidy") }; shot("tidy-5-again"); main { L.tidyBack() }; until("it is back") { L.tidied == null && !L.inSettings }; nap(600); assertEquals(JSONObject(mess).getJSONArray("pages").toString(), main { L.home.json().getJSONArray("pages").toString() })
             main { L.openSettings("home", "newApps") }; shot("tidy-6-setting"); main { L.closeAll(); Store.put("lockLayout", true); L.openSettings("tidy") }; shot("tidy-7-locked"); main { L.closeAll(); Store.put("lockLayout", null) }
             // As if a store had just installed these.
-            fun new(n: String, at: Long) = App("new.$n/new.$n.Main", "New $n", "new.$n", "new.$n.Main", Apps.me, "Games", at, false); val t = System.currentTimeMillis() + 60_000; fun on(n: String) = main { L.home.apps().any { it.app.startsWith("new.$n/") } }
+            fun new(n: String, at: Long) = App("new.$n/new.$n.Main", "New $n", "new.$n", "new.$n.Main", Apps.me, "Games", at, false)
+            val t = System.currentTimeMillis() + 60_000; fun on(n: String) = main { L.home.apps().any { it.app.startsWith("new.$n/") } }
             main { L.newcomers(Apps.all + new("one", t)) }; assertTrue("a new app gets an icon", on("one")); shot("tidy-8-new"); main { L.home.keep { !it.app.startsWith("new.one") }; L.newcomers(Apps.all + new("one", t)) }; assertFalse("a removed one doesn't come back", on("one"))
             main { Store.put("newApps", false); L.newcomers(Apps.all + new("two", t + 1)); Store.put("newApps", null); L.newcomers(Apps.all + new("two", t + 1)) }; assertFalse("not while it is off, and not later", on("two"))
             main { L.editMode(true); L.newcomers(Apps.all + new("three", t + 2)) }; assertFalse("it waits while editing", on("three")); main { L.editMode(false); L.newcomers(Apps.all + new("three", t + 2)) }; assertTrue(on("three"))
