@@ -124,7 +124,7 @@ class CoreTest {
         }
         val again = twice.filterValues { it > 0 }; assertTrue("${again.size} of ${twice.size} aren't tidy yet: ${again.entries.take(12)}", again.isEmpty())
         // Without a limit, or with one that the page can't reach, nothing is different.
-        val g = Grid(4, 6); val now = messy(g); fun of(rows: Int) = Tidy(g, facts(), TidyWish(5, listOf("By type"), rows = rows)).plan(now, emptyList()).pages.map { l -> l.map { listOf(it.item.id, it.c, it.r) } }; assertEquals(of(0), of(6)); assertEquals(of(0), of(14)); assertTrue(of(2).size > of(0).size)
+        val g = Grid(4, 6); val now = messy(g); fun of(rows: Int): List<List<List<Any>>> { return Tidy(g, facts(), TidyWish(5, listOf("By type"), rows = rows)).plan(now, emptyList()).pages.map { l -> l.map { listOf(it.item.id, it.c, it.r) } } }; assertEquals(of(0), of(6)); assertEquals(of(0), of(14)); assertTrue(of(2).size > of(0).size)
     }
 
     @Test fun `a page gets no more widgets than you allow, and the bottom gets what is used most`() {
@@ -137,7 +137,7 @@ class CoreTest {
         }
         val again = twice.filterValues { it > 0 }; assertTrue("${again.size} of ${twice.size} aren't tidy yet: ${again.entries.take(12)}", again.isEmpty())
         val g = Grid(4, 6); val now = g.pack((0..9).map { app(it) }, true); val l = Tidy(g, f, TidyWish(5, listOf("Most used"), "Bottom")).plan(now, emptyList()).pages.single()
-        fun use(r: Int) = l.filter { it.r == r }.map { f.use(it.item.app) }; assertEquals(4, use(5).size); assertEquals(2, use(3).size); for (level in 1..5) for (style in WAYS.filter { it.size < 2 && it != listOf("Folders") && it != listOf("Calm first page") }) { val r = Tidy(g, f, TidyWish(level, style, "Bottom", folders = false)).plan(now, emptyList()).pages.single().groupBy { it.r }.mapValues { it.value.size }; assertEquals("$style $level", mapOf(3 to 2, 4 to 4, 5 to 4), r.toSortedMap()) }
+        fun use(r: Int): List<Float> { return l.filter { it.r == r }.map { f.use(it.item.app) } }; assertEquals(4, use(5).size); assertEquals(2, use(3).size); for (level in 1..5) for (style in WAYS.filter { it.size < 2 && it != listOf("Folders") && it != listOf("Calm first page") }) { val r = Tidy(g, f, TidyWish(level, style, "Bottom", folders = false)).plan(now, emptyList()).pages.single().groupBy { it.r }.mapValues { it.value.size }; assertEquals("$style $level", mapOf(3 to 2, 4 to 4, 5 to 4), r.toSortedMap()) }
         assertTrue("most used lowest", use(5).min() >= use(4).max() && use(4).min() >= use(3).max())
     }
 
