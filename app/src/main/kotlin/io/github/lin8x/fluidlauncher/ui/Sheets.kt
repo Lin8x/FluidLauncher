@@ -70,7 +70,7 @@ import kotlin.math.roundToInt
 
 @Composable private fun EditSheet() = Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp, 4.dp, 12.dp, 20.dp)) {
     val L = Launcher; @Composable fun R(s: String, g: String, f: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(round(18)).tap { L.closeSheet(true); f() }.padding(horizontal = 14.dp), Arrangement.spacedBy(15.dp), Alignment.CenterVertically) { Gl(g, 22.dp); Tx(s, 17f) }
-    R(t("Add a widget"), "blocks") { L.openSheet("gallery") }; R(t("App icons"), "layout-grid") { L.openSettings("icons") }; R(t("Wallpaper and colors"), "palette") { L.openSettings("appearance") }; R(t("Ready-made styles"), "wand-sparkles") { L.openSettings("styles") }; R(t("Animations"), "sparkles") { L.openSettings("animations") }; R(t("Page overview"), "layers") { L.openSheet("pages") }; R(t("All settings"), "settings") { L.openSettings() }
+    R(t("Add a widget"), "blocks") { L.openSheet("gallery") }; R(t("App icons"), "layout-grid") { L.openSettings("icons") }; R(t("Wallpaper and colors"), "palette") { L.openSettings("appearance") }; R(t("Ready-made styles"), "wand-sparkles") { L.openSettings("styles") }; R(t("Animations"), "sparkles") { L.openSettings("animations") }; R(t("Page overview"), "layers") { L.openSheet("pages") }; R(t("Tidy up"), "wand-sparkles") { L.openSettings("tidy") }; R(t("All settings"), "settings") { L.openSettings() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

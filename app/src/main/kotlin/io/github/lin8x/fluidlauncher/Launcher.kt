@@ -128,7 +128,7 @@ object Launcher {
     fun appsChanged(first: Boolean) {
         if (first && W <= 0f) { late = true; Store.rev++; return }
         if (first) { Badges.sift(); if (Store.memo["home"] == null) { if (Store.mine.home.apps().isEmpty()) Store.mine.home = firstHome(Apps.all, false); Store.remember("home", "1"); Store.changed(); pos.set(0f) } }
-        Store.rev++
+        newcomers(Apps.all); Store.rev++
     }
     /** Icons, locks and gestures follow an app whose entry got a new name. Gives back how many did. */
     fun heal(have: Set<String>): Int {
@@ -267,7 +267,7 @@ object Launcher {
         closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) editMode(false)
     }
     /** After trading home screens. */
-    fun arriveNew() { undos.clear(); nodes.clear(); pos.set(0f); Store.rev++; main.post { arrive() } }
+    fun arriveNew() { undos.clear(); tidied = null; nodes.clear(); pos.set(0f); Store.rev++; main.post { arrive() } }
 
     // ---------- what gestures do ----------
     /** What a swipe down does that starts at [x]: each side can have its own. */
@@ -280,7 +280,7 @@ object Launcher {
             "Lock the phone" -> if (!ScreenLockService.lock()) act?.need(listOf(Perms.ACCESS), t("Lock the phone with a gesture?")) { ScreenLockService.lock() }
             "Notifications" -> act?.shade(false); "Phone's quick settings" -> act?.shade(true); "First page" -> goPage(0); "Next page" -> goPage((page() + 1) % n)
             "Widgets page" -> if (Store.on("today")) goPage(-1) else toast(t("The widgets page is off. Turn it on in Settings, Home screen."))
-            "Page overview" -> openSheet("pages"); "Add a widget" -> { editMode(true); if (edit) openSheet("gallery") }
+            "Page overview" -> openSheet("pages"); "Tidy up" -> openSettings("tidy"); "Add a widget" -> { editMode(true); if (edit) openSheet("gallery") }
             "Last app" -> Store.world.recent.firstOrNull { it in Apps.by && Locks.sees(it) }?.let { openApp(it, null) }
             "Next wallpaper" -> { val l = PAINTED; set("wallpaper", l[(l.indexOf(Store.str("wallpaper")) + 1) % l.size]) }
             "Light or dark theme" -> set("theme", if (Theme.dark) "Light" else "Dark"); "Hide or show all icons" -> bare = !bare; "Decoy mode" -> Locks.enter()
@@ -322,8 +322,57 @@ object Launcher {
         if (edit == on) return; if (on && Store.on("lockLayout")) return toast(t("The layout is locked. Unlock it in Settings, Home screen.")); closeMenu(true); Buzz.tick(if (on) 14 else 5); place = null; bare = false
         if (on) { if (Store.on("free")) geo.grid.freeze(home); home.pages += Page(); edit = true; Store.rev++ } else {
             val cur = near(); val keep = if (cur in 0 until n) srcOf(cur) else null; home.pages.removeAll { it.items.isEmpty() }; if (home.pages.isEmpty()) home.pages += Page(); if (home.pages.all { it.hide }) home.pages[0].hide = false
-            edit = false; Store.changed(); if (cur >= 0 && sideOff() < .5f) { val k = pages.indexOfFirst { home.pages[it.src] === keep }; pos.set((if (k < 0) min(cur, n - 1) else max(k, min(cur, n - 1).takeIf { i -> home.pages[pages[i].src] === keep } ?: k)).toFloat()) } else clampPage(); closeSheet(); showDots()
+            edit = false; Store.changed(); if (cur >= 0 && sideOff() < .5f) { val k = pages.indexOfFirst { home.pages[it.src] === keep }; pos.set((if (k < 0) min(cur, n - 1) else max(k, min(cur, n - 1).takeIf { i -> home.pages[pages[i].src] === keep } ?: k)).toFloat()) } else clampPage(); closeSheet(); showDots(); newcomers(Apps.all)
         }
+    }
+
+    /** Apps that were installed since the last look get an icon. It waits while someone is moving things around. */
+    fun newcomers(all: List<App>) {
+        if (Store.memo["home"] == null || W <= 0f || edit || D != null || setup != null) return
+        val l = all.filter { it.user == Apps.me }; val top = l.maxOfOrNull { it.added } ?: return; val seen = Store.memo["newSeen"]?.toLongOrNull(); if (seen != null && top <= seen) return
+        Store.remember("newSeen", top.toString()); if (seen == null || Store.mineGet("newApps") != true) return
+        val w = Store.mine; val have = w.home.apps().mapTo(HashSet()) { it.app }; val cats = all.associate { it.key to it.cat }
+        val got = l.filter { it.added > seen && !it.system && !isSelf(it.key) && it.key !in have && it.key !in w.hidden }.sortedBy { it.added }.map { Item.app(it.key) }; if (got.isEmpty()) return
+        val say = front && !Locks.decoy; if (say) snap(); val free = Store.mineGet("free") == true; var into: Item? = null
+        for (x in got) into = geo.grid.addNew(w.home, x, Store.mineGet("newWhere").toString(), free) { cats[it].orEmpty() }
+        Store.replace(w, null); if (!say) return
+        got.forEach { appear(it.id) }; val name = all.first { it.key == got[0].app }.label
+        toastUndo(if (got.size > 1) t("%s new apps are on your home screen", got.size) else into?.let { t("%s is in the folder “%s”", name, it.name) } ?: t("%s is on your home screen", name))
+    }
+
+    // ---------- tidying up ----------
+    /** The home screen from before the last tidy up. */
+    var tidied by mutableStateOf<String?>(null); private set
+    /** The pages as they are now, and what works out the new ones. That can run in the background. */
+    fun tidy(): Pair<List<List<Cell>>, () -> TidyPlan> {
+        val g = geo.grid; val free = Store.on("free"); val now = home.pages.filter { !it.hide && it.items.isNotEmpty() }.flatMap { g.pack(it.items, free) }; val dock = home.dock.toList()
+        val u = Store.world.used; val by = u.filterValues { it > 0 }.entries.sortedBy { it.value }.map { it.key }; val use = by.withIndex().associate { (i, k) -> k to (i + 1f) / by.size }
+        val apps = Apps.by; val names = (home.apps().map { it.app }).associateWith { nameOf(it) }
+        val facts = TidyFacts({ apps[it]?.cat.orEmpty() }, { use[it] ?: 0f }, { if (it.isApp) names[it.app].orEmpty() else it.name }, { k -> apps[k]?.let { Icons.hue(it) } ?: 999f }, { t(it.substringBefore(' ')) })
+        val o = TidyWish(Store.int("tidyLevel"), Store.str("tidyStyle"), Store.str("tidyGather"), Store.on("tidyWidgets"), Store.on("tidyDock"), Store.on("tidyFirst"), Store.on("tidyFolders"), free)
+        return now to { Tidy(g, facts, o).plan(now, dock) }
+    }
+    fun tidyWords(p: TidyPlan): String {
+        if (!p.any) return t("Already tidy at this step. Nothing would move."); val l = ArrayList<String>(); val d = p.after - p.before
+        if (p.moved > 0) l += if (p.moved == 1) t("1 thing moves") else t("%s things move", p.moved)
+        if (p.made.size == 1) l += t("new folder %s", p.made[0]) else if (p.made.size > 1) l += t("%s new folders", p.made.size)
+        if (d < 0) l += if (d == -1) t("1 page less") else t("%s pages less", -d) else if (d > 0) l += if (d == 1) t("1 page more") else t("%s pages more", d)
+        return l.joinToString(", ").replaceFirstChar { it.uppercase() }
+    }
+    /** Goes home first, so you see everything glide to its new place. */
+    private fun atHome(f: () -> Unit) { closeMenu(true); closeSheet(true); if (edit) editMode(false); val w = topWin; w?.close(); main.postDelayed(f, if (w == null) 0 else (520 * min(2f, slow)).toLong()) }
+    fun tidyUp() = atHome {
+        val p = tidy().second(); if (!p.any || edit) return@atHome
+        snap(); tidied = home.json().toString(); val h = home; val hidden = h.pages.filter { it.hide }; val free = Store.on("free")
+        h.pages.clear(); h.pages += p.pages.map { l -> Page(l.sortedBy { it.r * 100 + it.c }.map { c -> c.item.also { it.cell = if (free) c.r * 100 + c.c else null } }.toMutableList()) } + hidden
+        h.dock.clear(); h.dock += p.dock; Store.changed(); clampPage(); showDots(); toast(t("Tidied up")) { undo(); tidied = null }
+    }
+    /** Back to before the last tidy up. Apps that came or went since then stay as they are. */
+    fun tidyBack() = atHome {
+        val old = Home.of(JSONObject(tidied ?: return@atHome)); tidied = null; snap(); val now = home; val had = now.apps().mapTo(HashSet()) { it.app }
+        old.keep { !it.isApp || it.app in had || it.app in Apps.by }; old.side = now.side; val have = old.apps().mapTo(HashSet()) { it.app }
+        for (k in had - have) geo.grid.addNew(old, Item.app(k), "After the last icon", Store.on("free")) { "" }
+        Store.world.home = old; Store.changed(); clampPage(); toastUndo(t("Back to how it was"))
     }
 
     fun add(k: String) { snap(); val x = Item.app(k); val l = home.pages.last { !it.hide }; if (Store.on("free")) geo.grid.putNext(home, x, home.pages.indexOf(l)) else l.items += x; Store.changed(); appear(x.id); toastUndo(t("%s added to the last page", nameOf(k))) }

@@ -103,7 +103,7 @@ private fun sum(id: String): String { val s = Store::str; val g = L.geo; return 
 } }
 
 /** The ready-made or saved style everything matches right now. */
-private val LOOSE = listOf("theme", "motion", "textSize", "wallpaper")
+private val LOOSE = listOf("theme", "motion", "textSize", "wallpaper", "newApps", "newWhere", "tidyLevel", "tidyStyle", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders")
 fun styleName(): String? { val now = Store.set.filterKeys { it !in LOOSE }; fun same(m: Map<String, Any>, a: Map<String, Anim>) = m.filter { it.key !in LOOSE && DEFAULTS[it.key] != it.value } == now && a == Store.anim
     return Store.styles.firstOrNull { same(it.set, it.anim) }?.name ?: STYLES.firstOrNull { same(it.set, it.anim) }?.name }
 fun presetName(): String? = PRESETS.firstOrNull { it.speed == Store.int("speed") && it.bounce == Store.int("bounce") && it.size == Store.int("size") && it.anim == Store.anim }?.name
@@ -126,6 +126,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
         if (showPv) Preview(app, fold ?: s?.preview.orEmpty())
         if (asks) { AskPin(title); return@Column }
         if (page == "oneapp" || page == "lockapps" || page == "decoyapps") { AppList(page); return@Column }
+        if (page == "tidy") { TidyPage(at); return@Column }
         val sc = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, (L.inB + 40).dp)) {
             when { app != null -> AppPage(app); fold != null -> { Note(t("Starts with the look of all your folders. What you change here is only for this one.")); Cards(FOLD_ROWS, remember(fold) { One(fold) }) }; cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }

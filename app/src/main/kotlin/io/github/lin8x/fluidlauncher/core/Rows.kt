@@ -34,7 +34,7 @@ private fun Note(label: String, help: String) = Row(Kind.NOTE, "", label, help =
 private fun Own(what: String, label: String, help: String, syn: String = "") = Row(Kind.OWN, what, label, help = help, syn = syn)
 
 val ACTS = listOf("Nothing", "Search", "All apps", "Quick panel", "Edit home screen", "Launcher settings", "Lock the phone", "Notifications", "Phone's quick settings", "First page", "Next page",
-    "Widgets page", "Page overview", "Add a widget", "Last app", "Next wallpaper", "Light or dark theme", "Hide or show all icons", "Decoy mode")
+    "Widgets page", "Page overview", "Tidy up", "Add a widget", "Last app", "Next wallpaper", "Light or dark theme", "Hide or show all icons", "Decoy mode")
 /** For a side of the screen that may do what the middle does. */
 const val MIDDLE = "Same as the middle"
 val SIDE_ACTS = listOf(MIDDLE) + ACTS
@@ -150,6 +150,10 @@ val SECTIONS: List<Sec> = listOf(
         T("loop", "Loop around", false, "Swiping past the last page comes back to the first.", "infinite scroll endless"),
         T("today", "Widgets page", true, "A scrolling page of widgets left of the first page.", "left minus one feed"),
         Do("pages", "Page overview", "See every page at once and hide the ones you don't need.", "layers", "edit pages hide"),
+        Link("tidy", "Tidy up", "Sorts pages, folders and widgets. You see it before anything changes.", "wand-sparkles", "organize arrange sort clean"),
+        G("New apps"),
+        T("newApps", "Add new apps to the home screen", true, "Apps you install from now on get an icon by themselves.", "install automatic auto add"),
+        C("newWhere", "Where they go", "After the last icon", listOf("After the last icon", "First free spot", "A folder that fits"), "", "install place position") { g -> g("newApps") == true },
         G("Page marker"),
         C("pageMark", "Marker", "Search button", listOf("Search button", "Dots", "Line", "Numbers", "Nothing"), "", "indicator dots pill"),
         C("markPos", "Where", "Above the dock", listOf("Above the dock", "Top"), "", "indicator position"),
@@ -157,6 +161,15 @@ val SECTIONS: List<Sec> = listOf(
         N("markSize", "Marker size", 100, 60, 200, "%", "", ""),
         G("Status bar"),
         T("statusBar", "Show the status bar", true, "Clock and battery along the top.", "fullscreen immersive hide"),
+    )),
+    Sec("tidy", "Tidy up", "wand-sparkles", hide = true, rows = listOf(
+        N("tidyLevel", "How much may change", 3, 1, 5, "", "", "rough strong light tidy"),
+        C("tidyStyle", "Style", "Like now", TIDY_STYLES.keys, "", "sort order tidy"),
+        C("tidyGather", "Icons gather", "Automatic", listOf("Automatic", "Top", "Bottom"), "At the bottom they are easier to reach with your thumb.", "thumb reach one hand") { g -> g("free") == true },
+        T("tidyFirst", "Keep the first page", false, "Its icons and folders stay on it at every step.", "pin"),
+        T("tidyDock", "Keep the dock", true, "Off lets Thorough and Fresh start put your most used apps there.", "pin"),
+        T("tidyWidgets", "Keep widgets where they are", false, "", "pin"),
+        T("tidyFolders", "Make new folders", true, "When enough loose apps belong together.", "group"),
     )),
     Sec("labels", "App names", "type", preview = "icons", rows = listOf(
         T("updateSign", "Show updates on icons", false, "A progress sign while a store updates an app. New apps always show theirs.", "updating installing download progress"),
@@ -450,6 +463,7 @@ fun parentOf(page: String): String? = when {
     page.startsWith("app:") -> "oneapp"
     page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
+    page == "tidy" -> "home"
     page == "lockapps" -> "locks"
     page == "decoyapps" -> "decoy"
     else -> null
@@ -498,7 +512,7 @@ fun findSettings(query: String): List<Found> {
     val out = ArrayList<Found>()
     for (s in SECTIONS) {
         if (s.id !in listOf("oneapp", "lockapps", "decoyapps") && hit(s.name)) out += Found(s.id, "", s.name, "Settings", s.icon)
-        for (r in s.rows) if (r.kind != Kind.HEAD && (hit(r.label) || r.syn.isNotEmpty() && hit(r.syn) || q.length > 3 && hit(r.help))) out += Found(s.id, r.id, r.label, s.name, s.icon)
+        for (r in s.rows) if (r.kind != Kind.HEAD && r.id != "tidy" && (hit(r.label) || r.syn.isNotEmpty() && hit(r.syn) || q.length > 3 && hit(r.help))) out += Found(s.id, r.id, r.label, s.name, s.icon)
     }
     for (c in CATS) if (hit(c.name) || hit(c.note) || c.styles.any(::hit)) out += Found("anim:" + c.id, "", c.name, "Animations", c.icon)
     return out

@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.graphics.asAndroidBitmap
 import io.github.lin8x.fluidlauncher.core.*
 import io.github.lin8x.fluidlauncher.ui.*
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -148,6 +149,23 @@ class ScreensTest {
             main { L.home.pages.clear(); L.home.pages += Page(l.map { Item.app(it.key) }.toMutableList()); Store.changed() }
             for ((i, m) in listOf(mapOf("fx" to "3D"), mapOf("fx" to "Neon"), mapOf("fx" to "Sticker"), mapOf("look" to "Themed")).withIndex()) { main { Store.assign(m, emptyMap()); Store.put("phoneWall", "No") }; nap(1200); shot("web-${i + 1}") }
         } finally { Icons.stand = emptyMap(); Thread { Icons.wipe() }.start() } }
+    /** Tidying up shows what it would do, does it, and can be taken back. New apps get an icon by themselves. */
+    @Test fun za_tidyUp() { fresh(); val was = main { L.home.json().toString() }
+        try {
+            main { val a = Apps.all.filter { !L.isSelf(it.key) }.map { it.key }; val c = L.geo.grid.cols; val r = L.geo.grid.rows; L.home.pages.clear()
+                L.home.pages += Page(mutableListOf(Item.widget("clock", "S").also { it.cell = 0 })); L.home.pages += Page(mutableListOf(Item.widget("weather", "M").also { it.cell = 100 })); L.home.pages += Page()
+                a.forEachIndexed { i, k -> L.home.pages[i % 3].items += Item.app(k).also { it.cell = (r - 1 - i / 3 % 3) * 100 + i * 2 % c } }; L.geo.grid.freeze(L.home); Store.changed(); L.goPage(0) }
+            shot("tidy-1-before"); val mess = main { L.home.json().toString() }; val apps = main { L.home.apps().map { it.app }.sorted() }
+            main { L.act("Tidy up") }; shot("tidy-2-page"); main { Store.put("tidyLevel", 5); Store.put("tidyStyle", "Folders") }; shot("tidy-3-folders"); assertEquals("only looking changes nothing", mess, main { L.home.json().toString() })
+            main { L.tidyUp() }; until("it is tidied up") { L.tidied != null }; shot("tidy-4-after"); assertEquals(apps, main { L.home.apps().map { it.app }.sorted() }); assertNotEquals(mess, main { L.home.json().toString() })
+            main { L.openSettings("tidy") }; shot("tidy-5-again"); main { L.tidyBack() }; until("it is back") { L.tidied == null && !L.inSettings }; nap(600); assertEquals(JSONObject(mess).getJSONArray("pages").toString(), main { L.home.json().getJSONArray("pages").toString() })
+            main { L.openSettings("home", "newApps") }; shot("tidy-6-setting"); main { L.closeAll(); Store.put("lockLayout", true); L.openSettings("tidy") }; shot("tidy-7-locked"); main { L.closeAll(); Store.put("lockLayout", null) }
+            // As if a store had just installed these.
+            fun new(n: String, at: Long) = App("new.$n/new.$n.Main", "New $n", "new.$n", "new.$n.Main", Apps.me, "Games", at, false); val t = System.currentTimeMillis() + 60_000; fun on(n: String) = main { L.home.apps().any { it.app.startsWith("new.$n/") } }
+            main { L.newcomers(Apps.all + new("one", t)) }; assertTrue("a new app gets an icon", on("one")); shot("tidy-8-new"); main { L.home.keep { !it.app.startsWith("new.one") }; L.newcomers(Apps.all + new("one", t)) }; assertFalse("a removed one doesn't come back", on("one"))
+            main { Store.put("newApps", false); L.newcomers(Apps.all + new("two", t + 1)); Store.put("newApps", null); L.newcomers(Apps.all + new("two", t + 1)) }; assertFalse("not while it is off, and not later", on("two"))
+            main { L.editMode(true); L.newcomers(Apps.all + new("three", t + 2)) }; assertFalse("it waits while editing", on("three")); main { L.editMode(false); L.newcomers(Apps.all + new("three", t + 2)) }; assertTrue(on("three"))
+        } finally { main { L.closeAll(); Store.remember("newSeen", null); Store.world.home = Home.of(JSONObject(was)); Store.changed() } } }
     /** An app that is being installed, as a store would do it. */
     @Test fun j_installing() { fresh(); val a = main { L.home.pages[0].items.first { it.isApp && !L.isSelf(it.app) }.app }; val b = main { L.home.dock.last { it.isApp }.app }; val f = main { Item.folder("Apps", listOf(a, b).map { Item.app(it) }).also { L.home.pages[0].items.add(it); Store.changed() } }; assertTrue(f.isFolder)
         main { Installs.show(a.substringBefore('/'), .3f, true); Installs.show(b.substringBefore('/'), .3f) }; nap(300); main { assertNull("an app that can be opened has no sign", Installs.of(a.substringBefore('/'))); assertNull(Installs.of(b.substringBefore('/'))); assertNull(Installs.word(a.substringBefore('/'))) }

@@ -63,6 +63,51 @@ class CoreTest {
         assertEquals(l.size, pages.sumOf { it.size })
         for (p in pages) { val on = HashSet<Int>(); for (c in p) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(on.add(y * 10 + x)); assertTrue(x < 4 && y < 6) } }
     }
+    // ---------- tidying up ----------
+    private val kinds = listOf("Games", "Travel", "Finance", "Utilities", "Social and more")
+    private fun facts() = TidyFacts({ k -> k.substringAfter('/').toIntOrNull()?.let { kinds[it % 5] }.orEmpty() }, { k -> (k.substringAfter('/').toIntOrNull() ?: 0) * 37 % 41 / 41f }, { it.name + it.app }, { k -> k.length * 40f }, { it.substringBefore(' ') })
+    /** Four pages with widgets, folders and gaps, one of them nearly empty. */
+    private fun messy(g: Grid): List<List<Cell>> { var n = 0; fun some(c: Int) = (0 until c).map { app(n++) }; fun fold(c: Int) = Item("f${n++}", Item.K.FOLDER, name = "Games", items = some(c).toMutableList())
+        val l = listOf(listOf(wide("w1", 2, 2)) + some(9), some(6) + fold(4) + wide("w2", 4, 2) + some(3), some(12) + fold(3).also { it.big = true }, some(2)); return l.flatMap { p -> p.forEachIndexed { i, x -> if (i % 3 == 0 && !x.isWidget) x.cell = (g.rows - 1 - i / 3) * 100 + (i * 7) % g.cols }; g.pack(p, true) } }
+    private fun ids(l: List<Item>) = l.flatMap { if (it.isFolder) it.items.map { x -> x.app } else listOf(it.app.ifEmpty { it.id }) }.sorted()
+
+    @Test fun `tidying up never loses anything and never overlaps`() {
+        for (g in listOf(Grid(4, 6), Grid(3, 4), Grid(8, 5))) for (free in listOf(true, false)) for (keep in listOf(true, false)) for (gather in listOf("Automatic", "Bottom")) for (style in TIDY_STYLES.keys) for (level in 1..5) {
+            val now = messy(g); val dock = (100..103).map { app(it) }; val all = ids(now.flatten().map { it.item } + dock); val say = "$style $level ${g.cols}x${g.rows} free $free keep $keep $gather"; val was = now.map { p -> p.map { listOf(it.item.id, it.c, it.r, it.item.items.size) } }
+            val p = Tidy(g, facts(), TidyWish(level, style, gather, keep, keep, keep, true, free)).plan(now, dock)
+            assertEquals(say, all, ids(p.pages.flatten().map { it.item } + p.dock)); assertEquals("nothing has changed yet: $say", was, now.map { l -> l.map { listOf(it.item.id, it.c, it.r, it.item.items.size) } })
+            val names = p.pages.flatten().map { it.item.id }; assertEquals(say, names.size, names.toSet().size)
+            for (l in p.pages) { val on = HashSet<Int>(); for (c in l) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(say, on.add(y * 100 + x)); assertTrue(say, x < g.cols && y < g.rows) } }
+            if (keep) assertEquals(say, dock.map { it.id }, p.dock.map { it.id }); if (style in listOf("By type", "Most used", "By color", "A to Z")) assertTrue(say, p.made.isEmpty())
+            if (keep && free) for (c in now.flatten().filter { it.item.isWidget }) assertTrue("widgets stay: $say", p.pages.flatten().any { it.item.id == c.item.id && it.c == c.c && it.r == c.r })
+            // What was put in order is in order: doing it again at the gentlest step changes nothing.
+            if (!free) assertEquals(say, 0, Tidy(g, facts(), TidyWish(1, style, free = false)).plan(p.pages, p.dock).moved)
+        }
+    }
+    @Test fun `a gentle tidy up keeps things where they are`() {
+        val g = Grid(4, 6); val now = messy(g); fun page(l: List<List<Cell>>) = l.flatMapIndexed { i, p -> p.map { it.item.id to i } }.toMap(); val was = page(now)
+        fun moves(level: Int) = Tidy(g, facts(), TidyWish(level, "By type")).plan(now, emptyList()).let { p -> val then = page(p.pages); was.keys.count { then[it] != was[it] } }
+        val one = Tidy(g, facts(), TidyWish(1, "By type")).plan(now, emptyList())
+        for ((a, b) in now.zip(one.pages)) assertEquals("only gaps keeps the order", a.filter { !it.item.isWidget && !it.item.big }.sortedBy { it.r * 100 + it.c }.map { it.item.id }, b.filter { !it.item.isWidget && !it.item.big }.sortedBy { it.r * 100 + it.c }.map { it.item.id })
+        assertEquals(0, moves(1)); assertEquals(0, moves(2)); assertTrue("${moves(3)} then ${moves(5)}", moves(3) <= moves(5))
+        // Something tidy stays as it is.
+        val tidy = listOf(g.pack((0..7).map { app(it / 4 * 1 + it % 4 * 5) }.distinctBy { it.id }, true).single()); assertFalse(Tidy(g, facts(), TidyWish(1, "Like now")).plan(tidy, emptyList()).any)
+    }
+    @Test fun `folders are made for apps that belong together`() {
+        val g = Grid(4, 6); val now = g.pack((0..19).map { app(it) }, true); val p = Tidy(g, facts(), TidyWish(5, "Folders")).plan(now, emptyList()); assertTrue(p.made.isNotEmpty())
+        for (f in p.pages.flatten().map { it.item }.filter { it.isFolder }) assertEquals(1, f.items.map { facts().cat(it.app) }.toSet().size); assertTrue("a short name", "Social" in p.made || p.made.none { "Social" in it })
+        assertTrue(Tidy(g, facts(), TidyWish(5, "Folders", folders = false)).plan(now, emptyList()).made.isEmpty())
+        val top = Tidy(g, facts(), TidyWish(5, "Most used", keepDock = false)).plan(now, listOf(app(0))); assertEquals("the dock gets the one used most", (0..19).maxByOrNull { facts().use("p/$it") }, top.dock.single().app.drop(2).toInt())
+    }
+    @Test fun `a new app finds its place`() {
+        val g = Grid(3, 2); val cat = facts().cat; val gone = Page(mutableListOf(app(50, 0)), hide = true)
+        fun home() = Home(mutableListOf(Page(mutableListOf(app(1, 0), app(2, 102))), Page(mutableListOf(app(3, 1), Item("f", Item.K.FOLDER, items = mutableListOf(app(5), app(10), app(6)), cell = 2))), gone))
+        home().let { h -> val x = app(20); assertNull(g.addNew(h, x, "After the last icon", true, cat)); assertEquals(100, x.cell); assertTrue(x in h.pages[1].items) }
+        home().let { h -> val x = app(20); g.addNew(h, x, "First free spot", true, cat); assertEquals(1, x.cell); assertTrue(x in h.pages[0].items) }
+        home().let { h -> val x = app(20); assertEquals("f", g.addNew(h, x, "A folder that fits", true, cat)?.id); assertNull(g.addNew(h, app(21), "A folder that fits", true, cat)) }
+        val h = home(); for (i in 20..23) g.addNew(h, app(i), "After the last icon", true, cat); assertEquals("a full page gets another one", 4, h.pages.size); assertEquals(0, h.pages[3].items.single().cell); assertEquals("a hidden page stays alone", 1, gone.items.size)
+        val o = home(); o.pages.forEach { p -> p.items.forEach { it.cell = null } }; val x = app(20); g.addNew(o, x, "First free spot", false, cat); assertNull(x.cell); assertTrue(x in o.pages[0].items)
+    }
     @Test fun `gaps stay where they are when icons go anywhere`() {
         val c = Grid(4, 6).pack(listOf(app(1, 503), app(2, 0)), true).single(); assertEquals(5 to 3, c.first { it.item.id == "a1" }.let { it.r to it.c })
     }
