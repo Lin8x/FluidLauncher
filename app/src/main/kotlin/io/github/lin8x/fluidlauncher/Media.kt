@@ -59,7 +59,7 @@ object Media {
     fun photoChanged() { all = all.filter { it.id != OWN_PHOTO } + listOfNotNull(old()); save() }
 
     operator fun get(id: String) = all.firstOrNull { it.id == id }
-    fun name(id: String) = get(id)?.name?.takeIf { it != OWN_PHOTO } ?: t(id)
+    fun name(id: String) = t(get(id)?.name?.ifEmpty { null } ?: id)
     /** What can be picked. Decoy mode only knows what is on its screen already, so it doesn't give away your pictures. */
     fun shown(): List<Medium> { if (!Locks.decoy) return all; val used = Walls.slots().map { it.name }; return all.filter { it.id in used || it.id in fresh } }
     private fun save() = Store.remember("media", json(all))

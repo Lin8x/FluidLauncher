@@ -21,10 +21,10 @@ class Film(private val to: Surface, @Volatile var w: Int, @Volatile var h: Int, 
     @Volatile var wait = false
     @Volatile var speed = 1f
     @Volatile private var over = false
-    private var amt = 0f; private var last = 0L; private var shown = false
+    private var amt = 0f; private var last = 0L; private var shown = false; private var tries = 0
     private val step = object : Runnable { override fun run() {
         if (over) return; val now = SystemClock.uptimeMillis(); val dt = if (last == 0L) 0f else min(100L, now - last) / 1000f; last = now
-        if (!(wait && shown)) { amt += ((if (go) 1f else 0f) - amt) * min(1f, dt * 2.5f); if (!go && amt < .02f) amt = 0f; if (amt > 0 || !shown) { time.t += dt * amt * speed; if (!frame()) return } }
+        if (!(wait && shown)) { amt += ((if (go) 1f else 0f) - amt) * min(1f, dt * 2.5f); if (!go && amt < .02f) amt = 0f; if (amt > 0 || !shown) { time.t += dt * amt * speed; if (!frame()) { if (!over && tries++ < 20) work.postDelayed(this, 100); return }; tries = 0 } }
         work.postDelayed(this, if (go || amt > 0) (33 - (SystemClock.uptimeMillis() - now)).coerceIn(4, 33) else 200)
     } }
     init { work.post(step) }
@@ -49,21 +49,24 @@ class Film(private val to: Surface, @Volatile var w: Int, @Volatile var h: Int, 
 
 /** Plays a part of a video over and over, without sound. Belongs to the main thread, owns [to]. */
 class Reel(private val to: Surface, private val m: Medium, private val time: FilmTime, crop: Boolean = false, private val first: () -> Unit = {}) {
-    private val main = Handler(Looper.getMainLooper()); private var ready = false; private var over = false; private var seek = false
-    var from = m.from; var till = m.to
+    private val main = Handler(Looper.getMainLooper()); private var ready = false; private var over = false; private var seek = false; private var tries = 0
+    var from = m.from; var till = m.to; var shown = false; private set
     var go = true; set(v) { field = v; run() }
-    private val p = MediaPlayer()
+    private var p = MediaPlayer()
     private val watch = object : Runnable { override fun run() { if (over) return; if (ready && go) { val at = runCatching { p.currentPosition }.getOrDefault(0); time.t = at / 1000.0; if (!seek && (at >= till - 40 || at < from - 400)) to(from) }; main.postDelayed(this, 60) } }
 
-    init {
+    init { open() }
+    /** Whoever had the screen before may need a moment to let go of it. */
+    private fun open() {
+        if (over) return
         try {
             p.setSurface(to); p.setDataSource(m.file.path); p.setVolume(0f, 0f); p.isLooping = true
             p.setOnPreparedListener { if (over) return@setOnPreparedListener; ready = true; if (crop) runCatching { p.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING) }; val at = (time.t * 1000).toInt(); to(if (at in from until till) at else from); run(); main.post(watch) }
             p.setOnSeekCompleteListener { seek = false }
-            p.setOnInfoListener { _, what, _ -> if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && !over) first(); false }
+            p.setOnInfoListener { _, what, _ -> if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && !over) { shown = true; first() }; false }
             p.setOnErrorListener { _, a, b -> Log.w(TAG, "the video stopped: $a, $b"); ready = false; true }
             p.prepareAsync()
-        } catch (e: Exception) { Log.w(TAG, "can't play the video", e) }
+        } catch (e: Exception) { if (tries++ < 15) { p.release(); p = MediaPlayer(); main.postDelayed({ open() }, 120) } else Log.w(TAG, "can't play the video", e) }
     }
     private fun run() { if (ready && !over) runCatching { if (go) p.start() else if (p.isPlaying) p.pause() } }
     fun to(ms: Int) { if (ready && !over) { seek = true; runCatching { p.seekTo(ms.toLong(), MediaPlayer.SEEK_CLOSEST) } } }
