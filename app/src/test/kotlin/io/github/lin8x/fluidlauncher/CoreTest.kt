@@ -127,6 +127,19 @@ class CoreTest {
         val g = Grid(4, 6); val now = messy(g); fun of(rows: Int) = Tidy(g, facts(), TidyWish(5, listOf("By type"), rows = rows)).plan(now, emptyList()).pages.map { l -> l.map { listOf(it.item.id, it.c, it.r) } }; assertEquals(of(0), of(6)); assertEquals(of(0), of(14)); assertTrue(of(2).size > of(0).size)
     }
 
+    @Test fun `a page gets no more widgets than you allow, and the bottom gets what is used most`() {
+        val twice = LinkedHashMap<String, Int>(); val f = facts()
+        for (g in listOf(Grid(4, 6), Grid(8, 5))) for (most in 1..3) for (rows in listOf(0, 2)) for (gather in listOf("Automatic", "Bottom")) for (style in WAYS.filter { it.size < 2 }) for (first in listOf(true, false)) for (level in 1..5) {
+            val now = g.pack(listOf(wide("w1", 2, 2), wide("w2", 2, 1), wide("w3", 2, 1), wide("w4", 1, 1)) + (0..5).map { app(it) }, true) + messy(g).drop(1); val o = TidyWish(level, style, gather, false, true, first, true, true, rows, most); val p = Tidy(g, f, o).plan(now, emptyList()); val say = "$most widgets $rows rows $style $level ${g.cols}x${g.rows} $gather first $first"
+            assertEquals(say, ids(now.flatten().map { it.item }), ids(p.pages.flatten().map { it.item })); p.pages.forEachIndexed { i, l -> if (i > 0 || !first) assertTrue("page $i: $say", l.count { it.item.isWidget } <= most) }
+            for (l in p.pages) { val on = HashSet<Int>(); for (c in l) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(say, on.add(y * 100 + x)); assertTrue(say, x < g.cols && y < g.rows) } }
+            if (level > 3) twice[say] = Tidy(g, f, o).plan(p.pages, p.dock).moved
+        }
+        val again = twice.filterValues { it > 0 }; assertTrue("${again.size} of ${twice.size} aren't tidy yet: ${again.entries.take(12)}", again.isEmpty())
+        val g = Grid(4, 6); val now = g.pack((0..9).map { app(it) }, true); val l = Tidy(g, f, TidyWish(5, listOf("Most used"), "Bottom")).plan(now, emptyList()).pages.single()
+        fun use(r: Int) = l.filter { it.r == r }.map { f.use(it.item.app) }; assertEquals(4, use(5).size); assertEquals(2, use(3).size); assertTrue("most used lowest", use(5).min() >= use(4).max() && use(4).min() >= use(3).max())
+    }
+
     @Test fun `a gentle tidy up keeps things where they are`() {
         val g = Grid(4, 6); val now = messy(g)
         fun page(l: List<List<Cell>>) = l.flatMapIndexed { i, p -> p.map { it.item.id to i } }.toMap()

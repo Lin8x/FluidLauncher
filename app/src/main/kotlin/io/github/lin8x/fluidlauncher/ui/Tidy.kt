@@ -61,12 +61,12 @@ private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) { Tx(t("A little"), 13f, Modifier.weight(1f), c = Pal.t2); Tx(t("A lot"), 13f, c = Pal.t2) }
             Tx(t(help), 13.5f, Modifier.padding(top = 6.dp).heightIn(min = 54.dp), c = Pal.t2)
         } }
-        val top = g.rows; val rows = Store.int("tidyRows").let { if (it in 1 until top) it else top }; val said = if (rows == top) t("As many as fit") else "$rows"
-        Spacer(Modifier.height(14.dp)); Grp { Column(Modifier.padding(16.dp, 12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Tx(t("Most icon rows per page"), 16f, Modifier.weight(1f)); Tx(said, 16f, c = Pal.t2) }
-            Slide(rows, 1, top, 1, t("Most icon rows per page"), Modifier.padding(top = 2.dp).semantics { stateDescription = said }) { put("tidyRows", if (it == top) 0 else it) }
-            if (rows < top) Tx(t("The rest goes on to another page. Widgets and large folders don't count."), 13.5f, Modifier.padding(top = 6.dp), c = Pal.t2)
-        } }
+        Gh(t("Each page")); Grp {
+            val top = g.rows; Limit(t("Most icon rows"), Store.int("tidyRows"), top, t("As many as fit"), t("The rest goes on to another page. Widgets and large folders don't count.")) { put("tidyRows", it) }
+            Line(); Limit(t("Most widgets"), if (Store.on("tidyWidgets")) 0 else Store.int("tidyWids"), 5, t("No limit"), t("The others go on to another page.")) { if (it > 0) put("tidyWidgets", false); put("tidyWids", it) }
+            if (Store.on("free")) { Line(); val at = Store.str("tidyGather"); Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) { Tx(t("Icons gather"), 16f, Modifier.padding(bottom = 9.dp)); Seg(listOf("Automatic", "Top", "Bottom"), at) { put("tidyGather", it) }
+                if (at == "Bottom") Tx(if (level < 4) t("Icons move down where a page has room. From Thorough on, the ones you use most also go lowest.") else t("The apps you use most go lowest, close to your thumb. Sorting by color or name keeps its own order."), 13.5f, Modifier.padding(top = 8.dp), c = Pal.t2) } }
+        }
         Gh(t("What to do")); Grp { TIDY_DO.forEachIndexed { i, d -> if (i > 0) Line(); Tick(t(d.label), if (d.help.isEmpty()) "" else t(d.help), Store.on(d.id)) { put(d.id, it) } } }
         Spacer(Modifier.height(14.dp)); Grp { NavRow(t("More options"), t("App groups, and what stays where it is"), "sliders-horizontal") { L.go("tidymore") } }
     } }
@@ -110,6 +110,14 @@ private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean
                 if (app != null) AppIcon(app, cw * .8f, plain = true, shadow = false) else Gl(w?.icon ?: "blocks", 16.dp, Color.White) }
         }
     }
+}
+
+/** A slider for the most there may be. All the way to the right is no limit, kept as 0. */
+@Composable private fun Limit(name: String, now: Int, top: Int, none: String, help: String, set: (Int) -> Unit) = Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) {
+    val v = if (now in 1 until top) now else top; val said = if (v == top) none else "$v"
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Tx(name, 16f, Modifier.weight(1f)); Tx(said, 16f, c = Pal.t2) }
+    Slide(v, 1, top, 1, name, Modifier.padding(top = 2.dp).semantics { stateDescription = said }) { set(if (it == top) 0 else it) }
+    if (v < top) Tx(help, 13.5f, Modifier.padding(top = 6.dp), c = Pal.t2)
 }
 
 @Composable private fun Tick(label: String, help: String, on: Boolean, set: (Boolean) -> Unit) =

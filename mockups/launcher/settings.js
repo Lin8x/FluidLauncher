@@ -83,7 +83,7 @@
     { id: "tidy", name: "Tidy up", icon: "wand-sparkles", hide: true, sum: () => "", rows: [] },
     { id: "tidymore", pv: "tidy", name: "More options", icon: "wand-sparkles", hide: true, sum: () => "", rows: [
       { t: "link", to: "groups", label: "App groups", help: "See which apps belong together, and move them.", icon: "tag", syn: "category sort type" },
-      C("tidyGather", "Icons gather", "Automatic", ["Automatic", "Top", "Bottom"], "At the bottom they are easier to reach with your thumb.", "thumb reach one hand"), T("tidyFirst", "Keep the first page", false, "Its icons and folders stay on it at every step.", "pin"), T("tidyDock", "Keep the dock", true, "Off lets Thorough and Fresh start put your most used apps there.", "pin"), T("tidyWidgets", "Keep widgets where they are", false, "", "pin"), T("tidyFolders", "Make new folders", true, "When enough loose apps belong together.", "group") ] },
+      T("tidyFirst", "Keep the first page", false, "Its icons and folders stay on it at every step.", "pin"), T("tidyDock", "Keep the dock", true, "Off lets Thorough and Fresh start put your most used apps there.", "pin"), T("tidyWidgets", "Keep widgets where they are", false, "", "pin"), T("tidyFolders", "Make new folders", true, "When enough loose apps belong together.", "group") ] },
     { id: "groups", name: "App groups", icon: "tag", hide: true, sum: () => "", rows: [] },
     { id: "labels", name: "App names", icon: "type", pv: [.56, .84], sum: (S) => S.labels ? `${S.labelFont}, ${S.labelSize}%` : "Hidden", rows: [
       T("labels", "Show app names", true, "Hiding them makes icons a little larger.", "labels text titles"), C("labelFont", "Font", "Standard", FONTS, "", "typeface letters"), N("labelSize", "Size", 100, 60, 180, "%", "", "label font"), N("labelWeight", "Thickness", 500, 300, 800, "", "", "bold light weight", null, 50), C("labelCase", "Letters", "As written", ["As written", "lowercase", "UPPERCASE"], "", "capitals"), C("labelLines", "Lines", 1, [1, 2], "Two lines leave room for long names.", "wrap"), N("labelGap", "Distance from the icon", 5, 0, 20, "", ""),
@@ -157,7 +157,7 @@
       X("Reset settings to defaults", "Keeps your pages, folders, widgets and hidden apps.", "rotate-ccw", () => L.ask("Reset all settings?", "Pages, folders and widgets stay. Looks, gestures and animations go back to how they came.", [["Reset settings", () => { assign(null); L.applyNow("all"); redraw(); L.toast("Settings reset"); }, "red"], ["Cancel"]]), "erase wipe defaults")] },
   ];
   const ROWS = SEC.flatMap((s) => s.rows.filter((r) => r.id).map((r) => (r.sec = s, r)));
-  const DEF = Object.fromEntries(ROWS.map((r) => [r.id, r.def])); Object.assign(DEF, { tidyLevel: 3, tidyRows: 0, tidyWays: ["Like now"], anim: {}, styleId: "Signature" });
+  const DEF = Object.fromEntries(ROWS.map((r) => [r.id, r.def])); Object.assign(DEF, { tidyLevel: 3, tidyRows: 0, tidyWids: 0, tidyGather: "Automatic", tidyWays: ["Like now"], anim: {}, styleId: "Signature" });
   const an = (o) => Object.fromEntries(Object.entries(o).map(([k, style]) => [k, { style }]));
   const STYLES = {
     "Signature": { note: "Glass dock, app groups on the last page, search on a swipe up. The default.", set: {} },
