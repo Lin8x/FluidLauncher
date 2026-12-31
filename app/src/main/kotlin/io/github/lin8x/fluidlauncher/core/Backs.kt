@@ -145,7 +145,7 @@ object Backs {
     fun size(f: Placing, cov: Float, z: Float): Placing { val n = z.coerceIn(.3f, max(3f, cov * 3)); val (whole, zoom) = when { abs(n / cov - 1) < .03f -> false to 100f; abs(n - 1) < .03f -> true to 100f; n > cov -> false to n / cov * 100; else -> true to n * 100 }; return f.copy(whole = whole, zoom = zoom, auto = false) }
 
     fun turn(f: Placing): Placing { val c = f.crop; return f.copy(turn = (f.turn + if (f.flip) 270 else 90) % 360, crop = Crop((1 - c.y - c.h).coerceAtLeast(0f), c.x, c.h, c.w), x = 0f, y = 0f, auto = false) }
-    fun flip(f: Placing): Placing { val c = f.crop; return f.copy(flip = !f.flip, crop = c.copy(x = (1 - c.x - c.w).coerceAtLeast(0f)), x = -f.x, tilt = -f.tilt, auto = false) }
+    fun flip(f: Placing): Placing { val c = f.crop; return f.copy(flip = !f.flip, crop = c.copy(x = (1 - c.x - c.w).coerceAtLeast(0f)), x = 0f - f.x, tilt = -f.tilt, auto = false) }
 
     // ---------- cropping ----------
     /** The biggest part with [r] times the height as its width, around the middle of what is kept now. [ar] is width by height of the turned picture. */
