@@ -57,7 +57,7 @@ object Touch {
     fun adopt(kind: String, id: Long, x: Float, y: Float, item: Item? = null, rect: Box4? = null) { drop(); T = Finger(id, kind, x, y, SystemClock.uptimeMillis()).also { it.app = item; it.rect = rect; it.mine = true }; at[id] = floatArrayOf(x, y, x, y) }
 
     private fun event(e: PointerEvent, den: Float) {
-        if (Look.open) { at.clear(); return drop() }
+        if (TryOut.open) { at.clear(); return drop() }
         if (e.type == PointerEventType.Scroll) return scroll(e)
         if (e.type == PointerEventType.Move && T == null && e.changes.size == 1 && e.changes[0].type == PointerType.Mouse) hover(e.changes[0].position.x / den, e.changes[0].position.y / den)
         if (e.type == PointerEventType.Exit) dockAt = null

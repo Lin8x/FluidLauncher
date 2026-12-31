@@ -97,7 +97,7 @@ private val times = HashMap<String, FilmTime>()
 @Composable private fun OnScreen(s: Walls.Shot, w: Float, h: Float) {
     val d = L.den; val k = listOf(s, w, h, Store.int("wallSat"), Walls.own().toList()).joinToString(); var b by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(k) { val p = Walls.still(listOf(s), 1f, (w * d).roundToInt(), (h * d).roundToInt()); b = withContext(Icons.pool) { runCatching { p.value.asImageBitmap() }.getOrNull() } }
-    Box(Modifier.fillMaxSize().background(Pal.fill)) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (Walls.moving(listOf(s))) MovingPicture(listOf(s), Modifier.fillMaxSize(), go = { L.front && !Look.open }) }
+    Box(Modifier.fillMaxSize().background(Pal.fill)) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (Walls.moving(listOf(s))) MovingPicture(listOf(s), Modifier.fillMaxSize(), go = { L.front && !TryOut.open }) }
 }
 /** Under Wallpaper and colors: what is behind the home screen, and the way to change it. */
 @Composable fun WallCard() = Row(Modifier.fillMaxWidth().tap { L.go("walls") }.padding(16.dp, 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
@@ -127,7 +127,7 @@ private fun canStay() = SETS.filter { it !in ALWAYS_MOVES }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
         val ar = L.W / L.H; val h = min(min(if (ar > 1) 230f else 160f, (maxWidth.value - 14) / 2) / ar, 300f); val w = h * ar
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { l.forEachIndexed { i, x -> val side = t(SIDES[i])
-            Column(Modifier.width(w.dp).clip(round(22)).semantics(true) { contentDescription = if (one) t("Change the background, now %s", Media.name(x.name)) else if (i == 0) t("Change the light background, now %s", Media.name(x.name)) else t("Change the dark background, now %s", Media.name(x.name)) }.tap(fill = Color.Transparent) { Look.slot = i; L.go("wallpick") }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.width(w.dp).clip(round(22)).semantics(true) { contentDescription = if (one) t("Change the background, now %s", Media.name(x.name)) else if (i == 0) t("Change the light background, now %s", Media.name(x.name)) else t("Change the dark background, now %s", Media.name(x.name)) }.tap(fill = Color.Transparent) { TryOut.slot = i; L.go("wallpick") }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 Box(Modifier.size(w.dp, h.dp).clip(round(22))) { OnScreen(Walls.shots(Showing(l, i))[0], w, h)
                     if (!one) Row(Modifier.align(Alignment.TopStart).padding(9.dp).clip(round(13)).background(Color.Black.copy(alpha = .5f)).padding(9.dp, 5.dp), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) { Gl(if (i == 0) "sun" else "moon", 14.dp, Color.White); Tx(side, 13f, w = 600, c = Color.White) } }
                 Box(Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(round(19)).background(Pal.fill), Alignment.Center) { Tx(t("Change"), 15f, w = 600, c = Pal.acc) } } } }
@@ -168,20 +168,20 @@ private fun setTime(k: String, at: Int): Boolean { val from = if (k == "wallFrom
 }
 
 // ---------- choosing one ----------
-fun pickTitle() = if (Store.on("wallOne")) t("Choose a background") else if (Look.slot == 0) t("Light background") else t("Dark background")
+fun pickTitle() = if (Store.on("wallOne")) t("Choose a background") else if (TryOut.slot == 0) t("Light background") else t("Dark background")
 @Composable fun PickPage() {
-    if (Store.on("wallOne")) Look.slot = 0; val at = Look.slot; val x = Walls.slots().getOrNull(at) ?: return; val o = 1 - at
+    if (Store.on("wallOne")) TryOut.slot = 0; val at = TryOut.slot; val x = Walls.slots().getOrNull(at) ?: return; val o = 1 - at
     Tray(t("Your photos and videos"), true) { Tiles(listOf<Medium?>(null) + Media.shown(), 74f, gap = 12f) { m, w ->
-        if (m == null) Column(Modifier.fillMaxWidth().tap(fill = Color.Transparent) { L.act?.pickMedia { Look.show(it.id, at == 1, false) } }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) { Box(Modifier.size(w.dp, (w / .55f).dp).clip(round(16)).background(Pal.fill), Alignment.Center) { Gl("plus", 26.dp, Pal.t2) }; Tx(t("Photo or video"), 12f, align = TextAlign.Center) }
-        else Tile(m.id, Media.name(m.id), 0, x.name == m.id, if (m.video) "video" else null, w) { Look.show(m.id, at == 1, false) } } }
-    @Composable fun sets(title: String, names: List<String>, how: Int, mv: Boolean) = Tray(title) { Tiles(names, 74f, gap = 12f) { n, w -> Tile(n, t(n), how, x.name == n && x.dark == (how == 1) && x.move == mv, if (mv) "play" else null, w) { Look.show(n, how == 1, mv) } } }
+        if (m == null) Column(Modifier.fillMaxWidth().tap(fill = Color.Transparent) { L.act?.pickMedia { TryOut.show(it.id, at == 1, false) } }, Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) { Box(Modifier.size(w.dp, (w / .55f).dp).clip(round(16)).background(Pal.fill), Alignment.Center) { Gl("plus", 26.dp, Pal.t2) }; Tx(t("Photo or video"), 12f, align = TextAlign.Center) }
+        else Tile(m.id, Media.name(m.id), 0, x.name == m.id, if (m.video) "video" else null, w) { TryOut.show(m.id, at == 1, false) } } }
+    @Composable fun sets(title: String, names: List<String>, how: Int, mv: Boolean) = Tray(title) { Tiles(names, 74f, gap = 12f) { n, w -> Tile(n, t(n), how, x.name == n && x.dark == (how == 1) && x.move == mv, if (mv) "play" else null, w) { TryOut.show(n, how == 1, mv) } } }
     sets(t("Moving"), canMove(), at, true); sets(t("Still"), canStay(), at, false)
     sets(if (o == 0) t("Moving, light") else t("Moving, dark"), canMove(), o, true); sets(if (o == 0) t("Still, light") else t("Still, dark"), canStay(), o, false)
 }
 
 // ---------- seeing it on the whole screen, and placing it ----------
 /** A background tried out on the whole screen. Nothing is kept until it's used. */
-object Look {
+object TryOut {
     /** Which one is being changed: light (0) or dark (1). */
     var slot by mutableIntStateOf(1)
     class At(val name: String, val dark: Boolean, val move: Boolean, val m: Medium?) {
@@ -204,7 +204,7 @@ object Look {
 }
 
 @Composable fun LookView() {
-    val a = Look.now ?: return; val inn = remember(a) { UiSpring(0f) }; LaunchedEffect(a) { inn.go(1f, "nav") }; val m = a.m; val moves = a.move && !Theme.still
+    val a = TryOut.now ?: return; val inn = remember(a) { UiSpring(0f) }; LaunchedEffect(a) { inn.go(1f, "nav") }; val m = a.m; val moves = a.move && !Theme.still
     Box(Modifier.fillMaxSize().graphicsLayer { val v = inn.x; alpha = v.coerceIn(0f, 1f); scaleX = .94f + .06f * v; scaleY = scaleX }.background(Color.Black).pointerInput(a) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
         if (m != null) MediaLook(a, m) else {
             val own = a.own(); val k = own.toList(); var b by remember(a) { mutableStateOf<ImageBitmap?>(null) }
@@ -213,8 +213,8 @@ object Look {
         }
         val dim = Color.Black.copy(alpha = .5f)
         Row(Modifier.fillMaxWidth().padding(start = (L.inL + 14).dp, end = (L.inR + 14).dp, top = (max(L.inT, 8f) + 6).dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            IconBtn("x", t("Cancel"), c = Color.White, bg = dim) { Look.cancel() }
-            if (m != null) { Box(Modifier.heightIn(min = 44.dp).clip(round(22)).background(dim).tap { a.fit = Placing(whole = !a.fit.whole) }.padding(18.dp, 8.dp), Alignment.Center) { Tx(if (a.fit.whole) t("Fill the screen") else t("Show all of it"), 15f, w = 600, c = Color.White) }; IconBtn("trash-2", t("Delete %s", Media.name(m.id)), c = Color.White, bg = dim) { Look.delete() } }
+            IconBtn("x", t("Cancel"), c = Color.White, bg = dim) { TryOut.cancel() }
+            if (m != null) { Box(Modifier.heightIn(min = 44.dp).clip(round(22)).background(dim).tap { a.fit = Placing(whole = !a.fit.whole) }.padding(18.dp, 8.dp), Alignment.Center) { Tx(if (a.fit.whole) t("Fill the screen") else t("Show all of it"), 15f, w = 600, c = Color.White) }; IconBtn("trash-2", t("Delete %s", Media.name(m.id)), c = Color.White, bg = dim) { TryOut.delete() } }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .6f)))).padding(start = (L.inL + 16).dp, end = (L.inR + 16).dp, top = 26.dp, bottom = (max(L.inB, 8f) + 12).dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
@@ -222,16 +222,16 @@ object Look {
                 if (m?.video == true) { Trim(a, m); Tx(t("Plays %s to %s, without sound", secs(a.from), secs(a.to)), 14f, c = Color.White) }
                 if (a.keys.isNotEmpty()) { var i by remember(a) { mutableIntStateOf(0) }; Column(Modifier.fillMaxWidth().clip(round(24)).background(Pal.p).padding(14.dp)) { Seg(listOf(0, 1), i, name = { if (it == 0) t("Top color") else t("Bottom color") }) { i = it }; key(i) { ColorPick(if (i == 0) t("Top color") else t("Bottom color"), a.colors[i]) { a.colors[i] = it } } } }
                 val one = Store.on("wallOne"); Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    if (!one) Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(round(25)).background(dim).border(1.dp, Color.White.copy(alpha = .4f), round(25)).tap { Look.use(true) }.padding(12.dp, 8.dp), Alignment.Center) { Tx(t("Use for both"), 16f, w = 600, c = Color.White, align = TextAlign.Center) }
-                    Big(if (one) t("Use this") else if (Look.slot == 0) t("Use for light") else t("Use for dark"), Modifier.weight(1f)) { Look.use(false) } }
+                    if (!one) Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(round(25)).background(dim).border(1.dp, Color.White.copy(alpha = .4f), round(25)).tap { TryOut.use(true) }.padding(12.dp, 8.dp), Alignment.Center) { Tx(t("Use for both"), 16f, w = 600, c = Color.White, align = TextAlign.Center) }
+                    Big(if (one) t("Use this") else if (TryOut.slot == 0) t("Use for light") else t("Use for dark"), Modifier.weight(1f)) { TryOut.use(false) } }
             }
         }
     }
 }
 private fun secs(ms: Int) = "%d:%02d".format(java.util.Locale.getDefault(), ms / 60000, ms / 1000 % 60)
 
-@Composable private fun MediaLook(a: Look.At, m: Medium) {
-    var b by remember(a) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }; LaunchedEffect(a) { b = withContext(Icons.pool) { Media.still(m, 2600)?.let { it.asImageBitmap() to Media.edges(it).asImageBitmap() } }; if (b == null) { L.toast(t("That picture couldn't be opened. Try another one.")); Look.cancel() } }
+@Composable private fun MediaLook(a: TryOut.At, m: Medium) {
+    var b by remember(a) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }; LaunchedEffect(a) { b = withContext(Icons.pool) { Media.still(m, 2600)?.let { it.asImageBitmap() to Media.edges(it).asImageBitmap() } }; if (b == null) { L.toast(t("That picture couldn't be opened. Try another one.")); TryOut.cancel() } }
     fun go(w: Float, h: Float, dx: Float, dy: Float, z: Float) { val f = if (z != 1f) Backs.zoom(a.fit, a.fit.zoom * z) else a.fit; a.fit = Backs.drag(m.w.toFloat(), m.h.toFloat(), w, h, f, dx, dy) }
     Box(Modifier.fillMaxSize().semantics { contentDescription = Media.name(m.id); val w = L.W * L.den; val h = L.H * L.den; fun act(s: String, f: () -> Unit) = CustomAccessibilityAction(s) { f(); true }
         customActions = listOf(act(t("Zoom in")) { go(w, h, 0f, 0f, 1.15f) }, act(t("Zoom out")) { go(w, h, 0f, 0f, 1 / 1.15f) }, act(t("Move left")) { go(w, h, -w / 10, 0f, 1f) }, act(t("Move right")) { go(w, h, w / 10, 0f, 1f) }, act(t("Move up")) { go(w, h, 0f, -h / 10, 1f) }, act(t("Move down")) { go(w, h, 0f, h / 10, 1f) }) }
@@ -246,10 +246,11 @@ private fun secs(ms: Int) = "%d:%02d".format(java.util.Locale.getDefault(), ms /
 }
 
 /** Stills along a video with a handle at each end of the part that plays. */
-@Composable private fun Trim(a: Look.At, m: Medium) = BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
+@Composable private fun Trim(a: TryOut.At, m: Medium) = BoxWithConstraints(Modifier.fillMaxWidth().height(56.dp)) {
     val w = maxWidth.value; val knob = 22f; val pics = remember(m.id) { mutableStateMapOf<Int, ImageBitmap>() }; LaunchedEffect(m.id) { withContext(Icons.pool) { Media.strip(m, 7) { i, b -> pics[i] = b.asImageBitmap() } } }; val least = min(1000, m.long / 2)
-    fun x(ms: Int) = knob / 2 + (w - knob) * ms / m.long; fun set(first: Boolean, ms: Int) { if (first) a.from = ms.coerceIn(0, a.to - least) else a.to = ms.coerceIn(a.from + least, m.long) }
-    Row(Modifier.fillMaxSize().padding(horizontal = (knob / 2).dp, vertical = 4.dp).clip(round(12)).background(Color(0xff2a2a30)).drawWithContent { drawContent(); val p = density; fun q(ms: Int) = (x(ms) - knob / 2) * p; drawRect(Color.Black.copy(alpha = .62f), size = Size(q(a.from), size.height)); drawRect(Color.Black.copy(alpha = .62f), Offset(q(a.to), 0f), Size(size.width - q(a.to), size.height)) }) { for (i in 0 until 7) Box(Modifier.weight(1f).fillMaxHeight()) { pics[i]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } }
-    Box(Modifier.fillMaxSize().pointerInput(a, w) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val px = d.position.x / density; val first = abs(px - x(a.from)) <= abs(px - x(a.to)); fun at(p: Float) = ((p / density - knob / 2) / (w - knob) * m.long).toInt(); drag(d.id) { set(first, at(it.position.x)); it.consume() } } })
+    fun x(ms: Int) = knob / 2 + (w - knob) * ms / m.long
+    fun set(first: Boolean, ms: Int) { if (first) a.from = ms.coerceIn(0, a.to - least) else a.to = ms.coerceIn(a.from + least, m.long) }
+    Row(Modifier.fillMaxSize().padding(horizontal = (knob / 2).dp, vertical = 4.dp).clip(round(12)).background(Color(0xff2a2a30)).drawWithContent { drawContent(); val p = density; fun q(ms: Int): Float { return (x(ms) - knob / 2) * p }; drawRect(Color.Black.copy(alpha = .62f), size = Size(q(a.from), size.height)); drawRect(Color.Black.copy(alpha = .62f), Offset(q(a.to), 0f), Size(size.width - q(a.to), size.height)) }) { for (i in 0 until 7) Box(Modifier.weight(1f).fillMaxHeight()) { pics[i]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } } }
+    Box(Modifier.fillMaxSize().pointerInput(a, w) { awaitEachGesture { val d = awaitFirstDown(); d.consume(); val px = d.position.x / density; val first = abs(px - x(a.from)) <= abs(px - x(a.to)); fun at(p: Float): Int { return ((p / density - knob / 2) / (w - knob) * m.long).toInt() }; drag(d.id) { set(first, at(it.position.x)); it.consume() } } })
     for (first in listOf(true, false)) { val v = if (first) a.from else a.to; Box(Modifier.offset((x(v) - knob / 2).dp).size(knob.dp, 56.dp).semantics { contentDescription = if (first) t("Start") else t("End"); stateDescription = secs(v); progressBarRangeInfo = ProgressBarRangeInfo(v.toFloat(), 0f..m.long.toFloat()); setProgress { set(first, it.toInt()); true } }, Alignment.Center) { Box(Modifier.size(12.dp, 54.dp).clip(round(6)).background(Color.White), Alignment.Center) { Box(Modifier.size(2.5.dp, 18.dp).background(Color(0xffb0b0b8))) } } }
 }

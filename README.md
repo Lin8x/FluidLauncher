@@ -72,7 +72,9 @@ It runs on Android 10 and newer, and fits itself to small phones, foldables, tab
 - App groups you can change: tap an app and pick where it belongs, or make a group of your own
 - New apps get an icon by themselves, after your last one, in a gap or in a folder that fits
 - Its own widgets (weather, calendar, clock, battery, photo, music, notes, glance), and widgets of your other apps. Drag them out of the picker to where you want them
-- Eight painted wallpapers, your own colors or photo, or the phone's wallpaper
+- Eleven painted backgrounds, each with a light and a dark version, and most of them can move
+- Your own photos and videos, placed the way you want them on the screen
+- One background always, or light and dark ones that change with the theme, at sunset or at your own times
 
 **All apps and search**
 - Swipe up from anywhere, or swipe past the last page, or both, each with its own layout: groups, shelves, a grid or an A to Z list

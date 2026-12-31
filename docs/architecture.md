@@ -7,7 +7,7 @@ One Android app in Kotlin with Jetpack Compose (foundation only, no component li
 |---|---|---|
 | Rules | `core/` | No Android in here, all unit tested: settings and styles (`Rows`), animation engine (`Motion`), pages and grid (`Layout`), tidying up (`Tidy`), search, PINs, icon fitting (`Fit`), backups of other launchers (`OldBackup`), working out a grid from what `Copier` sees on another home screen (`Seen`), encryption (`Vault`), release checks (`Release`) |
 | State | `Launcher`, `Store`, `Locks` | What is open and where things are, settings and pages on disk, locks and decoy mode |
-| The phone | `Apps`, `Icons`, `IconPacks`, `Widgets`, `Badges`, `Walls`, `Weather`, `People`, `Perms`, `Watch`, `Updates`, `Backup` | One file for each thing Android is asked for |
+| The phone | `Apps`, `Icons`, `IconPacks`, `Widgets`, `Badges`, `Walls`, `Paints`, `Film`, `Media`, `LiveWall`, `Weather`, `People`, `Perms`, `Watch`, `Updates`, `Backup` | One file for each thing Android is asked for |
 | Layout | `Geo` | Every size on the home screen, worked out from the window's size. The only place that knows about phones, tablets and wide windows |
 | Screens | `ui/` | They draw the state and send touches to it |
 
