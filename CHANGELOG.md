@@ -3,6 +3,43 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.9] - 2026-12-31
+
+
+### Features
+
+- tidy: Tick several ways to tidy up, and choose which group an app is in (f2210df)
+- wallpaper: Light and dark backgrounds, moving ones, and your own photos and videos (ff28e0c)
+- wallpaper: Sets of your own, and a page of its own in the settings (17b1415)
+- wallpaper: One simple list to choose from instead of five (612bc0c)
+- tidy: Choose the most icon rows per page (a0e412d)
+- wallpaper: See the final result on your home screen while you change it (58cb9b5)
+- wallpaper: One list for light, dark and both, with adding and removing (0dad568)
+- tidy: Limit widgets per page and put the most used apps lowest (be6beea)
+
+### Fixes
+
+- apps: Sort apps into better groups, with one for IT tools, and leave unsure ones alone (4be2acd)
+- tidy: A second tidy up never moves anything again (007db65)
+- wallpaper: Build errors (c994082)
+- wallpaper: Say am or pm for the times of light and dark (3ca51ea)
+- wallpaper: Videos play as the phone's moving wallpaper, photos without a name in letters get one (cfa27ea)
+- wallpaper: Build error (db0e801)
+- tidy: Fill the bottom row first, so gaps are above the icons (a376c1a)
+- wallpaper: A moving wallpaper stops soon after something covers it, on slow phones too (60777d7)
+
+### Docs
+
+- mockup: Backgrounds by time, video and fitting, several tidy up ways, app groups (e7faab2)
+- mockup: Much simpler backgrounds and tidy up (103c3aa)
+- mockup: One background that never changes, and moving ones easy to find (6ce7fd5)
+- release: Notes for 0.1.9 (f7ebec1)
+
+### Other
+
+- tidy: Fix a syntax error (d0299e6)
+- screens: Read the screen anew before every tap (15ed749)
+
 ## [0.1.8] - 2026-12-31
 
 
