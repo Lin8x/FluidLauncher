@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); L.act = this; L.front = true; Widgets.listen(true); Clock.listen(this, true); Watch.stop() }
     override fun onResume() {
-        super.onResume(); if (toHome()) return; Installs.check(); Apps.check(); Theme.read(resources.configuration); Walls.mist = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
+        super.onResume(); if (toHome()) return; Installs.check(); Apps.check(); Walls.poke(); Walls.checkLive(); Theme.read(resources.configuration); Walls.mist = Build.VERSION.SDK_INT >= 31 && windowManager.isCrossWindowBlurEnabled; L.act = this; passed?.let { passed = null; opened(it) }; size(); Perms.rev++; if (covered) { covered = false; L.returned() }; L.main.postDelayed({ settle() }, 250); settled()
     }
     override fun onPause() { super.onPause(); covered = true }
     override fun onStop() { super.onStop(); Store.flush(); if (L.act !== this) return; L.front = false; Widgets.listen(false); Clock.listen(this, false); Watch.update(this) }
@@ -118,6 +118,7 @@ class MainActivity : ComponentActivity() {
     private fun widget(w: AppWidgetProviderInfo) { L.closeAll(); L.editMode(true); if (!L.edit) return; val g = L.geo; val d = L.den; Widgets.offered = w
         L.place = Item(Item.newId("w"), Item.K.WIDGET, w = mutableListOf("sys:0|" + w.provider.flattenToString()), wh = ceil(w.minWidth / d / g.cw).toInt().coerceIn(1, g.cols) to ceil(w.minHeight / d / g.ch).toInt().coerceIn(1, g.rows)) }
 
+    override fun onUserInteraction() { super.onUserInteraction(); Walls.poke() }
     @SuppressLint("RestrictedApi") override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.keyCode == KeyEvent.KEYCODE_ESCAPE) { if (e.action == KeyEvent.ACTION_UP) onBackPressedDispatcher.onBackPressed(); return true }; return super.dispatchKeyEvent(e) }
     fun hideKeys() { WindowCompat.getInsetsController(window, window.decorView).hide(WindowInsetsCompat.Type.ime()) }
     /** Pulls down the notifications. Android has no official way to do this, only one every phone has. */
@@ -153,6 +154,11 @@ class MainActivity : ComponentActivity() {
     fun pickPhoto(name: String? = null, side: Int = 1400, then: (String) -> Unit) {
         photo = { u -> work.execute { val n = if (name != null) Pics.keep(applicationContext, u, side, name) else Pics.keep(applicationContext, u, side); L.main.post { if (n == null) L.toast(t("That picture couldn't be read")) else then(n) } } }
         files { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    }
+    /** Copies a photo or video in for the background. */
+    fun pickMedia(then: (Medium) -> Unit) {
+        photo = { u -> L.toast(t("Adding it")); Media.add(applicationContext, u) { m, why -> if (m == null) L.toast(why) else { L.hideToast(); then(m) } } }
+        files { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     }
     fun openMany(then: (List<Uri>) -> Unit) { many = then; files { pickMany.launch(arrayOf("*/*")) } }
     fun openBackup(then: () -> Unit = {}) { source = { Backup.open(applicationContext, it, then) }; files { pickOne.launch(arrayOf("*/*")) } }

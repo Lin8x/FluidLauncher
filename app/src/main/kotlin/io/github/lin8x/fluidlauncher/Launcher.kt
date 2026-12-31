@@ -252,6 +252,7 @@ object Launcher {
     fun back(): Boolean {
         val p = pad; when {
             ask != null -> { val a = ask!!; ask = null; a.buttons.last().f() }
+            io.github.lin8x.fluidlauncher.ui.Look.open -> io.github.lin8x.fluidlauncher.ui.Look.cancel()
             p != null -> p.cancel?.invoke() ?: return true
             menu != null && !menuOut -> closeMenu()
             sheet != null && !sheetOut -> closeSheet()
@@ -264,12 +265,12 @@ object Launcher {
     }
     /** The home button while the launcher is already in front. */
     fun homePressed() {
-        when { setup != null || pad != null -> {}; ask != null -> ask = null; menu != null -> closeMenu(); sheet != null -> closeSheet(); topWin != null -> topWin!!.close(); folder != null -> closeFolder(); search -> closeSearch(); drawer -> closeDrawer(); edit -> editMode(false); near() != 0 && Store.str("gHome") == "First page" -> goPage(0); else -> act(Store.str("gHome")) }
+        when { setup != null || pad != null -> {}; ask != null -> ask = null; io.github.lin8x.fluidlauncher.ui.Look.open -> io.github.lin8x.fluidlauncher.ui.Look.cancel(); menu != null -> closeMenu(); sheet != null -> closeSheet(); topWin != null -> topWin!!.close(); folder != null -> closeFolder(); search -> closeSearch(); drawer -> closeDrawer(); edit -> editMode(false); near() != 0 && Store.str("gHome") == "First page" -> goPage(0); else -> act(Store.str("gHome")) }
     }
     /** Home was pressed in another app: whatever was left open here goes, and an app window still closes into its icon. */
-    fun homeFrom() { if (setup != null || pad != null) return; closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); cat = null; ask = null; if (inSettings) editMode(false); wins.filter { !it.sent }.forEach { it.end() } }
+    fun homeFrom() { if (setup != null || pad != null) return; io.github.lin8x.fluidlauncher.ui.Look.cancel(); closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); cat = null; ask = null; if (inSettings) editMode(false); wins.filter { !it.sent }.forEach { it.end() } }
     fun closeAll() {
-        closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) editMode(false)
+        io.github.lin8x.fluidlauncher.ui.Look.cancel(); closeMenu(true); closeSheet(true); closeSearch(true); closeDrawer(true); place = null; bare = false; pad = null; ask = null; cat = null; D = null; wins.toList().forEach { it.end() }; nav.clear(); folder = null; folderOut = false; fP.set(0f); if (edit) editMode(false)
     }
     /** After trading home screens. */
     fun arriveNew() { undos.clear(); tidied = null; nodes.clear(); pos.set(0f); Store.rev++; main.post { arrive() } }
@@ -287,12 +288,13 @@ object Launcher {
             "Widgets page" -> if (Store.on("today")) goPage(-1) else toast(t("The widgets page is off. Turn it on in Settings, Home screen."))
             "Page overview" -> openSheet("pages"); "Tidy up" -> openSettings("tidy"); "Add a widget" -> { editMode(true); if (edit) openSheet("gallery") }
             "Last app" -> Store.world.recent.firstOrNull { it in Apps.by && Locks.sees(it) }?.let { openApp(it, null) }
-            "Next wallpaper" -> { val l = PAINTED; set("wallpaper", l[(l.indexOf(Store.str("wallpaper")) + 1) % l.size]) }
+            "Next wallpaper" -> Walls.next()
             "Light or dark theme" -> set("theme", if (Theme.dark) "Light" else "Dark"); "Hide or show all icons" -> bare = !bare; "Decoy mode" -> Locks.enter()
             else -> if (a.startsWith("Open ")) openApp(a.drop(5), null)
         }
     }
 
+    private val WALL_SET = WALL_KEYS + listOf("wA", "wB", "wC", "wD", "wallSat", "wallDark", "phoneWall")
     /** Changes a setting. Some belong together, so changing one keeps the other working. */
     fun set(k: String, v: Any) {
         when (k) {
@@ -300,14 +302,14 @@ object Launcher {
             "gUp" -> if (Store.str("library") in listOf("Both", "Last page")) Store.put("library", if (v == "All apps") "Both" else "Last page")
             "free" -> if (v == true) geo.grid.freeze(home) else home.pages.forEach { p -> p.items.forEach { it.cell = null } }
         }
-        Store.put(k, v); if (k == "free") Store.changed(); clampPage(); act?.applied(k); if (k in listOf("wallpaper", "wA", "wB", "wallSat", "phoneWall")) Walls.chosen()
+        Store.put(k, v); if (k == "free") Store.changed(); clampPage(); act?.applied(k); if (k in WALL_SET) Walls.chosen(); if (k == "wallLive" && v == true) Walls.askLive()
     }
 
     /** Trades all settings at once: a ready-made style, a settings code, a reset. */
     fun assign(set: Map<String, Any>, anim: Map<String, Anim>) {
-        val wall = Store.str("wallpaper"); val was = Store.on("free"); if (!was && set["free"] == true) geo.grid.freeze(home); Store.assign(set, anim)
+        val wall = WALL_KEYS.map { Store.get(it) }; val was = Store.on("free"); if (!was && set["free"] == true) geo.grid.freeze(home); Store.assign(set, anim)
         if (was && !Store.on("free")) home.pages.forEach { p -> p.items.forEach { it.cell = null } }; Store.changed(); clampPage(); act?.applied("")
-        if ("wallpaper" in set && set["wallpaper"] != wall) Walls.chosen()
+        if (WALL_KEYS.any { it in set } && wall != WALL_KEYS.map { Store.get(it) }) Walls.chosen()
     }
 
     // ---------- arriving after unlocking ----------

@@ -127,7 +127,7 @@ object Locks {
         Store.swap(true) { now -> // Nothing in here may hint at the other home screen: locks, decoy settings and gestures read as never set up.
             now.filter { (k, v) -> val r = ROWS.getValue(k); r.sec.id !in listOf("locks", "decoy") && !(r.sec.id == "gestures" && (v == "Decoy mode" || v.toString().startsWith("Open "))) && k != "free" }
         }
-        decoy = true; save(); if (wall != "Same as now") Store.put("wallpaper", wall)
+        decoy = true; save(); if (wall != "Same as now") { for (k in WALL_KEYS) Store.put(k, null); Store.put("wallpaper", wall) }
         val w = Store.decoy; if (w.home.apps().isEmpty()) w.home = Launcher.firstHome(show.mapNotNull { Apps.by[it] }.filter { it.key !in Store.mine.hidden }, true) else tidy(w.home)
         for ((k, v) in Store.mine.custom) if (k in show) w.custom.putIfAbsent(k, v)
         Store.changed(); Launcher.arriveNew(); Badges.sift()

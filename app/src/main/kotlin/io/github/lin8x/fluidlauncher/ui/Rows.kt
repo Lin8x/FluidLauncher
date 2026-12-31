@@ -196,12 +196,7 @@ fun hexOf(c: Int) = "#%06x".format(c and 0xffffff)
             Kind.SHAPES -> Column(col) { val v = x.get(r.id); Tiles(r.opts.map { it as String }, 66f, gap = 4f) { o, _ -> val on = o == v
                 Column(Modifier.fillMaxWidth().clip(round(16)).background(if (on) Pal.fill else Color.Transparent).semantics(true) { selected = on }.tap(role = Role.RadioButton) { x.put(r.id, o) }.padding(2.dp, 9.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
                     PathPic(if (o == "Custom corners") shapePath { k -> if (k == "shape") "Custom corners" else x.get(k) } else SHAPES.getValue(o), 40.dp, if (on) Pal.acc else Pal.t2); Tx(if (o == "Custom corners") t("Your corners") else t(o), 12f, w = if (on) 600 else 400, lines = 1) } } }
-            Kind.WALLS -> Column(col) { val v = x.get(r.id); Head(r, x); Tiles(r.opts.map { it as String }, 74f, Modifier.padding(top = 10.dp), 12f) { o, w -> val on = o == v; val h = w / .55f
-                val pick = { if (o == "Your photo") Launcher.act?.pickPhoto("wall.webp", 2600) { Store.remember("photoN", System.currentTimeMillis().toString()); Launcher.set("wallpaper", o) } else x.put(r.id, o); Unit }
-                Column(Modifier.semantics(true) { selected = on }.tap(role = Role.RadioButton, fill = Color.Transparent, f = pick), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
-                    Box(Modifier.size(w.dp, h.dp).then(if (on) Modifier.border(3.dp, Pal.acc, round(19)).padding(5.dp) else Modifier).clip(round(16)).background(Pal.fill), Alignment.Center) {
-                        when { o == "Phone's own" -> Gl("smartphone", 26.dp, Pal.t2); o == "Your photo" && !Walls.photo.exists() -> Gl("plus", 26.dp, Pal.t2); else -> Image(remember(o, Store.str("wA"), Store.str("wB"), Store.memo["photoN"]) { Walls.thumb(o) }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
-                    Tx(t(o), 12f, align = TextAlign.Center, w = if (on) 600 else 400) } } }
+            Kind.WALLS -> WallCard()
             Kind.BADGES -> Column(col) { val v = x.get(r.id); Head(r, x); val app = Launcher.dock.firstOrNull { it.isApp }?.app ?: Apps.all.firstOrNull()?.key ?: ""
                 Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) { for (o in r.opts) { val on = o == v
                     Column(Modifier.weight(1f).clip(round(16)).background(Pal.fill).then(if (on) Modifier.border(2.5.dp, Pal.acc, round(16)) else Modifier).semantics(true) { selected = on }.tap(role = Role.RadioButton) { x.put(r.id, o) }.padding(4.dp, 16.dp, 4.dp, 10.dp), Arrangement.spacedBy(9.dp), Alignment.CenterHorizontally) {
@@ -209,8 +204,8 @@ fun hexOf(c: Int) = "#%06x".format(c and 0xffffff)
             Kind.LINK -> NavRow(t(r.label), t(r.help), r.icon) { Launcher.go(r.id) }
             Kind.DO -> NavRow(t(r.label), t(r.help), r.icon, end = null) { doRow(r.id) }
             Kind.NOTE -> Column(col) { Tx(t(r.label), 16f); Tx(t(r.help), 13.5f, c = Pal.t2) }
-            Kind.OWN -> Column(col) { if (r.label.isNotEmpty() && r.id != "about") { Tx(t(r.label), 16f); if (r.help.isNotEmpty()) Tx(t(r.help), 13.5f, c = Pal.t2) }; OwnRow(r.id) }
-            Kind.HEAD -> {}
+            Kind.OWN -> if (r.id == "phonewall") ToggleRow(t("Show the phone's own wallpaper"), t("Instead of a background from here."), x.get("wallpaper") == PHONES) { x.put("wallpaper", if (it) PHONES else PAINTED[0]) } else Column(col) { if (r.label.isNotEmpty() && r.id != "about") { Tx(t(r.label), 16f); if (r.help.isNotEmpty()) Tx(t(r.help), 13.5f, c = Pal.t2) }; OwnRow(r.id) }
+            Kind.HEAD, Kind.KEPT -> {}
         }
     }
 }

@@ -268,4 +268,41 @@ class CoreTest {
         // A drawing that brings its own full background is taken off it.
         assertTrue(Fit.layer(draw { x, y -> if (x in 60..130 && y in 60..130) -1 else blue })!!.span() < .6f)
     }
+
+    // ---------- backgrounds ----------
+    private fun with(vararg p: Pair<String, Any>): Get = { k -> p.toMap()[k] ?: DEFAULTS.getValue(k) }
+    private val sun = 432 to 1018; private fun slots(vararg p: Pair<String, Any>, has: Set<String> = emptySet()) = Backs.slots(with(*p), sun) { it in has }
+
+    @Test fun `a background has a light and a dark version, or is always the same`() {
+        assertEquals(listOf("Alpenglow|false|false", "Alpenglow|true|false"), slots().map { it.id }); assertEquals(listOf("Waves|false|true", "Waves|true|true"), slots("wallpaper" to "Waves").map { it.id })
+        val one = slots("wallOne" to true, "wallL" to "City|D|M", "wallWhen" to "My times"); assertEquals(listOf("City|true|true"), one.map { it.id }); assertEquals("City", Backs.showing(one, 700.0, false, 30).now.name)
+        assertEquals("Forest", slots("wallpaper" to "Forest", "wallL" to "bg1.webp|L")[0].name); assertEquals("bg1.webp", slots("wallL" to "bg1.webp|L|M", has = setOf("bg1.webp"))[0].name); assertFalse(slots("wallL" to "Plain|L|M")[0].move)
+        assertEquals("Alpenglow", slots("wallpaper" to OWN_PHOTO)[0].name); assertEquals(OWN_PHOTO, slots("wallpaper" to OWN_PHOTO, has = setOf(OWN_PHOTO))[1].name)
+    }
+
+    @Test fun `every minute of the day shows the right background`() {
+        for ((a, b) in listOf(420 to 1140, 1140 to 420, 0 to 30, 1410 to 0)) { val l = slots("wallWhen" to "My times", "wallFrom" to a, "wallTo" to b)
+            for (m in 0 until 1440) { val light = Math.floorMod(m - a, 1440) < Math.floorMod(b - a, 1440); val s = Backs.showing(l, m.toDouble(), light, 0); assertEquals("$a to $b at $m", !light, s.now.night); assertEquals(1f, s.mix) } }
+        val l = slots("wallWhen" to "My times"); assertEquals(.5f, Backs.showing(l, 1155.0, false, 30).mix, .001f); assertTrue(Backs.showing(l, 1155.0, false, 30).now.night); assertFalse(Backs.showing(l, 1155.0, false, 30).was.night); assertEquals(1f, Backs.showing(l, 1200.0, false, 30).mix)
+        assertTrue(Backs.showing(slots(), 700.0, true, 30).now.night); assertFalse(Backs.showing(slots(), 100.0, false, 30).now.night); assertEquals(432, slots("wallWhen" to "At sunset")[0].from)
+        assertTrue(Backs.fits(1430, 20)); assertFalse(Backs.fits(600, 600)); assertFalse(Backs.fits(600, 620)); assertFalse(Backs.fits(620, 600))
+    }
+
+    @Test fun `sunrise and sunset are right to a few minutes`() {
+        fun near(want: Pair<Int, Int>, got: Pair<Int, Int>?) { assertNotNull(got); assertEquals(want.first.toFloat(), got!!.first.toFloat(), 6f); assertEquals(want.second.toFloat(), got.second.toFloat(), 6f) }
+        near(4 * 60 + 43 to 21 * 60 + 21, Backs.sun(51.5, -.1, 172, 60)); near(8 * 60 + 4 to 15 * 60 + 53, Backs.sun(51.5, -.1, 355, 0)); near(7 * 60 + 16 to 16 * 60 + 31, Backs.sun(40.7, -74.0, 355, -300)); near(5 * 60 + 41 to 20 * 60 + 5, Backs.sun(-33.9, 151.2, 355, 660))
+        assertNull(Backs.sun(69.6, 18.9, 172, 120)); assertNull(Backs.sun(69.6, 18.9, 355, 60))
+    }
+
+    @Test fun `photos fill the screen, fit in whole and stay where they are put`() {
+        val b = Backs.box(900f, 600f, 1000f, 2000f, Placing()); assertEquals(listOf(-1000f, 0f, 3000f, 2000f), b.toList()); assertEquals(listOf(0f, 666.6667f, 1000f, 666.6667f), Backs.box(900f, 600f, 1000f, 2000f, Placing(true)).toList())
+        var f = Backs.drag(900f, 600f, 1000f, 2000f, Placing(), 500f, 300f); assertEquals(.5f, f.x, .001f); assertEquals(0f, f.y); f = Backs.drag(900f, 600f, 1000f, 2000f, f, 9000f, 0f); assertEquals(0f, Backs.box(900f, 600f, 1000f, 2000f, f)[0], .01f)
+        assertEquals(100, Backs.zoom(Placing(), 20f).zoom); assertEquals(50, Backs.zoom(Placing(true), 20f).zoom); assertEquals(400, Backs.zoom(Placing(), 999f).zoom)
+    }
+
+    @Test fun `older backgrounds keep looking the same`() {
+        assertEquals("Desert", clean("wallpaper", "Desert noon")); assertEquals("City", clean("decoyWall", "Night city")); assertEquals(mapOf("wallOne" to true, "wallL" to "Plain|D"), Backs.moved("Black")); assertTrue(Backs.moved("Forest").isEmpty())
+        for ((k, v) in Backs.moved("Night city")) assertEquals(v, clean(k, v)); assertNull(clean("wallL", "City")); assertEquals("", clean("wallL", "")); assertNull(clean("wallD", "a|b|L")); assertEquals(1439, clean("wallTo", 5000)); assertNull(clean("wC", "dark"))
+        assertTrue(findSettings("video").any { it.row == "wallpaper" }); assertTrue(findSettings("sunset").none { it.label.isEmpty() || it.page == "walls" && it.row.isNotEmpty() })
+    }
 }

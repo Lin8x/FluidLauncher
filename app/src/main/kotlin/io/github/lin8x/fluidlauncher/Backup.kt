@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.lin8x.fluidlauncher.core.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -46,7 +47,7 @@ object Backup {
     private fun Ts() = io.github.lin8x.fluidlauncher.ui.Ts.all
 
     // ---------- writing ----------
-    private fun json(): JSONObject = JSONObject(code()).put("v", 1).put("world", Store.world.json()).put("note", Store.memo[Widgets.mk("note")]).put("photo", Store.memo[Widgets.mk("photo")])
+    private fun json(): JSONObject = JSONObject(code()).put("v", 1).put("world", Store.world.json()).put("note", Store.memo[Widgets.mk("note")]).put("photo", Store.memo[Widgets.mk("photo")]).put("media", Media.json(Media.shown()))
         .put("styles", Store.settingsJson().optJSONArray("styles"))
 
     fun save(c: Context, to: Uri, pass: CharArray?, then: (Boolean) -> Unit) {
@@ -56,7 +57,8 @@ object Backup {
                 fun put(n: String, f: (ZipOutputStream) -> Unit) { z.putNextEntry(ZipEntry(n)); f(z); z.closeEntry() }
                 put("backup.json") { it.write(text.toByteArray()) }
                 // Pictures of decoy mode stay out, just as decoy mode itself.
-                for (f in Pics.dir.listFiles().orEmpty()) if (f.name in text || f.name == "wall.webp" && "Your photo" in text) put("pics/" + f.name) { f.inputStream().use { i -> i.copyTo(it) } }
+                // Videos can be big, so there is a limit, and what doesn't fit just isn't there after restoring.
+                var left = 300L shl 20; for (f in Pics.dir.listFiles().orEmpty().sortedBy { it.length() }) if ((f.name in text || f.name == "wall.webp" && "Your photo" in text) && f.length() <= left.also { _ -> left -= f.length() }) put("pics/" + f.name) { f.inputStream().use { i -> i.copyTo(it) } }
                 for (d in File(Disk.dir, "packs").listFiles().orEmpty()) if ("o:" + d.name in text) for (f in d.listFiles().orEmpty()) put("packs/${d.name}/${f.name}") { f.inputStream().use { i -> i.copyTo(it) } }
             }
         }.onFailure { Log.w(TAG, "no backup", it) }.isSuccess; pass?.fill('0'); Launcher.main.post { then(ok) } }
@@ -100,7 +102,7 @@ object Backup {
             ZipInputStream(source().buffered()).use { z -> while (n++ < 20_000) { val e = z.nextEntry ?: break; val name = e.name; if (e.isDirectory) continue; val last = name.substringAfterLast('/')
                 when {
                     name == "backup.json" -> own = JSONObject(String(z.bytes(20L shl 20)))
-                    own != null -> if (SAFE.matches(name)) { val f = File(dir, name); f.parentFile!!.mkdirs(); f.outputStream().use { o -> z.take(40L shl 20, o) } }
+                    own != null -> if (SAFE.matches(name)) { val f = File(dir, name); f.parentFile!!.mkdirs(); f.outputStream().use { o -> z.take(Media.MOST + 1, o) } }
                     last.endsWith(".db") -> dbs += File(dir, "old${dbs.size}.db").also { f -> f.outputStream().use { o -> z.take(100L shl 20, o) } }
                     last == "wallpaper.png" -> wall = File(dir, last).also { f -> f.outputStream().use { o -> z.take(60L shl 20, o) } }
                     last == "info.pb" -> info = OldBackup.info(z.bytes(1L shl 20))
@@ -141,7 +143,7 @@ object Backup {
             for (i in w.home.widgets()) for (n in i.w.indices) { val x = i.w[n]; if (Widgets.isSys(x) && Widgets.info(x)?.provider != Widgets.provider(x)) i.w[n] = "sys:0|" + x.substringAfter('|') }
             if (Launcher.edit) Launcher.editMode(false); if (Locks.decoy) Store.replace(null, w) else Store.replace(w, null); Store.remember("home", "1"); o.optString("note").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("note"), it) }; o.optString("photo").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("photo"), it) }
             val had = Store.styles.map { it.name }; Store.saveStyles(Store.styles + o.optJSONArray("styles").list().map { s -> Saved(s.optString("name").take(40), Store.settings(s.optJSONObject("set")), Store.anims(s.optJSONObject("anim"))) }.filter { it.name.isNotEmpty() && it.name !in had })
-            Launcher.assign(code.first, code.second); Store.remember("photoN", System.currentTimeMillis().toString()); Thread({ IconPacks.scan() }, "packs").start(); Launcher.arriveNew(); Launcher.toast(t("Your setup is in place")); then()
+            Media.bring(runCatching { JSONArray(o.optString("media", "[]")) }.getOrNull().list().mapNotNull { Medium.of(it) }); Store.remember("photoN", System.currentTimeMillis().toString()); if (Media[OWN_PHOTO] == null) Media.photoChanged(); Launcher.assign(code.first, code.second); Thread({ IconPacks.scan() }, "packs").start(); Launcher.arriveNew(); Launcher.toast(t("Your setup is in place")); then()
         }, Btn(t("Cancel")) { dir?.deleteRecursively() })
     }
 
@@ -153,8 +155,8 @@ object Backup {
         val more = (if (m.widgets > 0) " " + if (m.widgets == 1) t("1 widget keeps its place. Tap it to turn it on.") else t("%s widgets keep their place. Tap each one to turn it on.", m.widgets) else "") + if (m.missing.isNotEmpty()) " " + t("Not on this phone, so left out: %s.", m.missing.take(5).joinToString() + if (m.missing.size > 5) " " + t("and %s more", m.missing.size - 5) else "") else ""
         Launcher.ask(t("Bring this over?"), count(m.home) + more + " " + t("It replaces your pages and dock. Your wallpaper comes too. The rest of your look and your gestures stay, and a copy of what you have now is kept."), Btn(t("Bring it over")) {
             // The wallpaper in the backup, or else the one the phone has now, which is what was behind the old home screen.
-            val c = Launcher.act?.applicationContext; Store.put("wallpaper", "Phone's own"); Store.remember("moved", if (Launcher.setup != null) "1" else null)
-            work.execute { val got = wall != null && c != null && Pics.keep(c, Uri.fromFile(wall), 2600, "wall.webp") != null; old?.deleteRecursively(); if (got) Launcher.main.post { Store.remember("photoN", System.currentTimeMillis().toString()); Launcher.set("wallpaper", "Your photo") } }
+            val c = Launcher.act?.applicationContext; for (k in WALL_KEYS) Store.put(k, null); Store.put("wallpaper", PHONES); Store.remember("moved", if (Launcher.setup != null) "1" else null)
+            work.execute { val got = wall != null && c != null && Pics.keep(c, Uri.fromFile(wall), 2600, "wall.webp") != null; old?.deleteRecursively(); if (got) Launcher.main.post { Store.remember("photoN", System.currentTimeMillis().toString()); Media.photoChanged(); Launcher.set("wallpaper", OWN_PHOTO) } }
             keep(); Launcher.act?.applied("wallpaper"); if (Launcher.edit) Launcher.editMode(false); Store.world.home = m.home; Store.remember("home", "1")
             Store.put("cols", m.cols); Store.put("rows", m.rows); Store.put("dockMax", m.dock); Store.put("dock", m.home.dock.isNotEmpty())
             // A grid bigger than this launcher allows can't keep the exact places, so icons start out in order.

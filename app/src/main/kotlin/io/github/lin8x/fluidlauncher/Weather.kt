@@ -37,6 +37,8 @@ object Weather {
     private var busy = false; private var tried = 0L
 
     val city get() = Store.memo["city"]
+    /** Roughly where the weather is for, as far as it's known already. */
+    fun spot(): Pair<Double, Double>? = (Store.memo["cityAt"] ?: Store.memo["hereAt"] ?: Store.memo["hereFor"])?.split(',')?.mapNotNull { it.toDoubleOrNull() }?.takeIf { it.size == 2 }?.let { it[0] to it[1] }
     val fahrenheit get() = when (Store.str("weatherUnit")) { "Celsius" -> false; "Fahrenheit" -> true; else -> Locale.getDefault().country in listOf("US", "LR", "KY", "BS", "BZ", "PW", "FM", "MH") }
     fun deg(c: Double) = "${(if (fahrenheit) c * 9 / 5 + 32 else c).roundToInt()}°"
 

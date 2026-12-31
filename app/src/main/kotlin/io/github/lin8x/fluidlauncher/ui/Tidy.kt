@@ -65,7 +65,7 @@ private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean
 @Composable private fun Pages(x: Shown?, after: Boolean) = BoxWithConstraints(Modifier.fillMaxWidth()) {
     val g = L.geo.grid; val W = maxWidth.value; val cw = min(30f, W * .4f / g.cols); val ch = cw * 1.12f; val pw = cw * g.cols + 14; val ph = ch * g.rows + 14; val sc = rememberScrollState(); val den = L.den
     if (x == null) return@BoxWithConstraints Spacer(Modifier.height((ph + 12).dp))
-    val many = maxOf(x.now.size, x.plan.pages.size); val now = x.now.size; val then = x.plan.pages.size; val wall = remember(Store.str("wallpaper")) { Walls.thumb(Store.str("wallpaper")) }
+    val many = maxOf(x.now.size, x.plan.pages.size); val now = x.now.size; val then = x.plan.pages.size; val wall = remember(Walls.names()) { Walls.thumbNow() }
     val (a, b) = remember(x) {
         fun spots(l: List<List<Cell>>) = HashMap<String, Pair<Cell, Spot>>().also { m -> l.forEachIndexed { p, q -> for (c in q) m[c.item.id] = c to Spot(p, c.c, c.r, false) } }
         val a = spots(x.now); val b = spots(x.plan.pages)

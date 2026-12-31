@@ -95,7 +95,7 @@ private fun sum(id: String): String { val s = Store::str; val g = L.geo; return 
     "search" -> listOf("sApps" to "Apps", "sPeople" to "People", "sSettings" to "Settings", "sCalc" to "Calculator", "sWeb" to "Web").filter { Store.on(it.first) }.joinToString(", ") { t(it.second) }.ifEmpty { t("Nothing turned on") }
     "widgets" -> { val c = L.home.pages.sumOf { p -> p.items.count { it.isWidget } }; if (c == 0) t("None yet") else t("%s on your home screen", c) }
     "gestures" -> t("Up: %s, down: %s", optName(s("gUp")).lowercase(), optName(s("gDown")).lowercase()); "animations" -> t("%s, %s%% speed", t(presetName() ?: "Your own mix"), s("speed"))
-    "appearance" -> t("%s, %s theme", t(s("wallpaper")), t(s("theme")).lowercase()); "badges" -> t(s("badges")); "access" -> t("Text %s%%, %s motion", s("textSize"), t(s("motion")).lowercase())
+    "appearance" -> t("%s, %s theme", Walls.names(), t(s("theme")).lowercase()); "badges" -> t(s("badges")); "access" -> t("Text %s%%, %s motion", s("textSize"), t(s("motion")).lowercase())
     "locks" -> if (!Locks.hasPin) t("Off") else if (Locks.asks("locks")) t("On") else t("On") + ", " + n(Locks.locked.size, "%s app locked", "%s apps locked"); "decoy" -> if (!Locks.hasDecoy) t("Off") else if (Locks.asks("decoy")) t("Locked") else t("Set up")
     "privacy" -> if (Store.world.hidden.isEmpty() || Locks.asks("privacy")) t("No tracking") else n(Store.world.hidden.size, "%s hidden app", "%s hidden apps") + ", " + t("no tracking")
     "perms" -> L.act?.let { a -> t("%s allowed", Perms.ALL.count { Perms.has(a, it.id) }) }.orEmpty(); "backup" -> t("Save, restore or bring over a setup"); "changed" -> { val c = Store.set.size + Store.anim.size; if (c == 0) t("Nothing yet") else n(c, "%s setting", "%s settings") }
@@ -103,7 +103,7 @@ private fun sum(id: String): String { val s = Store::str; val g = L.geo; return 
 } }
 
 /** The ready-made or saved style everything matches right now. */
-private val LOOSE = listOf("theme", "motion", "textSize", "wallpaper", "newApps", "newWhere", "tidyLevel", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders") + TIDY_DO.map { it.id }
+private val LOOSE = listOf("theme", "motion", "textSize", "newApps", "newWhere", "tidyLevel", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders") + TIDY_DO.map { it.id } + WALL_KEYS
 fun styleName(): String? { val now = Store.set.filterKeys { it !in LOOSE }; fun same(m: Map<String, Any>, a: Map<String, Anim>) = m.filter { it.key !in LOOSE && DEFAULTS[it.key] != it.value } == now && a == Store.anim
     return Store.styles.firstOrNull { same(it.set, it.anim) }?.name ?: STYLES.firstOrNull { same(it.set, it.anim) }?.name }
 fun presetName(): String? = PRESETS.firstOrNull { it.speed == Store.int("speed") && it.bounce == Store.int("bounce") && it.size == Store.int("size") && it.anim == Store.anim }?.name
@@ -114,7 +114,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
 // ---------- a page ----------
 @Composable private fun SetPage(page: String, base: Boolean) {
     val cat = if (page.startsWith("anim:")) CAT[page.drop(5)] else null; val app = if (page.startsWith("app:")) page.drop(4) else null; val fold = if (page.startsWith("fold:")) "f:" + page.drop(5) else null; val s = if (cat == null && app == null && fold == null) section(page) else null; val asks = Locks.asks(page)
-    val title = cat?.let { t(it.name) } ?: app?.let { L.nameOf(it) } ?: fold?.let { k -> Store.rev; L.home.where(k.drop(2))?.let { it.list[it.i].name } ?: t("Folder") } ?: t(s!!.name); val at = remember(page) { L.navRow.takeIf { L.nav.lastOrNull() == page } }
+    val title = cat?.let { t(it.name) } ?: app?.let { L.nameOf(it) } ?: fold?.let { k -> Store.rev; L.home.where(k.drop(2))?.let { it.list[it.i].name } ?: t("Folder") } ?: if (page == "wallpick") pickTitle() else t(s!!.name); val at = remember(page) { L.navRow.takeIf { L.nav.lastOrNull() == page } }
     val can = !asks && when { app != null || fold != null -> (app ?: fold) in Store.world.custom.also { Store.rev }; cat != null -> cat.id in Store.anim; page == "animations" -> Store.anim.isNotEmpty() || s!!.rows.any { All.own(it) }; else -> s!!.rows.any { All.own(it) } }
     Column(Modifier.fillMaxSize().padding(top = (L.geo.top - 14).coerceAtLeast(4f).dp).imePadding()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (base) 18.dp else 6.dp, end = 14.dp, bottom = 8.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
@@ -131,6 +131,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
         val sc = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, (L.inB + 40).dp)) {
             when { app != null -> AppPage(app); fold != null -> { Note(t("Starts with the look of all your folders. What you change here is only for this one.")); Cards(FOLD_ROWS, remember(fold) { One(fold) }) }; cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }
+                page == "walls" -> WallsPage(); page == "wallpick" -> PickPage()
                 page == "packs" -> PacksPage(); page == "perms" -> PermsPage(); page == "changed" -> ChangedPage(); page == "locks" -> { LocksPage(); if (Locks.hasPin) Cards(s!!.rows, All, at, false) }
                 page == "decoy" -> { DecoyPage(); if (Locks.hasDecoy) { Cards(s!!.rows, All, at, false); Note(t("The phone's own Settings app still lists every installed app. No launcher can change that."), Modifier.padding(6.dp, 14.dp)) } }
                 else -> Cards(s!!.rows, All, at) }
@@ -142,7 +143,7 @@ private fun resetPage(page: String, title: String) {
     when {
         page.startsWith("app:") || page.startsWith("fold:") -> { val app = page.startsWith("app:"); val k = if (app) page.drop(4) else "f:" + page.drop(5); val was = Store.world.custom[k]; Store.world.custom.remove(k); Store.changed(); L.toast(if (app) t("Back to the look of your other icons") else t("Back to the look of your other folders")) { if (was != null) { Store.world.custom[k] = was; Store.changed() } } }
         page.startsWith("anim:") -> { val was = Store.anim; Store.setAnims(was - page.drop(5)); L.toast(t("%s reset", title)) { Store.setAnims(was) } }
-        else -> { val ids = section(page).rows.map { it.id }; swapAll(Store.set.filterKeys { it !in ids }, if (page == "animations") emptyMap() else Store.anim, t("%s reset", title)) }
+        else -> { val ids = section(page).rows.map { it.id } + if (page == "appearance") section("walls").rows.map { it.id } else if (page == "walls") listOf("wallpaper") else emptyList(); swapAll(Store.set.filterKeys { it !in ids }, if (page == "animations") emptyMap() else Store.anim, t("%s reset", title)) }
     }
 }
 
@@ -208,8 +209,8 @@ fun doRow(id: String) { val c = L.act ?: return
 
 /** A tiny home screen in some style. */
 @Composable fun MiniHome(set: Map<String, Any>, w: Float, h: Float, apps: List<App>, max: Int = 3) {
-    val g: Get = { set[it] ?: DEFAULTS.getValue(it) }; val cols = (g("cols") as Int).let { if (it == 0) 4 else min(it, 6) }; val wall = g("wallpaper") as String; val s = (w - 20 - 6 * (cols - 1)) / cols
-    Box(Modifier.size(w.dp, h.dp)) { Image(remember(wall) { Walls.thumb(wall) }, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    val g: Get = { set[it] ?: DEFAULTS.getValue(it) }; val cols = (g("cols") as Int).let { if (it == 0) 4 else min(it, 6) }; val wall = Backs.slots(g, Walls.sun) { Media[it] != null }[0]; val s = (w - 20 - 6 * (cols - 1)) / cols
+    Box(Modifier.size(w.dp, h.dp)) { WallThumb(wall.name, if (wall.dark) 1 else 0, Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().padding(10.dp, 14.dp, 10.dp, 9.dp), Arrangement.SpaceBetween, Alignment.CenterHorizontally) {
             Column(verticalArrangement = Arrangement.spacedBy(7.dp)) { for (r in apps.drop(5).ifEmpty { apps }.take(cols * max).chunked(cols)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (a in r) IconOf(Icons.look(a.key, null, g), s) } }
             if (g("dock") == true) Row(Modifier.then(if (g("dockStyle") == "None") Modifier else Modifier.clip(round(14)).background((if (g("dockTone") == "Dark") Color(0xff0e1018) else Color.White).copy(alpha = .4f))).padding(7.dp), Arrangement.spacedBy(7.dp)) { for (a in apps.take(min(5, g("dockMax") as Int))) IconOf(Icons.look(a.key, null, g), 20f) }
@@ -233,14 +234,15 @@ fun doRow(id: String) { val c = L.act ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) { Field(name, { name = it.take(24) }, t("Name"), Modifier.weight(1f)) { save() }; Box(Modifier.width(110.dp)) { Big(t("Save")) { save() } } }
 }
 /** What belongs to a home screen that was brought over. Picking a look during setup doesn't change it. */
-private val PLACES = listOf("cols", "rows", "free", "dockMax", "dockRows", "dock", "dockSearch", "wallpaper")
+private val PLACES = listOf("cols", "rows", "free", "dockMax", "dockRows", "dock", "dockSearch") + WALL_KEYS
 fun useStyle(set: Map<String, Any>, anim: Map<String, Anim>, say: String?, places: Boolean = true) { val now = set.toMutableMap(); for (k in listOf("textSize", "theme", "motion")) { val v = Store.set[k]; if (v != null) now[k] = v else if (k != "textSize") now.remove(k) }; if (!places) for (k in PLACES) { val v = Store.set[k]; if (v != null) now[k] = v else now.remove(k) }; if (say == null) L.assign(now, anim) else swapAll(now, anim, say) }
 
 // ---------- what you changed ----------
 @Composable private fun ChangedPage() {
-    val l = ROWS.values.filter { All.own(it) && there(it) }; val a = CATS.filter { it.id in Store.anim }
-    if (l.isEmpty() && a.isEmpty()) return Tx(t("Everything is how it came. What you change is listed here, so you can find it again."), 16f, Modifier.padding(8.dp, 20.dp), c = Pal.t2)
-    Grp { l.forEachIndexed { i, r -> if (i > 0) Line(57.dp); val v = Store.get(r.id); NavRow(t(r.label), t(r.sec.name) + ": " + when (v) { true -> t("On"); false -> t("Off"); is Int -> shown(r, All); else -> optName(v) }, r.sec.icon, one = true) { L.go(r.sec.id, r.id) } }
+    val l = ROWS.values.filter { it.kind != Kind.KEPT && All.own(it) && there(it) }; val back = section("walls").rows.any { All.own(it) } && l.none { it.id == "wallpaper" }; val a = CATS.filter { it.id in Store.anim }
+    if (l.isEmpty() && a.isEmpty() && !back) return Tx(t("Everything is how it came. What you change is listed here, so you can find it again."), 16f, Modifier.padding(8.dp, 20.dp), c = Pal.t2)
+    Grp { if (back) { NavRow(t("Background"), Walls.names(), "image", one = true) { L.go("walls") }; if (l.isNotEmpty()) Line(57.dp) }
+        l.forEachIndexed { i, r -> if (i > 0) Line(57.dp); val v = Store.get(r.id); NavRow(t(r.label), t(r.sec.name) + ": " + if (r.id == "wallpaper") Walls.names() else when (v) { true -> t("On"); false -> t("Off"); is Int -> shown(r, All); else -> optName(v) }, r.sec.icon, one = true) { L.go(r.sec.id, r.id) } }
         a.forEachIndexed { i, c -> if (l.isNotEmpty() || i > 0) Line(57.dp); NavRow(t(c.name), t("Animations") + ": " + catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } }
 }
 

@@ -127,5 +127,12 @@
         </service>
 
         <receiver android:name=".InstallReceiver" android:exported="false" />
+        <!-- Light and dark take turns at the times you set (Settings, Wallpaper and colors, Background). -->
+        <receiver android:name=".WallReceiver" android:exported="false" />
+        <!-- The background as a moving wallpaper for the lock screen. Android only uses it after asking you. -->
+        <service android:name=".LiveWall" android:exported="true" android:label="@string/live_wall_name" android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService" /></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/live_wall" />
+        </service>
     </application>
 </manifest>

@@ -5,4 +5,6 @@
     <string name="lock_service_text">Turns the screen off when you use your Lock the phone gesture. It can\'t read what is on your screen.</string>
     <string name="copy_service_name">FluidLauncher: copy a home screen</string>
     <string name="copy_service_text">Copies the pages, folders and dock of your other home screen into FluidLauncher. It reads only that home screen, only right after you asked for it, and then switches itself off.</string>
+    <string name="live_wall_name">FluidLauncher background</string>
+    <string name="live_wall_text">The background you picked in FluidLauncher, moving on the lock screen too.</string>
 </resources>

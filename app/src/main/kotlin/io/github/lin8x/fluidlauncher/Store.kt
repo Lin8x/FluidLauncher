@@ -99,7 +99,7 @@ object Store {
     fun settings(o: JSONObject?): Map<String, Any> {
         val m = o?.keys()?.asSequence()?.mapNotNull { k -> clean(k, o.get(k))?.let { k to it } }?.toMap().orEmpty()
         // Tidying up had one style before, and now several things can be ticked.
-        return TIDY_DO.firstOrNull { it.way == o?.optString("tidyStyle") }?.let { m + (it.id to true) } ?: m
+        return (TIDY_DO.firstOrNull { it.way == o?.optString("tidyStyle") }?.let { m + (it.id to true) } ?: m) + Backs.moved(o?.optString("wallpaper"))
     }
     fun apply(o: JSONObject) { set.clear(); set.putAll(settings(o.optJSONObject("set")).filter { DEFAULTS[it.key] != it.value }); anim = anims(o.optJSONObject("anim")) }
 

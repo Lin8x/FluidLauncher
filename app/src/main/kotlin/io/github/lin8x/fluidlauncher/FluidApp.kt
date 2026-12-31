@@ -46,7 +46,7 @@ class FluidApp : Application() {
         Theme.read(c); Ts.phone = c.fontScale
         Theme.sysStill = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
-    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); configured(c); Words.load(this) }
+    override fun onConfigurationChanged(c: Configuration) { super.onConfigurationChanged(c); configured(c); Words.load(this); Walls.due {} }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= TRIM_MEMORY_BACKGROUND) Icons.trim(true) else if (level >= TRIM_MEMORY_UI_HIDDEN) Icons.trim(false) }
 
     private fun screenOff() { Locks.screenOff(); Watch.stop(); Store.flush(); if (Locks.homeLocked && Store.memo["setup"] != null) door() }

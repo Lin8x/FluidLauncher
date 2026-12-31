@@ -79,7 +79,7 @@ object Behind {
             }
             EditBar(); Leavers()
             for (w in L.wins) key(w) { WinView(w) }
-            MenuView(); SheetView(); DragView(); HintBar(); ToastView()
+            MenuView(); SheetView(); LookView(); DragView(); HintBar(); ToastView()
             L.pad?.let { q -> PadPage(q) }
             SetupView(); AskView()
         }
@@ -89,7 +89,7 @@ object Behind {
 // ---------- wallpaper ----------
 @Composable private fun Wallpaper() {
     val L = Launcher; val w = L.W; val h = L.H; val dark = Theme.dark; Store.rev
-    val name = Store.str("wallpaper"); LaunchedEffect(w, h, name, dark, Store.on("wallDark"), Store.int("wallSat") to Store.int("uiBlur"), Store.str("wA"), Store.str("wB"), Store.memo["photoN"]) { Walls.update((w * L.den).roundToInt(), (h * L.den).roundToInt()) }
+    val name = Store.str("wallpaper"); LaunchedEffect(listOf(w, h, dark, Clock.now, Media.all, Store.memo["photoN"], Store.memo["cityAt"], Store.memo["hereAt"]) + (WALL_KEYS + listOf("wallDark", "wallSat", "uiBlur", "wA", "wB", "wC", "wD", "wallFade", "wallTheme", "theme")).map { Store.get(it) }) { Walls.update((w * L.den).roundToInt(), (h * L.den).roundToInt()) }
     val style = st("wall"); var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }; val ctx = LocalContext.current; val busy = L.wins.any { !it.closing }
     DisposableEffect(style, L.front, busy) {
         if (style == "Drift" && L.front && !busy) { var t = 0.0; Ticker.loop("drift") { t += it * .17 * Store.int("speed") / 100; dx = sin(t).toFloat(); dy = cos(t * .7).toFloat() } }
@@ -99,12 +99,12 @@ object Behind {
         if (s != null) sm.registerListener(got, s, SensorManager.SENSOR_DELAY_GAME)
         onDispose { Ticker.loop("drift", null); if (s != null) sm.unregisterListener(got) }
     }
-    val pic = Walls.pic; val soft = Walls.soft
+    val pic = Walls.pic; val soft = Walls.soft; val before = Walls.before
     Box(Modifier.fillMaxSize().graphicsLayer {
         val k = sz("wall"); val d = density
         when (style) { "Zoom" -> { scaleX = 1.02f + Behind.wall().coerceAtLeast(-.1f) * .16f * k; scaleY = scaleX }; "Slide with pages" -> { scaleX = 1.18f; scaleY = 1.18f; val c = max(1, L.hi - L.lo); translationX = -((L.pos.x - L.lo) / c - .5f) * w * .16f * min(1.1f, k) * d }
             "Drift" -> { scaleX = 1.16f; scaleY = 1.16f; translationX = dx * w * .06f * min(k, 1.3f) * d; translationY = dy * h * .04f * min(k, 1.6f) * d }; "Tilt with phone" -> { scaleX = 1.12f; scaleY = 1.12f; translationX = dx * 22 * min(k, 1f) * d; translationY = dy * 22 * min(k, 1f) * d } }
-    }.drawBehind { val s = IntSize(size.width.roundToInt(), size.height.roundToInt()); if (pic != null && (soft == null || Behind.blur() < .999f)) drawImage(pic, dstSize = s, filterQuality = FilterQuality.Low) else if (pic == null && name != "Phone's own") drawRect(Color(0xff404858)) })
+    }.drawBehind { val s = IntSize(size.width.roundToInt(), size.height.roundToInt()); if (pic != null && (soft == null || Behind.blur() < .999f)) { if (before != null) drawImage(before, dstSize = s, filterQuality = FilterQuality.Low); drawImage(pic, dstSize = s, alpha = if (before != null) Walls.turn.x.coerceIn(0f, 1f) else 1f, filterQuality = FilterQuality.Low) } else if (pic == null && name != "Phone's own") drawRect(Color(0xff404858)) }) { HomeMovement() }
     Box(Modifier.fillMaxSize().drawBehind { val a = Behind.blur(); if (soft != null && a > .004f) drawImage(soft, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = a, filterQuality = FilterQuality.Low); val b = Behind.dim(); if (b > .004f) drawRect(Color.Black, alpha = b) })
 }
 

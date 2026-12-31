@@ -3,7 +3,7 @@ package io.github.lin8x.fluidlauncher.core
 /** Reads one setting: a Boolean, an Int or a String. */
 typealias Get = (String) -> Any
 
-enum class Kind { HEAD, TOGGLE, SLIDER, CHOICE, COLOR, SHAPES, FACES, WALLS, BADGES, LINK, DO, NOTE, OWN }
+enum class Kind { HEAD, TOGGLE, SLIDER, CHOICE, COLOR, SHAPES, FACES, WALLS, BADGES, LINK, DO, NOTE, OWN, KEPT }
 
 /** One row on a settings page. The same list drives the pages, the search, the backups and "What you changed". */
 class Row(
@@ -27,6 +27,8 @@ private fun N(id: String, label: String, def: Int, min: Int, max: Int, unit: Str
 private fun C(id: String, label: String, def: Any, opts: Collection<Any>, help: String = "", syn: String = "", kind: Kind = Kind.CHOICE, menu: Boolean = false, on: ((Get) -> Boolean)? = null) =
     Row(kind, id, label, def, opts as? List<Any> ?: opts.toList(), help = help, syn = syn, menu = menu, on = on)
 private fun K(id: String, label: String, def: String, on: ((Get) -> Boolean)? = null) = Row(Kind.COLOR, id, label, def, syn = "colour", on = on)
+/** A setting that a page of its own takes care of. */
+private fun Kept(id: String, label: String, def: Any, opts: List<Any> = emptyList(), min: Int = 0, max: Int = 0) = Row(Kind.KEPT, id, label, def, opts, min, max)
 private fun G(label: String) = Row(Kind.HEAD, "", label)
 private fun Link(to: String, label: String, help: String, icon: String, syn: String = "") = Row(Kind.LINK, to, label, help = help, icon = icon, syn = syn)
 private fun Do(run: String, label: String, help: String, icon: String, syn: String = "") = Row(Kind.DO, run, label, help = help, icon = icon, syn = syn)
@@ -39,8 +41,6 @@ val ACTS = listOf("Nothing", "Search", "All apps", "Quick panel", "Edit home scr
 const val MIDDLE = "Same as the middle"
 val SIDE_ACTS = listOf(MIDDLE) + ACTS
 val FONTS = listOf("Standard", "Round", "Bookish", "Typewriter", "Narrow")
-val PAINTED = listOf("Alpenglow", "Paper folds", "Night city", "Desert noon", "Color wash", "Forest", "Light grey", "Black")
-val WALLS = PAINTED + listOf("Your colors", "Your photo", "Phone's own")
 /** Icon packs that come with the launcher. Installed packs and your own are added to the list on the phone. */
 val TUNE = listOf("Only missing", "Every icon", "Off")
 val LOOKS = listOf("Default", "Automatic", "Dark", "Clear", "Tinted", "Themed")
@@ -348,14 +348,7 @@ val SECTIONS: List<Sec> = listOf(
     )),
     Sec("appearance", "Wallpaper and colors", "palette", preview = "0 1", rows = listOf(
         G("Wallpaper"),
-        C("wallpaper", "Picture", "Alpenglow", WALLS, "", "background picture", Kind.WALLS),
-        K("wA", "Top color", "#f08a5d") { g -> g("wallpaper") == "Your colors" },
-        K("wB", "Bottom color", "#2b3a67") { g -> g("wallpaper") == "Your colors" },
-        N("wallBlur", "Blur", 0, 0, 100, "%", "", ""),
-        N("wallDim", "Darken", 0, 0, 80, "%", "", "dim"),
-        N("wallSat", "Color strength", 100, 0, 200, "%", "", "saturation"),
-        T("wallDark", "Darker in the dark theme", true, "", ""),
-        C("phoneWall", "Set it on the phone too", "Home screen", listOf("Home screen", "Home and lock screen", "No"), "What you pick here becomes the phone's own wallpaper as well. The launcher can't bring the old one back.", "lock screen system android whole phone") { g -> g("wallpaper") != "Phone's own" },
+        C("wallpaper", "Background", "Alpenglow", WALLS, "Still or moving, always the same or light and dark.", "wallpaper picture photo video live moving dynamic animated light dark night day schedule time sunset sunrise", Kind.WALLS),
         G("Colors"),
         C("theme", "Theme", "System", listOf("System", "Light", "Dark", "True black"), "", "dark mode night oled"),
         T("accentAuto", "Take the accent from the wallpaper", false, "", "dynamic color"),
@@ -368,6 +361,30 @@ val SECTIONS: List<Sec> = listOf(
         N("uiAlpha", "Panel opacity", 72, 20, 100, "%", "", "transparent"),
         G("Launcher icon"),
         Own("appicon", "Icon color", "Your app list and settings show the one you pick.", "app icon alternate"),
+    )),
+    Sec("walls", "Background", "image", hide = true, rows = listOf(
+        Kept("wallOne", "Always the same background", false), Kept("wallWhen", "Switch to dark", WALL_WHEN[0], WALL_WHEN), Kept("wallL", "Light background", ""), Kept("wallD", "Dark background", ""),
+        Kept("wallFrom", "Light from", 420, max = 1439), Kept("wallTo", "Dark from", 1140, max = 1439), Kept("wA", "Top color", "#f08a5d"), Kept("wB", "Bottom color", "#2b3a67"), Kept("wC", "Top color, dark", "#5b2c22"), Kept("wD", "Bottom color, dark", "#0e1430"),
+    )),
+    Sec("wallpick", "Background", "image", hide = true),
+    Sec("wallmore", "More options", "sliders-horizontal", hide = true, rows = listOf(
+        G("Look"),
+        N("wallBlur", "Blur", 0, 0, 100, "%", "", "wallpaper background"),
+        N("wallDim", "Darken", 0, 0, 80, "%", "", "dim wallpaper background"),
+        N("wallSat", "Color strength", 100, 0, 200, "%", "", "saturation wallpaper background"),
+        T("wallDark", "Darken photos at night", true, "Only when one photo is used for both light and dark.", ""),
+        G("Moving backgrounds"),
+        T("wallMove", "Let backgrounds move", true, "Off keeps moving backgrounds and videos still.", "live animate dynamic video"),
+        N("wallSpeed", "Speed", 100, 25, 300, "%", "Videos keep their own.", "", 5) { g -> g("wallMove") == true },
+        C("wallRest", "Stands still", "After 30 seconds", WALL_REST.keys, "When you don't touch the phone. It moves on when you do. It never moves behind other apps or with the screen off.", "battery pause") { g -> g("wallMove") == true },
+        T("wallSave", "Stand still when the battery is low", true, "Below 20%, or while the phone saves battery.", "power") { g -> g("wallMove") == true },
+        G("Switching"),
+        C("wallFade", "The change happens", "Over 30 minutes", WALL_FADE.keys, "", "blend fade gradual") { g -> Backs.timed(g) },
+        T("wallTheme", "Switch the theme as well", false, "The launcher goes light and dark at the same times.", "dark mode night") { g -> Backs.timed(g) && g("theme") == "System" },
+        G("On the phone"),
+        Own("phonewall", "", "", "phone's own system wallpaper"),
+        C("phoneWall", "Set it on the phone too", "Home screen", listOf("Home screen", "Home and lock screen", "No"), "What you pick here becomes the phone's own wallpaper as well, and follows the times you set. The launcher can't bring the old one back.", "lock screen system android whole phone") { g -> g("wallpaper") != PHONES },
+        T("wallLive", "Moves on the lock screen too", false, "Android asks you once. Without this, the lock screen shows a still picture of it. Videos always fill the lock screen.", "live lock screen") { g -> g("wallpaper") != PHONES && g("phoneWall") == "Home and lock screen" },
     )),
     Sec("packs", "Icon packs", "package"),
     Sec("badges", "Notification badges", "bell", preview = "badges", rows = listOf(
@@ -466,6 +483,8 @@ fun parentOf(page: String): String? = when {
     page.startsWith("app:") -> "oneapp"
     page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
+    page == "walls" -> "appearance"
+    page == "wallpick" || page == "wallmore" -> "walls"
     page == "tidy" -> "home"
     page == "tidymore" -> "tidy"
     page == "groups" -> "tidymore"
@@ -479,11 +498,12 @@ fun clean(id: String, v: Any?): Any? {
     val r = ROWS[id] ?: return null
     return when (r.def) {
         is Boolean -> v as? Boolean
-        is Int -> (v as? Number)?.toInt()?.let { n -> if (r.kind == Kind.SLIDER) n.coerceIn(r.min, r.max) else n.takeIf { it in r.opts } }
-        // This was a yes or no before.
-        else -> (if (id == "tune" && v is Boolean) (if (v) "Every icon" else "Off") else v as? String)?.takeIf { s ->
+        is Int -> (v as? Number)?.toInt()?.let { n -> if (r.max > r.min) n.coerceIn(r.min, r.max) else n.takeIf { it in r.opts } }
+        // This was a yes or no before, and some backgrounds had other names.
+        else -> (if (id == "wallpaper" || id == "decoyWall") (v as? String)?.let { Backs.renamed(it) } else if (id == "tune" && v is Boolean) (if (v) "Every icon" else "Off") else v as? String)?.takeIf { s ->
             when {
-                r.kind == Kind.COLOR -> Regex("#[0-9a-fA-F]{6}").matches(s)
+                r.kind == Kind.COLOR || r.kind == Kind.KEPT && r.def.toString().startsWith("#") -> Regex("#[0-9a-fA-F]{6}").matches(s)
+                id == "wallL" || id == "wallD" -> Backs.valid(s)
                 id == "pack" -> s.length <= 200
                 r.opts === ACTS || r.opts === SIDE_ACTS -> s in r.opts || s.startsWith("Open ") && s.length <= 300
                 else -> s in r.opts
@@ -499,12 +519,12 @@ val STYLES: List<Style> = listOf(
     Style("Thumb first", "Dark dock with search built in, all apps on a swipe up, gaps allowed.", mapOf("radius" to 32, "free" to true, "dockSearch" to "Right", "dockTone" to "Dark", "dockGlass" to 40, "dockRadius" to 30, "dockIconSize" to 92, "dockPad" to 26, "library" to "Swipe up", "libLook" to "Shelves", "libSearch" to "Bottom", "gUp" to "All apps", "folderLook" to "Grid of 4", "folderTone" to "Dark", "folderCols" to 4, "panelAlpha" to 50, "pageMark" to "Dots", "removeX" to false, "widgetLabels" to false, "accentHue" to 168, "accentSat" to 78, "wallpaper" to "Forest"), styles("folder" to "Popup window", "library" to "Slide up", "press" to "Shrink", "arrive" to "Rise", "dots" to "Stretch")),
     Style("Round and simple", "Circles in your accent color, no dock background.", mapOf("shape" to "Circle", "cols" to 5, "dockMax" to 5, "dockStyle" to "None", "library" to "Swipe up", "gUp" to "All apps", "pageMark" to "Dots", "libLook" to "Grid", "gDown" to "Notifications", "look" to "Themed", "badges" to "Dots", "wallpaper" to "Paper folds", "speed" to 125, "bounce" to -10, "size" to 100), styles("open" to "Zoom from icon", "library" to "Slide up", "folder" to "Popup window", "press" to "Shrink", "dots" to "Stretch", "arrive" to "Rise")),
     Style("Soft squares", "Cushion icons, bright colors, stretchy page dots.", mapOf("shape" to "Cushion", "iconSize" to 106, "dockStyle" to "None", "pageMark" to "Dots", "library" to "Swipe up", "gUp" to "All apps", "libLook" to "Grid", "gDown" to "Notifications", "wallpaper" to "Color wash", "speed" to 105)),
-    Style("Power grid", "Dense, loops around, cube pages, everything on a gesture.", mapOf("radius" to 18, "smooth" to 0, "cols" to 5, "rows" to 8, "iconSize" to 90, "labelSize" to 90, "library" to "Swipe up", "gUp" to "All apps", "libLook" to "Grid", "gDown" to "Notifications", "gDouble" to "Lock the phone", "loop" to true, "today" to false, "dockMax" to 6, "dockIconSize" to 85, "pageMark" to "Line", "folderTap" to "Open first app", "iconSwipe" to "Open its menu", "rim" to false, "wallpaper" to "Desert noon", "speed" to 130), styles("page" to "Cube")),
-    Style("Quiet", "Few icons, no names, no color, very little motion.", mapOf("labels" to false, "cols" to 3, "rows" to 5, "dock" to false, "pack" to "Ink", "shape" to "Circle", "pageMark" to "Nothing", "badges" to "Off", "wallpaper" to "Light grey", "today" to false, "library" to "Swipe up", "gUp" to "All apps", "libLook" to "A to Z list", "speed" to 110, "bounce" to -30, "size" to 40), styles("open" to "Fade", "close" to "Fade", "page" to "Slide", "folder" to "Fade", "search" to "Fade", "arrive" to "Fade", "editfx" to "Still", "wall" to "Still", "menu" to "Fade")),
+    Style("Power grid", "Dense, loops around, cube pages, everything on a gesture.", mapOf("radius" to 18, "smooth" to 0, "cols" to 5, "rows" to 8, "iconSize" to 90, "labelSize" to 90, "library" to "Swipe up", "gUp" to "All apps", "libLook" to "Grid", "gDown" to "Notifications", "gDouble" to "Lock the phone", "loop" to true, "today" to false, "dockMax" to 6, "dockIconSize" to 85, "pageMark" to "Line", "folderTap" to "Open first app", "iconSwipe" to "Open its menu", "rim" to false, "wallpaper" to "Desert", "speed" to 130), styles("page" to "Cube")),
+    Style("Quiet", "Few icons, no names, no color, very little motion.", mapOf("labels" to false, "cols" to 3, "rows" to 5, "dock" to false, "pack" to "Ink", "shape" to "Circle", "pageMark" to "Nothing", "badges" to "Off", "wallpaper" to "Grey", "today" to false, "library" to "Swipe up", "gUp" to "All apps", "libLook" to "A to Z list", "speed" to 110, "bounce" to -30, "size" to 40), styles("open" to "Fade", "close" to "Fade", "page" to "Slide", "folder" to "Fade", "search" to "Fade", "arrive" to "Fade", "editfx" to "Still", "wall" to "Still", "menu" to "Fade")),
     Style("All glass", "Clear icons and widgets over a loud wallpaper.", mapOf("look" to "Clear", "widgetGlass" to 85, "dockStyle" to "Clear", "wallpaper" to "Color wash", "labels" to false)),
     Style("Big and easy", "Large icons and bold names. Hard to miss.", mapOf("cols" to 3, "rows" to 5, "iconSize" to 135, "labelSize" to 120, "labelWeight" to 700, "dockMax" to 3, "dockIconSize" to 115, "textSize" to 120, "wallpaper" to "Forest", "lockLayout" to true, "iconBri" to 105)),
-    Style("Paper stickers", "White borders, slight tilt, playful motion.", mapOf("radius" to 28, "borderW" to 9, "artTurn" to -6, "rim" to false, "iconShadow" to 45, "shadowDist" to 6, "labelFont" to "Round", "labelWeight" to 700, "glanceFont" to "Round", "wallpaper" to "Desert noon", "dockTone" to "Light", "speed" to 100, "bounce" to 26, "size" to 130), styles("page" to "Carousel", "press" to "Bounce", "editfx" to "Float", "arrive" to "Wave", "dock" to "Hop on open", "dots" to "Worm", "remove" to "Burst", "reorder" to "Hop", "folder" to "Fan out")),
-    Style("Typewriter", "Ink icons, small letters, sharp corners.", mapOf("pack" to "Ink", "radius" to 4, "smooth" to 0, "font" to "Typewriter", "labelFont" to "Typewriter", "labelCase" to "lowercase", "glanceFont" to "Typewriter", "glanceWeight" to 400, "uiRadius" to 4, "widgetRadius" to 4, "dockRadius" to 4, "panelRadius" to 4, "wallpaper" to "Night city", "rim" to false)),
+    Style("Paper stickers", "White borders, slight tilt, playful motion.", mapOf("radius" to 28, "borderW" to 9, "artTurn" to -6, "rim" to false, "iconShadow" to 45, "shadowDist" to 6, "labelFont" to "Round", "labelWeight" to 700, "glanceFont" to "Round", "wallpaper" to "Desert", "dockTone" to "Light", "speed" to 100, "bounce" to 26, "size" to 130), styles("page" to "Carousel", "press" to "Bounce", "editfx" to "Float", "arrive" to "Wave", "dock" to "Hop on open", "dots" to "Worm", "remove" to "Burst", "reorder" to "Hop", "folder" to "Fan out")),
+    Style("Typewriter", "Ink icons, small letters, sharp corners.", mapOf("pack" to "Ink", "radius" to 4, "smooth" to 0, "font" to "Typewriter", "labelFont" to "Typewriter", "labelCase" to "lowercase", "glanceFont" to "Typewriter", "glanceWeight" to 400, "uiRadius" to 4, "widgetRadius" to 4, "dockRadius" to 4, "panelRadius" to 4, "wallpaper" to "City", "wallL" to "City|D", "rim" to false)),
 )
 
 class Found(val page: String, val row: String, val label: String, val where: String, val icon: String)
@@ -516,8 +536,8 @@ fun findSettings(query: String): List<Found> {
     fun hit(t: String) = t.lowercase().let { l -> l.split(Regex("[^a-z0-9]+")).any { it.startsWith(q) } || q in l }
     val out = ArrayList<Found>()
     for (s in SECTIONS) {
-        if (s.id !in listOf("oneapp", "lockapps", "decoyapps") && hit(s.name)) out += Found(s.id, "", s.name, "Settings", s.icon)
-        for (r in s.rows) if (r.kind != Kind.HEAD && r.id != "tidy" && (hit(r.label) || r.syn.isNotEmpty() && hit(r.syn) || q.length > 3 && hit(r.help))) out += Found(s.id, r.id, r.label, s.name, s.icon)
+        if (s.id !in listOf("oneapp", "lockapps", "decoyapps", "wallpick") && hit(s.name)) out += Found(s.id, "", s.name, "Settings", s.icon)
+        for (r in s.rows) if (r.kind != Kind.HEAD && r.kind != Kind.KEPT && r.id != "tidy" && r.label.isNotEmpty() && (hit(r.label) || r.syn.isNotEmpty() && hit(r.syn) || q.length > 3 && hit(r.help))) out += Found(s.id, r.id, r.label, s.name, s.icon)
     }
     for (c in CATS) if (hit(c.name) || hit(c.note) || c.styles.any(::hit)) out += Found("anim:" + c.id, "", c.name, "Animations", c.icon)
     return out

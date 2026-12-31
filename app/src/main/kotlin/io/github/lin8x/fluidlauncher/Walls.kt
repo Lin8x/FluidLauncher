@@ -1,21 +1,23 @@
 package io.github.lin8x.fluidlauncher
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.app.WallpaperManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
-import android.graphics.Rect
-import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.runtime.getValue
@@ -25,17 +27,21 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import io.github.lin8x.fluidlauncher.core.Clear
-import java.io.File
+import io.github.lin8x.fluidlauncher.core.*
+import io.github.lin8x.fluidlauncher.ui.Clock
+import io.github.lin8x.fluidlauncher.ui.UiSpring
+import java.time.LocalDate
+import java.time.LocalTime
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.atan2
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
-/** Wallpapers, painted once, with a small blurred copy behind every frosted layer. */
+/** The background: which one shows, its picture, and a small blurred copy behind every frosted layer. What moves on top of it is in [Film] and [Reel]. */
 @SuppressLint("StaticFieldLeak")
 object Walls {
     /** Null while the phone's own wallpaper shows through. */
@@ -61,31 +67,91 @@ object Walls {
     private val work = Executors.newSingleThreadExecutor { Thread(it, "wallpaper") }
     private var key = ""
 
-    fun open(ctx: Context) { c = ctx; runCatching { WallpaperManager.getInstance(c).addOnColorsChangedListener({ _, _ -> if (Store.str("wallpaper") == "Phone's own") { key = ""; update(lastW, lastH) } }, main) } }
+    fun open(ctx: Context) { c = ctx; Media.load(); tick(); plan(); runCatching { WallpaperManager.getInstance(c).addOnColorsChangedListener({ _, _ -> if (Store.str("wallpaper") == PHONES) { key = ""; update(lastW, lastH) } }, main) } }
 
     private var lastW = 0; private var lastH = 0
-    val photo get() = File(Pics.dir, "wall.webp")
+
+    // ---------- what shows ----------
+    /** Sunrise and sunset where you are, in minutes of the day. Without a place it is seven in the morning and in the evening. */
+    var sun by mutableStateOf(420 to 1140); private set
+    val knowsSun get() = Weather.spot() != null
+    /** Whether the times you set say it's dark, when the theme goes along with them. */
+    var night by mutableStateOf<Boolean?>(null); private set
+    /** What is on the screen now. */
+    var shows by mutableStateOf<Showing?>(null); private set
+
+    fun minute(): Double { val n = LocalTime.now(); return n.toSecondOfDay() / 60.0 }
+    fun slots(g: Get = Store.get) = Backs.slots(g, sun) { Media[it] != null }
+    fun showing(dark: Boolean = Theme.dark) = Backs.showing(slots(), minute(), dark, WALL_FADE[Store.str("wallFade")] ?: 0)
+    /** Looks at the clock. Called every minute, and after a setting changed. */
+    fun tick() {
+        val d = LocalDate.now(); val at = Weather.spot(); sun = at?.let { Backs.sun(it.first, it.second, d.dayOfYear, TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000) } ?: (420 to 1140)
+        night = if (Backs.timed(Store.get) && Store.on("wallTheme") && Store.str("wallpaper") != PHONES) { val m = minute(); slots().firstOrNull { it.at(m) }?.night } else null
+    }
+
+    /** One background ready to be painted on any thread. */
+    class Shot(val b: Back, val m: Medium?, val tone: ColorMatrix?) {
+        val moves get() = if (m != null) m.video else b.move
+        override fun toString() = "${b.id}, $m, ${tone?.array?.contentToString()}"
+    }
+    /** One photo for both light and dark gets darker at night. */
+    private fun shot(b: Back, all: List<Back>): Shot { val m = Media[b.name]; return Shot(b, m, if (m != null && b.night && Store.on("wallDark") && all[0].name == b.name) NIGHT else null) }
+    fun shots(s: Showing) = s.both.map { shot(it, s.all) }
+    private val NIGHT = ColorMatrix(floatArrayOf(.55f, 0f, 0f, 0f, 2.25f, 0f, .55f, 0f, 0f, 3.6f, 0f, 0f, .55f, 0f, 12.6f, 0f, 0f, 0f, 1f, 0f))
+    fun own() = IntArray(4) { hex(Store.str(listOf("wA", "wB", "wC", "wD")[it])) }
+    /** The color strength and the darker night in one, for what a video shows. Null when nothing changes. */
+    fun tone(s: Shot): ColorMatrix? { val k = Store.int("wallSat"); if (k == 100) return s.tone; return ColorMatrix().apply { setSaturation(k / 100f); s.tone?.let { postConcat(it) } } }
+
+    /** What they are called, for a line under the setting. */
+    fun names(): String = if (Store.str("wallpaper") == PHONES) t(PHONES) else slots().map { Media.name(it.name) }.distinct().let { if (it.size == 2) t("%s and %s", it[0], it[1]) else it[0] }
+
+    /** Remembers which backgrounds are chosen. Running it puts them back. */
+    fun hold(): () -> Unit { val was = WALL_KEYS.associateWith { Store.set[it] }; val moves = Store.on("wallMove"); return { was.forEach { (k, v) -> Store.put(k, v) }; Store.put("wallMove", moves); changed() } }
+    private fun changed() { tick(); Launcher.act?.applied("wallpaper"); chosen() }
+    /** Uses [n] for light (0), dark (1), both of them (2), or with its own light and dark version when [at] is null. Gives back a way to undo it. */
+    fun choose(n: String, at: Int?, dark: Boolean, move: Boolean): () -> Unit {
+        val back = hold(); val code = Backs.code(n, dark, move)
+        if (at == null) { Store.put("wallpaper", n); Store.put("wallL", if (move) Backs.code(n, false, true) else ""); Store.put("wallD", if (move) Backs.code(n, true, true) else "") }
+        else { if (Store.str("wallpaper") == PHONES) Store.put("wallpaper", if (n in SETS) n else PAINTED[0]); if (at != 1) Store.put("wallL", code); if (at != 0) Store.put("wallD", code) }
+        // A moving one that stands still would look broken.
+        if (move || Media[n]?.video == true) Store.put("wallMove", true); changed(); return back
+    }
+    /** After a photo or video was deleted. */
+    fun gone(m: Medium) { for (k in listOf("wallL", "wallD")) if (Store.str(k).substringBefore('|') == m.id) Store.put(k, ""); if (m.id == Store.str("wallpaper")) Store.put("wallpaper", PAINTED[0]); changed() }
+    /** The gesture: the next one, light and dark. */
+    fun next() { val now = if (Store.str("wallpaper") == PHONES) "" else showing().now.name; if (Store.on("wallOne")) choose(PAINTED[(PAINTED.indexOf(now) + 1) % PAINTED.size], 0, Theme.dark, false) else choose(PAINTED[(PAINTED.indexOf(now) + 1) % PAINTED.size], null, false, false) }
+
+    /** Moving pictures need something that moves, and a reason not to save power. */
+    fun moving(l: List<Shot>) = Store.on("wallMove") && !Theme.still && !Theme.lowRam && l.any { it.moves } && (l.size == 1 || l.all { it.m == null })
+    /** When the screen was touched last. */
+    private var touched = SystemClock.uptimeMillis()
+    fun poke() { touched = SystemClock.uptimeMillis() }
+    fun awake(): Boolean = SystemClock.uptimeMillis() - touched < (WALL_REST[Store.str("wallRest")] ?: 30_000L) && !(Store.on("wallSave") && low())
+    private fun low() = Clock.level in 0..19 && !Clock.charging || c.getSystemService(PowerManager::class.java).isPowerSaveMode
 
     /** Paints again if anything that matters changed. */
     fun update(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return; lastW = w; lastH = h
-        val name = Store.str("wallpaper"); val dark = Theme.dark && Store.on("wallDark"); val sat = Store.int("wallSat"); val a = hex(Store.str("wA")); val b = hex(Store.str("wB")); val much = Store.int("uiBlur")
-        val k = listOf(name, w, h, dark, sat, a, b, much, if (name == "Your photo") photo.lastModified() else 0).joinToString(); if (k == key) return; key = k
-        if (name == "Phone's own") {
+        if (w <= 0 || h <= 0) return; lastW = w; lastH = h; tick()
+        val sat = Store.int("wallSat"); val own = own(); val much = Store.int("uiBlur"); val phone = Store.str("wallpaper") == PHONES; val s = showing(); val l = shots(s); val step = if (s.mix < 1) floor(s.mix * 24) / 24 else 1f
+        val k = listOf(phone, l, step, w, h, sat, own.toList(), much, Store.memo["photoN"]).joinToString(); if (k == key) return; key = k
+        if (phone) {
             val cl = runCatching { WallpaperManager.getInstance(c).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull(); val p = cl?.primaryColor?.toArgb() ?: 0xff404858.toInt()
-            pic = null; soft = null; map = null; val all = listOfNotNull(cl?.primaryColor, cl?.primaryColor, cl?.secondaryColor, cl?.tertiaryColor).map { lum(it.toArgb()) }; val usual = if (all.isEmpty()) lum(p) else all.average().toFloat()
+            shows = null; before = null; pic = null; soft = null; map = null; val all = listOfNotNull(cl?.primaryColor, cl?.primaryColor, cl?.secondaryColor, cl?.tertiaryColor).map { lum(it.toArgb()) }; val usual = if (all.isEmpty()) lum(p) else all.average().toFloat()
             // Android looked at the picture itself and says when dark writing suits it.
             lum = if (android.os.Build.VERSION.SDK_INT >= 31 && cl != null && cl.colorHints and android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0) max(usual, .75f) else usual; top = lum; val f = FloatArray(3); android.graphics.Color.colorToHSV(p, f); hue = f[0].roundToInt(); return
         }
+        val swap = shows?.now?.let { it.id != s.now.id || it.key != s.now.key } == true; follow()
         work.execute {
             try {
-                val bmp = picture(name, w, h, sat, a, b)
-                if (dark) Canvas(bmp).drawColor(0x47000000)
+                val bmp = picture(l, step, w, h, sat, own)
                 val sm = small(bmp); val m = measure(sm); val bl = blur(sm, sm.width * much / 510); val mp = map(bl); bmp.prepareToDraw()
-                main.post { if (key == k) { pic = bmp.asImageBitmap(); soft = bl.asImageBitmap(); map = mp; lum = m[0]; top = m[1]; hue = m[2].roundToInt() } }
+                main.post { if (key == k) { val old = pic; val now = bmp.asImageBitmap(); if (swap && old != null && old.width == now.width && old.height == now.height) { before = old; turn.set(0f); turn.go(1f, "wall") { before = null } } else before = null; shows = s; pic = now; soft = bl.asImageBitmap(); map = mp; lum = m[0]; top = m[1]; hue = m[2].roundToInt() } }
             } catch (e: Throwable) { Log.w(TAG, "can't paint the wallpaper", e) }
         }
     }
+    /** The picture that was there before, while the new one comes in. */
+    var before by mutableStateOf<ImageBitmap?>(null); private set
+    val turn = UiSpring(1f)
 
     private fun saturate(k: Float) = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(k) })
     private fun small(b: Bitmap): Bitmap { var x = b; while (x.width > b.width / 8 * 1.9f) x = Bitmap.createScaledBitmap(x, max(8, x.width / 2), max(8, x.height / 2), true); return x }
@@ -108,57 +174,70 @@ object Walls {
         val o = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Canvas(o).drawBitmap(Bitmap.createBitmap(a, w, h, Bitmap.Config.ARGB_8888), 0f, 0f, Paint().apply { colorFilter = saturate(1.45f) }); return o
     }
 
-    private val thumbs = LruCache<String, ImageBitmap>(16)
-    fun thumb(name: String): ImageBitmap { val k = name + if (name == "Your colors") Store.str("wA") + Store.str("wB") else if (name == "Your photo") photo.lastModified().toString() else ""; return thumbs.get(k) ?: Bitmap.createBitmap(120, 218, Bitmap.Config.ARGB_8888).also { paint(Canvas(it), name, 120f, 218f, hex(Store.str("wA")), hex(Store.str("wB"))) }.asImageBitmap().also { thumbs.put(k, it) } }
+    private val thumbs = LruCache<String, ImageBitmap>(110)
+    private fun thumbKey(name: String, how: Int) = "$name|$how|" + if (name == OWN_COLORS) own().toList() else if (name == OWN_PHOTO) Store.memo["photoN"] else ""
+    fun cached(name: String, how: Int): ImageBitmap? = thumbs.get(thumbKey(name, how))
+    /** A small picture of one: light (0), dark (1), or both with a slanted cut (2). Better not on the main thread for many at once. */
+    fun thumb(name: String, how: Int = 0): ImageBitmap = cached(name, how) ?: run {
+        val k = thumbKey(name, how); val w = 100f; val h = 182f; val b = Bitmap.createBitmap(100, 182, Bitmap.Config.ARGB_8888); val c = Canvas(b); val own = own(); val m = Media[name]
+        if (m != null) Media.still(m, 400)?.let { Media.draw(c, it, m, w, h, Placing(), null) } else { Paints.draw(c, name, w, h, how == 1, Paints.start(name), own)
+            if (how == 2) { c.save(); c.clipPath(Path().apply { moveTo(w * .72f, 0f); lineTo(w, 0f); lineTo(w, h); lineTo(w * .28f, h); close() }); Paints.draw(c, name, w, h, true, Paints.start(name), own); c.restore() } }
+        b.asImageBitmap().also { thumbs.put(k, it) }
+    }
+    /** What is behind the home screen now, small. */
+    fun thumbNow(): ImageBitmap = showing().now.let { thumb(it.name, if (it.dark) 1 else 0) }
 
+    // ---------- the phone's own wallpaper ----------
     /** Someone chose a picture, so the phone gets it too. Waits a moment, because colors change with every move of a finger. */
-    fun chosen() { main.removeCallbacks(send); if (Store.str("phoneWall") != "No" && Store.str("wallpaper") != "Phone's own" && !Locks.decoy && Launcher.setup == null) main.postDelayed(send, 900) }
-    private val send = Runnable {
-        val name = Store.str("wallpaper"); val lock = Store.str("phoneWall") == "Home and lock screen"; val sat = Store.int("wallSat"); val a = hex(Store.str("wA")); val b = hex(Store.str("wB")); val w = lastW; val h = lastH
-        if (name != "Phone's own" && w > 0 && h > 0) work.execute {
+    fun chosen() { main.removeCallbacks(send); plan(); if (Store.str("phoneWall") != "No" && Store.str("wallpaper") != PHONES && !Locks.decoy && Launcher.setup == null) main.postDelayed(send, 900) }
+    private fun sent(s: Shot) = listOf(s, Store.int("wallSat"), if (s.b.name == OWN_COLORS) own().toList() else "", Store.str("phoneWall")).joinToString()
+    /** Light and dark took turns. The phone only follows once something was set from here. */
+    private fun follow() { val was = Store.memo["wallSent"] ?: return; if (was != sent(shots(showing())[0])) chosen() }
+    /** The next time light and dark change, the phone's wallpaper has to change as well, even while another app is open. */
+    fun plan() { val a = c.getSystemService(AlarmManager::class.java) ?: return; val p = PendingIntent.getBroadcast(c, 7, Intent(c, WallReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val end = if (Backs.timed(Store.get) && Store.str("phoneWall") != "No" && Store.str("wallpaper") != PHONES) showing().now.to else null; if (end == null) return a.cancel(p)
+        val wait = ((end - minute() + Backs.DAY) % Backs.DAY).let { if (it < .5) Backs.DAY.toDouble() else it }; a.setWindow(AlarmManager.RTC, System.currentTimeMillis() + (wait * 60_000).toLong() + 20_000, 600_000, p) }
+    /** Runs when that time has come. [done] has to be called when nothing is left to do. */
+    fun due(done: () -> Unit) { tick(); plan(); main.removeCallbacks(send); if (Store.memo["wallSent"].let { it == null || it == sent(shots(showing())[0]) } || Store.str("phoneWall") == "No" || Store.str("wallpaper") == PHONES || Locks.decoy) return done(); send(done) }
+
+    /** Whether the phone uses the moving version, which Android has to be asked for. */
+    fun live(): Boolean = runCatching { WallpaperManager.getInstance(c).wallpaperInfo?.packageName == c.packageName }.getOrDefault(false)
+    fun askLive() { if (live()) return; val a = Launcher.act ?: return; runCatching { a.startActivity(Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(a, LiveWall::class.java))) }.onFailure { Store.put("wallLive", false); Launcher.toast(t("This phone doesn't let apps set a moving wallpaper")) } }
+    /** Back from Android's question: the switch says what is really the case. */
+    fun checkLive() { if (Store.on("wallLive") && !live()) Store.put("wallLive", false) }
+
+    private val send = Runnable { send {} }
+    private fun send(done: () -> Unit) {
+        val lock = Store.str("phoneWall") == "Home and lock screen"; val sat = Store.int("wallSat"); val own = own(); val size = Store.memo["wallSize"]?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }; val w = if (lastW > 0) lastW else size?.get(0) ?: 0; val h = if (lastH > 0) lastH else size?.get(1) ?: 0
+        if (Store.str("wallpaper") == PHONES || w <= 0 || h <= 0) return done(); val s = shots(showing())[0]; val mark = sent(s); Store.remember("wallSize", "${w}x$h")
+        if (Store.on("wallLive") && live()) { Store.remember("wallSent", mark); LiveWall.again(); return done() }
+        work.execute {
             val ok = try {
-                val m = WallpaperManager.getInstance(c); val bmp = picture(name, w, h, sat, a, b)
+                val m = WallpaperManager.getInstance(c); val bmp = picture(listOf(s), 1f, w, h, sat, own)
                 m.isWallpaperSupported && m.isSetWallpaperAllowed && m.setBitmap(bmp, null, true, if (lock) WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK else WallpaperManager.FLAG_SYSTEM) != 0
             } catch (e: Throwable) { Log.w(TAG, "can't set the phone's wallpaper", e); false }
-            main.post { if (!ok) Launcher.toast(t("The phone didn't accept the wallpaper")) else if (Store.memo["phoneWall"] == null) { Store.remember("phoneWall", "1"); Launcher.toast(if (lock) t("Your phone's home and lock screen have it too") else t("Your phone's home screen has it too")) } }
+            main.post { if (ok) Store.remember("wallSent", mark); if (!ok) { if (Launcher.front) Launcher.toast(t("The phone didn't accept the wallpaper")) } else if (Store.memo["phoneWall"] == null) { Store.remember("phoneWall", "1"); Launcher.toast(if (lock) t("Your phone's home and lock screen have it too") else t("Your phone's home screen has it too")) }; done() }
         }
     }
-    private fun picture(name: String, w: Int, h: Int, sat: Int, a: Int, b: Int): Bitmap {
-        val s = min(1f, 1440f / min(w, h)); val bmp = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); paint(Canvas(bmp), name, bmp.width.toFloat(), bmp.height.toFloat(), a, b)
-        if (sat != 100) { val o = bmp.copy(Bitmap.Config.ARGB_8888, false); Canvas(bmp).drawBitmap(o, 0f, 0f, Paint().apply { colorFilter = saturate(sat / 100f) }); o.recycle() }
+    private fun one(c: Canvas, s: Shot, w: Float, h: Float, own: IntArray) {
+        val b = s.m?.let { Media.still(it, 2600) }; if (s.m != null && b != null) Media.draw(c, b, s.m, w, h, s.m.fit(w, h), s.tone?.let { ColorMatrixColorFilter(it) }) else Paints.draw(c, s.b.name, w, h, s.b.dark, Paints.start(s.b.name), own)
+    }
+    /** The still picture: the first of [l], or a part of it over the second while light and dark take turns. */
+    private fun picture(l: List<Shot>, mix: Float, w: Int, h: Int, sat: Int, own: IntArray): Bitmap {
+        val s = min(1f, 1440f / min(w, h)); val bmp = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); val c = Canvas(bmp); val bw = bmp.width.toFloat(); val bh = bmp.height.toFloat()
+        if (l.size > 1) { one(c, l[1], bw, bh, own); c.saveLayerAlpha(null, (mix * 255).roundToInt()); one(c, l[0], bw, bh, own); c.restore() } else one(c, l[0], bw, bh, own)
+        if (sat != 100) { val o = bmp.copy(Bitmap.Config.ARGB_8888, false); c.drawBitmap(o, 0f, 0f, Paint().apply { colorFilter = saturate(sat / 100f) }); o.recycle() }
         return bmp
     }
-
-    // ---------- the paintings ----------
-    private class Hill(val a: String, val b: String, val base: Float, val amp: Float, val seed: Double)
-    private fun ridge(x: Float, w: Float, h: Float, l: Hill): Float { var s = 0.0; for (i in 1 until 6) s += sin(x / w * i * 2.3 * l.seed + l.seed * i * 1.7) / i; return h * l.base + s.toFloat() * h * l.amp }
-    private fun hills(c: Canvas, w: Float, h: Float, sky: List<Pair<Float, String>>, sun: List<Float>?, sunC: String, haloC: Int, hills: List<Hill>) {
-        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG); p.shader = LinearGradient(0f, 0f, 0f, h, IntArray(sky.size) { hex(sky[it].second) }, FloatArray(sky.size) { sky[it].first }, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, p)
-        if (sun != null) { val (x, y, r) = sun; p.shader = RadialGradient(w * x, h * y, w * r * 5, haloC, haloC and 0xffffff, Shader.TileMode.CLAMP); c.drawRect(0f, 0f, w, h, p); p.shader = null; p.color = hex(sunC); c.drawCircle(w * x, h * y, w * r, p) }
-        for (l in hills) { p.shader = LinearGradient(0f, h * (l.base - .08f), 0f, h * (l.base + .3f), hex(l.a), hex(l.b), Shader.TileMode.CLAMP); val o = Path(); o.moveTo(0f, h); var x = 0f; while (x <= w) { o.lineTo(x, ridge(x, w, h, l)); x += 3 }; o.lineTo(w, ridge(w, w, h, l)); o.lineTo(w, h); o.close(); c.drawPath(o, p) }
-    }
-    private fun blobs(c: Canvas, w: Float, h: Float, bg: String, l: List<Pair<List<Float>, String>>) {
-        c.drawColor(hex(bg)); val m = max(w, h)
-        for ((b, col) in l) { val q = hex(col); c.drawRect(0f, 0f, w, h, Paint(Paint.DITHER_FLAG).apply { shader = RadialGradient(w * b[0], h * b[1], m * b[2], intArrayOf(q, fade(q, .53f), fade(q, 0f)), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) }) }
-    }
-
-    fun paint(c: Canvas, name: String, w: Float, h: Float, own1: Int, own2: Int) {
-        when (name) {
-            "Paper folds" -> { c.drawColor(hex("#f2643d")); for ((col, y, sl) in listOf(Triple("#ffb03a", .12f, .5f), Triple("#f7e2c4", .34f, -.35f), Triple("#2f6f8f", .58f, .42f), Triple("#143c54", .82f, -.3f))) c.drawPath(Path().apply { moveTo(-w * .2f, h * (y + sl * .3f)); lineTo(w * 1.2f, h * (y - sl * .3f)); lineTo(w * 1.2f, h * 1.3f); lineTo(-w * .2f, h * 1.3f); close() }, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = hex(col); setShadowLayer(h * .015f, 0f, -h * .004f, 0x73140a1e) }) }
-            "Night city" -> {
-                blobs(c, w, h, "#0b1030", listOf(listOf(.2f, .75f, .5f) to "#5a2a8c", listOf(.9f, .62f, .42f) to "#c2406e", listOf(.5f, .1f, .5f) to "#142a6b")); var s = 7L; fun r(): Float { s = s * 16807 % 2147483647; return s / 2147483647f }
-                val p = Paint(); repeat(90) { p.color = fade(-1, r() * .8f); val x = r() * w; val y = r() * h * .5f; c.drawRect(x, y, x + w * .003f, y + w * .003f, p) }
-                listOf("#2a2352" to .66f, "#171437" to .74f, "#0a0a1f" to .83f).forEachIndexed { l, (col, y) -> var x = -10f; while (x < w) { val bw = w * (.06f + r() * .09f); val top = h * (y + r() * .1f - .05f); p.color = hex(col); c.drawRect(x, top, x + bw + 1, h, p)
-                    if (l > 0) { var a = top + h * .008f; while (a < h) { var b = x + w * .01f; while (b < x + bw - w * .012f) { if (r() > .72f) { p.color = if (r() > .5f) 0xccffd682.toInt() else 0x8ca0cdff.toInt(); c.drawRect(b, a, b + w * .007f, a + h * .005f, p) }; b += w * .018f }; a += h * .013f } }; x += bw } }
-            }
-            "Desert noon" -> hills(c, w, h, listOf(0f to "#3f9fd8", .45f to "#a9dcee", .62f to "#fbe7c4"), listOf(.28f, .22f, .06f), "#fffbe8", 0xb3fffadc.toInt(), listOf(Hill("#f0b77c", "#e09a5c", .62f, .02f, .8), Hill("#e08a4a", "#c66a34", .72f, .035f, 1.3), Hill("#b9552b", "#8f3a20", .84f, .03f, 2.0)))
-            "Color wash" -> blobs(c, w, h, "#3b57e0", listOf(listOf(.1f, .1f, .5f) to "#ff7ab0", listOf(.95f, .28f, .45f) to "#ffb347", listOf(.15f, .62f, .5f) to "#7a4df0", listOf(.9f, .9f, .55f) to "#1fc7b6"))
-            "Forest" -> hills(c, w, h, listOf(0f to "#cfe3dc", .5f to "#eef3e4"), null, "", 0, listOf(Hill("#a9c9b8", "#8fb7a3", .48f, .03f, 1.4), Hill("#6fa088", "#4d8069", .6f, .035f, 2.1), Hill("#2f6350", "#1d4839", .73f, .035f, 2.9), Hill("#123528", "#071c15", .86f, .03f, 3.7)))
-            "Light grey" -> c.drawRect(0f, 0f, w, h, Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, w, h, hex("#f4f5f8"), hex("#c9ced8"), Shader.TileMode.CLAMP) })
-            "Black" -> c.drawColor(0xff000000.toInt())
-            "Your colors" -> c.drawRect(0f, 0f, w, h, Paint(Paint.DITHER_FLAG).apply { shader = LinearGradient(0f, 0f, w * .3f, h, own1, own2, Shader.TileMode.CLAMP) })
-            "Your photo" -> { val b = if (photo.exists()) BitmapFactory.decodeFile(photo.path) else null; if (b == null) paint(c, "Alpenglow", w, h, own1, own2) else { val s = max(w / b.width, h / b.height); val pw = b.width * s; val ph = b.height * s; c.drawBitmap(b, null, Rect(((w - pw) / 2).roundToInt(), ((h - ph) / 2).roundToInt(), ((w + pw) / 2).roundToInt(), ((h + ph) / 2).roundToInt()), Paint(Paint.FILTER_BITMAP_FLAG)) } }
-            else -> hills(c, w, h, listOf(0f to "#2b4c8c", .35f to "#7f86c4", .58f to "#f3a7a0", .74f to "#ffd9a8"), listOf(.68f, .50f, .055f), "#fff3dc", 0xbfffecc8.toInt(), listOf(Hill("#c98aa8", "#a3719f", .60f, .035f, 1.1), Hill("#8a6a9e", "#67548c", .67f, .04f, 1.7), Hill("#4f4a80", "#34366a", .76f, .035f, 2.3), Hill("#262a55", "#13163a", .87f, .03f, 3.1)))
-        }
+    /** The still picture, painted when it's needed first, on whatever thread that is. */
+    fun still(l: List<Shot>, mix: Float, w: Int, h: Int): Lazy<Bitmap> { val sat = Store.int("wallSat"); val own = own(); return lazy { picture(l, mix, w, h, sat, own) } }
+    /** Paints one frame of a moving background. */
+    fun frame(c: Canvas, l: List<Shot>, mix: Float, sat: Int, own: IntArray, w: Float, h: Float, t: Double) {
+        if (sat != 100) c.saveLayer(null, Paint().apply { colorFilter = saturate(sat / 100f) })
+        fun set(s: Shot) = Paints.draw(c, s.b.name, w, h, s.b.dark, if (s.b.move) t + Paints.start(s.b.name) else Paints.start(s.b.name), own)
+        if (l.size > 1) { set(l[1]); c.saveLayerAlpha(null, (mix * 255).roundToInt()); set(l[0]); c.restore() } else set(l[0]); if (sat != 100) c.restore()
     }
 }
+
+/** Light and dark change on the phone's own wallpaper too. */
+class WallReceiver : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { val r = goAsync(); Walls.due { r.finish() } } }

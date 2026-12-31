@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun PagesSheet() {
-    val L = Launcher; val g = L.geo; Store.rev; val pages = L.home.pages; val W = min(L.W - 40, 760f); val n = max(2, ((W + 16) / 116).toInt()); val w = (W - 16 * (n - 1)) / n; val wall = remember { Walls.thumb(Store.str("wallpaper")) }
+    val L = Launcher; val g = L.geo; Store.rev; val pages = L.home.pages; val W = min(L.W - 40, 760f); val n = max(2, ((W + 16) / 116).toInt()); val w = (W - 16 * (n - 1)) / n; val wall = remember { Walls.thumbNow() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 4.dp, 20.dp, 50.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         FlowRow(Modifier.width(W.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(16.dp)) {
             pages.forEachIndexed { i, p -> if (p.items.isNotEmpty()) key(p) {

@@ -26,7 +26,7 @@ object Theme {
     var lowRam = false
     fun read(c: android.content.res.Configuration) { sysDark = c.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES }
 
-    val dark get() = when (Store.str("theme")) { "Dark", "True black" -> true; "Light" -> false; else -> sysDark }
+    val dark get() = when (Store.str("theme")) { "Dark", "True black" -> true; "Light" -> false; else -> Walls.night ?: sysDark }
     val black get() = Store.str("theme") == "True black"
     val hue get() = if (Store.on("accentAuto")) Walls.hue else Store.int("accentHue")
     val accent get() = hsl(hue, Store.int("accentSat"), if (dark) 62 else 46)
