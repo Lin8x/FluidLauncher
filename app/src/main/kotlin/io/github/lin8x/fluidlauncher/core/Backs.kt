@@ -56,7 +56,7 @@ data class Placing(val whole: Boolean = false, val zoom: Float = 100f, val x: Fl
     val plain get() = Placing(turn = turn, flip = flip, tilt = tilt, crop = crop)
 }
 /** Where a picture goes: how far its middle is from the middle of the screen, and its size. [z] is 1 when all of it shows, and from [cov] on it covers the screen. */
-class Spot(val x: Float, val y: Float, val w: Float, val h: Float, val z: Float, val cov: Float) { val full get() = z >= cov - .002f }
+class Spot(val x: Float, val y: Float, val w: Float, val h: Float, val z: Float, val cov: Float) { val full get() = z >= cov * .9999f }
 /** Colors that are in a picture, and pairs of them that look good as a gradient. */
 class Tones(val list: List<String>, val pairs: List<Pair<String, String>>)
 /** What is done to one background: how soft and how dark it is, and how strong its colors are, all in percent. */

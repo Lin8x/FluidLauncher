@@ -103,7 +103,7 @@ object Media {
     fun remove(m: Medium) { all = all.filter { it.id != m.id }; save() }
     fun bring(l: List<Medium>) { all = all.filter { a -> l.none { it.id == a.id } } + l.filter { it.file.exists() }; save() }
 
-    private fun named(c: Context, u: Uri) = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null } }.getOrNull().orEmpty().substringBeforeLast('.').replace(Regex("[_|\\s-]+"), " ").trim().take(22).takeIf { n -> n.any { it.isLetter() } }
+    private fun named(c: Context, u: Uri) = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) q.getString(0) else null } }.getOrNull().let { it ?: if (u.scheme == "file") u.lastPathSegment else null }.orEmpty().substringBeforeLast('.').replace(Regex("[_|\\s-]+"), " ").trim().take(22).takeIf { n -> n.any { it.isLetter() } }
     private fun free(n: String): String { var k = 1; var x = n; while (all.any { it.name == x }) x = "$n ${++k}"; return x }
 
     /** Copies a photo, video or GIF in, and fits it to the screen by itself. [then] gets nothing when it can't be used, and why. */

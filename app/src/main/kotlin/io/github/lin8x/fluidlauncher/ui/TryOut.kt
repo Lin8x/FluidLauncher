@@ -69,6 +69,8 @@ object TryOut {
         var ask by mutableStateOf(false)
         /** The first answer: "home", "lock" or "both". Nothing while that is asked. */
         var place by mutableStateOf("")
+        /** The pictures of the second question. */
+        var answers by mutableStateOf<List<ImageBitmap>>(emptyList())
         /** The date and time are on it instead of your icons. */
         val lock get() = cur?.lock == true || place == "lock"
         /** Only the wallpaper, on the whole screen. */
@@ -282,12 +284,12 @@ private fun secs(ms: Int, long: Int) = if (long < 10_000) "%.1f s".format(java.u
 /** When it shows. Every answer is a picture of what you get: what the other half of the day keeps is in it too. */
 @Composable private fun Ask(a: TryOut.At, wide: Boolean) = Column(Modifier.fillMaxWidth().clip(round(30)).background(PLATE).padding(12.dp, if (wide) 14.dp else 20.dp, 12.dp, 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
     val l = (if (a.m == null) listOf("pair" to t("Light and dark")) else emptyList()) + listOf("always" to t("Always"), "light" to t("Only light"), "dark" to t("Only dark")); val ar = L.W / L.H; val h = min(if (wide) 66f else 134f, 66 / ar); val w = h * ar
-    var pics by remember(a) { mutableStateOf<List<ImageBitmap>>(emptyList()) }; LaunchedEffect(a) { val now = if (a.place == "lock") Walls.lock().ifEmpty { Walls.slots() } else Walls.slots(); val pw = max(1, (w * L.den).roundToInt()); val ph = max(1, (h * L.den).roundToInt()); val own = a.own()
+    LaunchedEffect(a) { a.answers = emptyList(); val now = if (a.place == "lock") Walls.lock().ifEmpty { Walls.slots() } else Walls.slots(); val pw = max(1, (w * L.den).roundToInt()); val ph = max(1, (h * L.den).roundToInt()); val own = a.own()
         val it = Walls.still(listOf(a.shot()), 1f, pw, ph, own); val light = Walls.still(listOf(a.shot(false)), 1f, pw, ph, own); val dark = Walls.still(listOf(a.shot(true)), 1f, pw, ph, own); val old = List(2) { i -> Walls.still(Walls.shots(Showing(now, min(i, now.size - 1))), 1f, pw, ph) }
-        pics = withContext(Icons.pool) { runCatching { l.map { (k, _) -> when (k) { "pair" -> split(light.value, dark.value); "light" -> split(it.value, old[1].value); "dark" -> split(old[0].value, it.value); else -> it.value.asImageBitmap() } } }.getOrDefault(emptyList()) } }
+        a.answers = withContext(Icons.pool) { runCatching { l.map { (k, _) -> when (k) { "pair" -> split(light.value, dark.value); "light" -> split(it.value, old[1].value); "dark" -> split(old[0].value, it.value); else -> it.value.asImageBitmap() } } }.onFailure { android.util.Log.w(TAG, "no pictures for the question", it) }.getOrDefault(emptyList()) } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { Knob("chevron-left", t("Back"), Color.Transparent) { a.place = "" }; Tx(when (a.place) { "home" -> t("When should the home screen show it?"); "lock" -> t("When should the lock screen show it?"); else -> t("When should both show it?") }, 18f, Modifier.weight(1f).semantics { heading() }, 700, Color.White, TextAlign.Center, lines = 2); Spacer(Modifier.width(44.dp)) }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) { l.forEachIndexed { i, (k, n) -> Column(Modifier.weight(1f, false).widthIn(min = 76.dp).clip(round(16)).tap(fill = Color.White.copy(alpha = .1f)) { TryOut.done(k, a.place) }.padding(3.dp, 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(w.dp, h.dp).clip(round(14)).background(Color.White.copy(alpha = .1f)).border(1.dp, Color.White.copy(alpha = .25f), round(14))) { pics.getOrNull(i)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) } }; Tx(n, 13f, w = 500, c = Color.White, align = TextAlign.Center, lines = 2) } } }
+        Box(Modifier.size(w.dp, h.dp).clip(round(14)).background(Color.White.copy(alpha = .1f)).border(1.dp, Color.White.copy(alpha = .25f), round(14))) { a.answers.getOrNull(i)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) } }; Tx(n, 13f, w = 500, c = Color.White, align = TextAlign.Center, lines = 2) } } }
 }
 /** Light on the upper left, and dark on the lower right. */
 private fun split(a: Bitmap, b: Bitmap): ImageBitmap { val o = a.copy(Bitmap.Config.ARGB_8888, true); val w = o.width.toFloat(); val h = o.height.toFloat(); val c = android.graphics.Canvas(o); c.clipPath(android.graphics.Path().apply { moveTo(w, 0f); lineTo(w, h); lineTo(0f, h); close() }); c.drawBitmap(b, 0f, 0f, null); return o.asImageBitmap() }
