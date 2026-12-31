@@ -74,6 +74,7 @@ class CoreTest {
     private fun ids(l: List<Item>) = l.flatMap { if (it.isFolder) it.items.map { x -> x.app } else listOf(it.app.ifEmpty { it.id }) }.sorted()
 
     @Test fun `tidying up never loses anything and never overlaps`() {
+        val twice = LinkedHashMap<String, Int>()
         for (g in listOf(Grid(4, 6), Grid(3, 4), Grid(8, 5))) for (free in listOf(true, false)) for (keep in listOf(true, false)) for (gather in listOf("Automatic", "Bottom")) for (style in TIDY_STYLES.keys) for (level in 1..5) {
             val now = messy(g); val dock = (100..103).map { app(it) }; val all = ids(now.flatten().map { it.item } + dock); val say = "$style $level ${g.cols}x${g.rows} free $free keep $keep $gather"; val was = now.map { p -> p.map { listOf(it.item.id, it.c, it.r, it.item.items.size) } }
             val p = Tidy(g, facts(), TidyWish(level, style, gather, keep, keep, keep, true, free)).plan(now, dock)
@@ -84,7 +85,9 @@ class CoreTest {
             if (keep && free) for (c in now.flatten().filter { it.item.isWidget }) assertTrue("widgets stay: $say", p.pages.flatten().any { it.item.id == c.item.id && it.c == c.c && it.r == c.r })
             // What was put in order is in order: doing it again at the gentlest step changes nothing.
             if (!free) assertEquals(say, 0, Tidy(g, facts(), TidyWish(1, style, free = false)).plan(p.pages, p.dock).moved)
+            if (level > 3) twice[say] = Tidy(g, facts(), TidyWish(level, style, gather, keep, keep, keep, true, free)).plan(p.pages, p.dock).moved
         }
+        val again = twice.filterValues { it > 0 }; assertTrue("${again.size} of ${twice.size} aren't tidy yet after tidying up: ${again.entries.take(12)}", again.isEmpty())
     }
     @Test fun `a gentle tidy up keeps things where they are`() {
         val g = Grid(4, 6); val now = messy(g)

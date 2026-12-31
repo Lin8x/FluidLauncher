@@ -58,7 +58,18 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
     private fun on(p: Int) = all.filter { it.p == p }
     private fun room(p: Int) = cap - on(p).sumOf { it.size }
 
-    fun plan(pages: List<List<Cell>>, dock0: List<Item>): TidyPlan {
+    fun plan(pages: List<List<Cell>>, dock: List<Item>): TidyPlan {
+        var r = once(pages, dock); if (L < 4) return r
+        // A full page or a new folder can make room for something better, so it goes on until nothing would move any more.
+        repeat(5) { val n = Tidy(grid, x, o).once(r.pages, r.dock); if (!n.any) return r; val joined = r.joined + n.joined; r = TidyPlan(n.pages, n.dock, moves(pages, dock, n.pages, n.dock, joined), joined, r.made + n.made, r.before, n.after) }
+        return r
+    }
+    private fun moves(pages: List<List<Cell>>, dock0: List<Item>, out: List<List<Cell>>, dock: List<Item>, joined: Map<String, String>): Int {
+        val old = HashMap<String, Triple<Int, Int, Int>>(); pages.forEachIndexed { i, l -> l.forEach { old[it.item.id] = Triple(i, it.c, it.r) } }
+        var n = joined.keys.count { it in old } + dock.indices.count { dock[it].id != dock0[it].id }
+        out.forEachIndexed { i, l -> l.forEach { c -> val w = old[c.item.id]; if (w != null && w != Triple(i, c.c, c.r)) n++ } }; return n
+    }
+    private fun once(pages: List<List<Cell>>, dock0: List<Item>): TidyPlan {
         was = pages; val joined = HashMap<String, String>(); val made = ArrayList<String>(); val dock = dock0.map { copy(it) }.toMutableList()
         pages.forEachIndexed { p, l -> l.sortedBy { it.r * 100 + it.c }.forEachIndexed { i, c -> all += U(copy(c.item), p, i, c.w, c.h, c.c, c.r) } }
         folders(joined, made); if (!o.keepDock && L >= 4) dock(dock)
@@ -78,22 +89,21 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
         // Without gaps a page is only an order, and this is what that order looks like.
         if (!o.free) out = ArrayList(out.flatMap { l -> grid.pack(l.sortedBy { it.r * 100 + it.c }.map { it.item }, false) })
 
-        val old = HashMap<String, Triple<Int, Int, Int>>(); pages.forEachIndexed { i, l -> l.forEach { old[it.item.id] = Triple(i, it.c, it.r) } }
-        var moved = joined.keys.count { it in old } + dock.indices.count { dock[it].id != dock0[it].id }
-        out.forEachIndexed { i, l -> l.forEach { c -> val w = old[c.item.id]; if (w != null && w != Triple(i, c.c, c.r)) moved++ } }
-        return TidyPlan(out.ifEmpty { listOf(emptyList()) }, dock, moved, joined, made, pages.count { it.isNotEmpty() }, out.size)
+        return TidyPlan(out.ifEmpty { listOf(emptyList()) }, dock, moves(pages, dock0, out, dock, joined), joined, made, pages.count { it.isNotEmpty() }, out.size)
     }
 
     /** An app joins a folder that suits it when it isn't used much and the folder isn't far. Enough others of one kind get a new folder. */
     private fun folders(joined: HashMap<String, String>, made: ArrayList<String>) {
         if (L < 2 || !(o.style == "Folders" || calm || o.style == "Like now" && folds().isNotEmpty())) return
         fun put(u: U, f: Item) { f.items += u.it.also { it.cell = null }; joined[u.it.id] = f.id; all.remove(u) }
-        for (u in loose()) { if (o.keepFirst && u.p == 0) continue
+        // What you open most stays loose. Apps used the same go by their name here, so it comes out the same every time.
+        val most = loose().sortedWith(compareBy({ -it.use }, { it.it.app })).take(if (o.style == "Folders" && L > 3) 4 else 8).toSet()
+        for (u in loose()) { if (o.keepFirst && u.p == 0 || L > 3 && u in most) continue
             val (f, s) = folds().map { f -> f to fits(u.it.app, f.it) - abs(f.p - u.p) * price - u.use.pow(3) * habit * 1.4f }.maxByOrNull { it.second } ?: continue
             if (s > .55f) { put(u, f.it); f.changed() }
         }
         if (!o.folders || o.style == "Like now" && L < 3) return
-        val most = loose().sortedByDescending { it.use }.take(if (o.style == "Folders" && L > 3) 4 else 8).toSet(); val least = if (L < 4) 4 else 3
+        val least = if (L < 4) 4 else 3
         val kinds = loose().filter { u -> u !in most && u.group.isNotEmpty() && !(u.p == 0 && (o.keepFirst || L == 3 && o.style == "Like now")) }.groupBy { it.group to if (L == 2) it.p else 0 }
         for ((k, l0) in kinds) {
             val l1 = l0.sortedBy { it.base }; val mid = l1[l1.size / 2].p; val l = l1.filter { abs(it.p - mid) * price < .5f }; if (l.size < least) continue

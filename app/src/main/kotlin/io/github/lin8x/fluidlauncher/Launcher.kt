@@ -328,9 +328,11 @@ object Launcher {
 
     /** Apps that were installed since the last look get an icon. It waits while someone is moving things around. */
     fun newcomers(all: List<App>) {
-        if (Store.memo["home"] == null || W <= 0f || edit || D != null || setup != null) return
-        val l = all.filter { it.user == Apps.me }; val top = l.maxOfOrNull { it.added } ?: return; val seen = Store.memo["newSeen"]?.toLongOrNull(); if (seen != null && top <= seen) return
-        Store.remember("newSeen", top.toString()); if (seen == null || Store.mineGet("newApps") != true) return
+        val l = all.filter { it.user == Apps.me }; val top = l.maxOfOrNull { it.added } ?: return
+        // The first look only notes what is there, also during setup, so an app installed right after it isn't missed.
+        val seen = Store.memo["newSeen"]?.toLongOrNull() ?: return Store.remember("newSeen", top.toString())
+        if (top <= seen || Store.memo["home"] == null || W <= 0f || edit || D != null || setup != null) return
+        Store.remember("newSeen", top.toString()); if (Store.mineGet("newApps") != true) return
         val w = Store.mine; val have = w.home.apps().mapTo(HashSet()) { it.app }; val cats = all.associate { it.key to it.cat }
         val got = l.filter { it.added > seen && !it.system && !isSelf(it.key) && it.key !in have && it.key !in w.hidden }.sortedBy { it.added }.map { Item.app(it.key) }; if (got.isEmpty()) return
         val say = front && !Locks.decoy; if (say) snap(); val free = Store.mineGet("free") == true; var into: Item? = null
