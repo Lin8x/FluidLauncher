@@ -50,6 +50,12 @@ private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean
             Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) { Tx(t("A little"), 13f, Modifier.weight(1f), c = Pal.t2); Tx(t("A lot"), 13f, c = Pal.t2) }
             Tx(t(help), 13.5f, Modifier.padding(top = 6.dp).heightIn(min = 54.dp), c = Pal.t2)
         } }
+        val top = g.rows; val rows = Store.int("tidyRows").let { if (it in 1 until top) it else top }; val said = if (rows == top) t("As many as fit") else "$rows"
+        Spacer(Modifier.height(14.dp)); Grp { Column(Modifier.padding(16.dp, 12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Tx(t("Most icon rows per page"), 16f, Modifier.weight(1f)); Tx(said, 16f, c = Pal.t2) }
+            Slide(rows, 1, top, 1, t("Most icon rows per page"), Modifier.padding(top = 2.dp).semantics { stateDescription = said }) { put("tidyRows", if (it == top) 0 else it) }
+            if (rows < top) Tx(t("The rest goes on to another page. Widgets and large folders don't count."), 13.5f, Modifier.padding(top = 6.dp), c = Pal.t2)
+        } }
         Gh(t("What to do")); Grp { TIDY_DO.forEachIndexed { i, d -> if (i > 0) Line(); Tick(t(d.label), if (d.help.isEmpty()) "" else t(d.help), Store.on(d.id)) { put(d.id, it) } } }
         Spacer(Modifier.height(14.dp)); Grp { NavRow(t("More options"), t("App groups, and what stays where it is"), "sliders-horizontal") { L.go("tidymore") } }
     } }

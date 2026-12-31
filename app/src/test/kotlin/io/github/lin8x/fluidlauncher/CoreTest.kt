@@ -113,6 +113,20 @@ class CoreTest {
         }
         val again = twice.filterValues { it > 0 }; assertTrue("${again.size} of ${twice.size} aren't tidy yet after tidying up: ${again.entries.take(12)}", again.isEmpty())
     }
+    @Test fun `a page gets no more rows of icons than you allow`() {
+        val twice = LinkedHashMap<String, Int>()
+        for (g in listOf(Grid(4, 6), Grid(3, 4), Grid(8, 5))) for (rows in 1 until g.rows) for (free in listOf(true, false)) for (keep in listOf(true, false)) for (gather in listOf("Automatic", "Bottom")) for (style in WAYS.filter { it.size < 2 }) for (level in 1..5) {
+            val now = messy(g); val dock = (100..103).map { app(it) }; val o = TidyWish(level, style, gather, keep, true, keep, true, free, rows); val p = Tidy(g, facts(), o).plan(now, dock); val say = "$rows rows $style $level ${g.cols}x${g.rows} free $free keep $keep $gather"
+            assertEquals(say, ids(now.flatten().map { it.item } + dock), ids(p.pages.flatten().map { it.item } + p.dock))
+            for (l in p.pages) { val on = HashSet<Int>(); for (c in l) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(say, on.add(y * 100 + x)); assertTrue(say, x < g.cols && y < g.rows) } }
+            if (free) p.pages.forEachIndexed { i, l -> if (i > 0 || !keep) assertTrue("page $i: $say", l.filter { it.w * it.h == 1 }.map { it.r }.distinct().size <= rows) }
+            if (level > 3) twice[say] = Tidy(g, facts(), o).plan(p.pages, p.dock).moved
+        }
+        val again = twice.filterValues { it > 0 }; assertTrue("${again.size} of ${twice.size} aren't tidy yet: ${again.entries.take(12)}", again.isEmpty())
+        // Without a limit, or with one that the page can't reach, nothing is different.
+        val g = Grid(4, 6); val now = messy(g); fun of(rows: Int) = Tidy(g, facts(), TidyWish(5, listOf("By type"), rows = rows)).plan(now, emptyList()).pages.map { l -> l.map { listOf(it.item.id, it.c, it.r) } }; assertEquals(of(0), of(6)); assertEquals(of(0), of(14)); assertTrue(of(2).size > of(0).size)
+    }
+
     @Test fun `a gentle tidy up keeps things where they are`() {
         val g = Grid(4, 6); val now = messy(g)
         fun page(l: List<List<Cell>>) = l.flatMapIndexed { i, p -> p.map { it.item.id to i } }.toMap()

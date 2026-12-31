@@ -23,7 +23,7 @@ val TIDY_DO = listOf(
 )
 
 /** What someone chose for tidying up. [level] is 1 to 5, and [ways] is what they ticked, as [TidyDo.way]. */
-class TidyWish(val level: Int, val ways: List<String>, val gather: String = "Automatic", val keepWidgets: Boolean = false, val keepDock: Boolean = true, val keepFirst: Boolean = false, val folders: Boolean = true, /** Whether gaps may stay on a page. */ val free: Boolean = true)
+class TidyWish(val level: Int, val ways: List<String>, val gather: String = "Automatic", val keepWidgets: Boolean = false, val keepDock: Boolean = true, val keepFirst: Boolean = false, val folders: Boolean = true, /** Whether gaps may stay on a page. */ val free: Boolean = true, /** The most rows of icons on a page, or 0 for as many as fit. Widgets and large folders come on top. */ val rows: Int = 0)
 /** What is known about the apps: what they are for, how much they are used (0 to 1), their color, and names. */
 class TidyFacts(val cat: (String) -> String, val use: (String) -> Float, val name: (Item) -> String, val hue: (String) -> Float = { 0f }, val folderName: (String) -> String = { it })
 
@@ -36,13 +36,15 @@ class TidyPlan(val pages: List<List<Cell>>, val dock: List<Item>, val moved: Int
  */
 class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: TidyWish) {
     private val L = o.level.coerceIn(1, 5); private val price = listOf(9f, 9f, .3f, .1f, 0f)[L - 1]; private val habit = listOf(9f, .6f, .5f, .25f, 0f)[L - 1]
-    private val cap = grid.cols * grid.rows; private val calm = has("Calm first page"); private val now = o.ways.isEmpty()
+    private val cap = grid.cols * grid.rows; private val calm = has("Calm first page"); private val now = o.ways.isEmpty(); private val few = o.rows in 1 until grid.rows; private val much = if (few) grid.cols * o.rows else cap
     /** How things are sorted. The first counts most. */
     private val keys = listOf("By type", "Most used", "By color", "A to Z").filter { has(it) }; private val sorts = keys.isEmpty() || keys[0] == "By type"
     private fun has(way: String) = way in o.ways
 
     /** One thing on a page: [p] is its page and [o] its place in the order there, [c] and [r] the cell it had. */
     private inner class U(val it: Item, var p: Int, var o: Int, val w: Int, val h: Int, val c: Int, val r: Int) {
+        /** The page it is still on, as long as [p] says the same. */
+        var home = p
         val size = w * h; val app get() = it.isApp; val folder get() = it.isFolder; val widget get() = it.isWidget; val base get() = p * 5000 + o
         // Asked for over and over while sorting. A folder forgets them when something joins.
         private var g: String? = null; private var u = -1f
@@ -81,6 +83,7 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
         pages.forEachIndexed { p, l -> l.sortedBy { it.r * 100 + it.c }.forEachIndexed { i, c -> all += U(copy(c.item), p, i, c.w, c.h, c.c, c.r) } }
         folders(joined, made); if (!o.keepDock && L >= 4) dock(dock)
         var n = max(1, pages.size)
+        if (few && L < 4) n = split(n)
         if (L == 3 && sorts) gather(n)
         if (L >= 4) n = sequence(n)
         if (L >= 3) join(n)
@@ -89,7 +92,7 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
         while (p < n) {
             val l = on(p).toMutableList(); var r = place(l); val more = ArrayList<U>()
             // Doesn't fit in that shape: what is last goes on to a page of its own, so nothing is ever cut off.
-            while (r == null) { val u = l.sortedWith(compareBy({ -it.size }, { it.o })).last(); l.remove(u); more.add(0, u); r = place(l) }
+            while (r == null) { val u = last(l); l.remove(u); more.add(0, u); r = place(l) }
             if (more.isNotEmpty()) { more.forEach { it.p = n }; n++ }
             if (r.isNotEmpty()) out += r; p++
         }
@@ -131,22 +134,36 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
         val kinds = loose().filter { it.group.isNotEmpty() }.groupBy { it.group }.mapValues { (_, l) -> l.groupingBy { it.p }.eachCount() to l.size.toFloat() }
         val go = loose().filter { it.group in kinds && (it.p > 0 || !o.keepFirst) }.mapNotNull { u -> val (on, sum) = kinds.getValue(u.group); fun share(p: Int) = (on[p] ?: 0) / sum
             (0 until n).filter { it != u.p && (it > 0 || !o.keepFirst) }.map { q -> Triple(u, q, share(q) - share(u.p) - abs(q - u.p) * price - u.use * habit * if (u.p > 0) .2f else 1f) }.maxByOrNull { it.third }?.takeIf { it.third > 0 } }
-        for ((u, q) in go.sortedByDescending { it.third }) if (room(q) >= 1) { u.p = q; u.o += 500 }
+        for ((u, q) in go.sortedByDescending { it.third }) if (room(q) >= 1 && (!few || place(on(q) + u, true) != null)) { u.p = q; u.o += 500 }
+    }
+
+    /** The last thing there is, so an icon before a widget. */
+    private fun last(l: List<U>) = l.sortedWith(compareBy({ -it.size }, { it.o })).last()
+    /** A page with too many rows goes on to a new one right after it. Gives back how many pages there are. */
+    private fun split(n0: Int): Int {
+        var n = n0; var p = 0
+        while (p < n) {
+            val l = on(p).toMutableList(); val more = ArrayList<U>(); while (place(l, true) == null) { val u = last(l); l.remove(u); more.add(0, u) }
+            if (more.isNotEmpty()) { for (u in all) if (u.p > p) { u.p++; u.home++ }; more.forEach { it.p = p + 1 }; n++ }; p++
+        }
+        return n
     }
 
     /** Fills the pages again from front to back. Gives back how many there are. */
     private fun sequence(n: Int): Int {
-        val first = if (o.keepFirst || L == 4 && !calm) 1 else 0; val stay = all.filter { it.widget || it.p < first }.toMutableList(); var rest = sorted(all.filter { it !in stay })
+        val first = if (o.keepFirst || L == 4 && !calm) 1 else 0
+        if (few && first == 1) { val l = on(0).toMutableList(); while (place(l, true) == null) { val u = last(l); l.remove(u); u.p = 1; u.o -= 1000 } }
+        val stay = all.filter { it.widget || it.p < first }.toMutableList(); var rest = sorted(all.filter { it !in stay })
         if (calm && first == 0) { val top = rest.filter { it.app }.sortedByDescending { it.use }.take(grid.cols); top.forEach { it.p = 0; it.o = 0 }; stay += top; rest = rest.filter { it !in top } }
         fun left(q: Int) = cap - stay.filter { it.p == q }.sumOf { it.size }
-        var p = if (calm) 1 else first; var free = left(p)
-        rest.forEachIndexed { i, u -> while (free < u.size) free = left(++p); u.p = p; u.o = 10 + i; free -= u.size }
+        var p = if (calm) 1 else first; var free = left(p); val here = ArrayList<U>()
+        rest.forEachIndexed { i, u -> u.o = 10 + i; while (free < u.size || few && place(stay.filter { it.p == p } + here + u, true) == null) { free = left(++p); here.clear() }; u.p = p; here += u; free -= u.size }
         return max(n, p + 1)
     }
 
     /** Nearly empty pages are joined with one before. */
     private fun join(n: Int) {
-        for (p in n - 1 downTo 1) { val l = on(p); val s = l.sumOf { it.size }; if (s == 0 || s > cap * .5f || o.keepWidgets && l.any { it.widget }) continue
+        for (p in n - 1 downTo 1) { val l = on(p); val s = l.sumOf { it.size }; if (s == 0 || s > much * .5f || o.keepWidgets && l.any { it.widget }) continue
             val q = (p - 1 downTo if (o.keepFirst || calm || L == 4) 1 else 0).firstOrNull { q -> room(q) >= s && place(on(q) + l, true) != null } ?: continue
             l.forEach { it.p = q; it.o += 1000 } }
     }
@@ -192,11 +209,13 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
         fun free(c: Int, r: Int, w: Int, h: Int) = c >= 0 && r >= 0 && c + w <= grid.cols && r + h <= grid.rows && (r until r + h).all { y -> (c until c + w).none { used[y * grid.cols + it] } }
         fun put(u: U, c: Int, r: Int) { for (y in r until r + u.h) for (i in c until c + u.w) used[y * grid.cols + i] = true; out += Cell(u.it, c, r, u.w, u.h) }
         val (wide, small) = l.partition { it.size > 1 }; val later = ArrayList<U>()
-        for (u in wide.filter { it.widget || L < 3 }.sortedBy { it.o }) if ((o.keepWidgets || L < 3) && was.getOrNull(u.p)?.any { it.item.id == u.it.id } == true && free(u.c, u.r, u.w, u.h)) put(u, u.c, u.r) else later += u
+        for (u in wide.filter { it.widget || L < 3 }.sortedBy { it.o }) if ((o.keepWidgets || L < 3) && u.p == u.home && free(u.c, u.r, u.w, u.h)) put(u, u.c, u.r) else later += u
         for (u in later + wide.filter { !it.widget && L >= 3 }) { val k = (0 until cap).firstOrNull { free(it % grid.cols, it / grid.cols, u.w, u.h) } ?: return null; put(u, k % grid.cols, k / grid.cols) }
-        val cells = (0 until cap).filter { !used[it] }.map { it % grid.cols to it / grid.cols }; if (cells.size < small.size) return null; if (test) return out
+        val low = o.free && (o.gather == "Bottom" || o.gather == "Automatic" && calm); var cells = (0 until cap).filter { !used[it] }.map { it % grid.cols to it / grid.cols }
+        if (few && !(o.keepFirst && l.any { it.p == 0 })) { val rows = cells.map { it.second }.distinct().let { if (low) it.takeLast(o.rows) else it.take(o.rows) }; cells = cells.filter { it.second in rows } }
+        if (cells.size < small.size) return null; if (test) return out
         var from = 0
-        if (o.free && (o.gather == "Bottom" || o.gather == "Automatic" && calm)) { var r = grid.rows - 1; while (r > 0 && cells.count { it.second >= r } < small.size) r--; from = cells.indexOfFirst { it.second >= r }.coerceAtLeast(0) }
+        if (low) { var r = grid.rows - 1; while (r > 0 && cells.count { it.second >= r } < small.size) r--; from = cells.indexOfFirst { it.second >= r }.coerceAtLeast(0) }
         val spots = cells.subList(from, from + small.size); settle(small, spots).forEachIndexed { i, u -> put(u, spots[i].first, spots[i].second) }
         return out
     }

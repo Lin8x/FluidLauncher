@@ -358,7 +358,7 @@ object Launcher {
         val u = Store.world.used; val by = u.filterValues { it > 0 }.entries.sortedBy { it.value }.map { it.key }; val use = by.withIndex().associate { (i, k) -> k to (i + 1f) / by.size }
         val apps = Apps.by; val own = HashMap(Store.world.groups); val names = (home.apps().map { it.app }).associateWith { nameOf(it) }
         val facts = TidyFacts({ own[it] ?: apps[it]?.cat.orEmpty() }, { use[it] ?: 0f }, { if (it.isApp) names[it.app].orEmpty() else it.name }, { k -> apps[k]?.let { Icons.hue(it) } ?: 999f }, { if (it in CATEGORIES) t(Kinds.short(it)) else it })
-        val o = TidyWish(Store.int("tidyLevel"), TIDY_DO.filter { Store.on(it.id) }.map { it.way }, Store.str("tidyGather"), Store.on("tidyWidgets"), Store.on("tidyDock"), Store.on("tidyFirst"), Store.on("tidyFolders"), free)
+        val o = TidyWish(Store.int("tidyLevel"), TIDY_DO.filter { Store.on(it.id) }.map { it.way }, Store.str("tidyGather"), Store.on("tidyWidgets"), Store.on("tidyDock"), Store.on("tidyFirst"), Store.on("tidyFolders"), free, Store.int("tidyRows"))
         return now to { Tidy(g, facts, o).plan(now, dock) }
     }
     fun tidyWords(p: TidyPlan): String {

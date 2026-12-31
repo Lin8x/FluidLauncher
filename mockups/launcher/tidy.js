@@ -12,9 +12,9 @@
    * o: level 1 to 5, ways (what was picked, first counts most), gather (Automatic, Top, Bottom), keepWidgets, keepDock, keepFirst, folders (may make new ones).
    */
   function plan(pages, dock, x, o) {
-    const L = o.level, price = PRICE[L - 1], habit = HABIT[L - 1], cap = x.cols * x.rows, log = { joined: [], made: [] };
+    const L = o.level, price = PRICE[L - 1], habit = HABIT[L - 1], cap = x.cols * x.rows, few = o.rows > 0 && o.rows < x.rows, much = few ? x.cols * o.rows : cap, log = { joined: [], made: [] };
     const cats = (f) => { const n = {}; f.items.forEach((a) => { const c = x.cat(a.app); n[c] = (n[c] || 0) + 1; }); return n; }, mainCat = (f) => { const n = Object.entries(cats(f)).sort((a, b) => b[1] - a[1])[0]; return n ? [n[0], n[1] / f.items.length] : ["", 0]; };
-    let U = pages.flatMap((l, p) => l.slice().sort((a, b) => a.r - b.r || a.c - b.c).map((c, o) => { const it = c.it.k === "folder" ? { ...c.it, items: c.it.items.slice() } : { ...c.it }; return { it, p, o, w: c.w, h: c.h, c0: c.c, r0: c.r, k: it.k }; }));
+    let U = pages.flatMap((l, p) => l.slice().sort((a, b) => a.r - b.r || a.c - b.c).map((c, o) => { const it = c.it.k === "folder" ? { ...c.it, items: c.it.items.slice() } : { ...c.it }; return { it, p, home: p, o, w: c.w, h: c.h, c0: c.c, r0: c.r, k: it.k }; }));
     const D = dock.map((it) => ({ ...it })), group = (u) => u.k === "app" ? x.cat(u.it.app) : mainCat(u.it)[0], use = (u) => u.k === "app" ? x.use(u.it.app) : u.k === "folder" ? Math.max(0, ...u.it.items.map((a) => x.use(a.app))) * .9 : 0;
     const loose = () => U.filter((u) => u.k === "app"), fold = () => U.filter((u) => u.k === "folder"), W0 = o.ways, has = (k) => W0.includes(k), keys = W0.filter((k) => ["By type", "Most used", "By color", "A to Z"].includes(k)), sorts = !keys.length || keys[0] === "By type", only = W0.length === 1;
     const folders = has("Folders") || only && has("Calm first page") || has("Like now") && fold().length > 0;
@@ -39,9 +39,12 @@
 
     // 3. Which page. Near before far, and an app you use all the time needs a better reason to move.
     let n = Math.max(1, pages.length); const size = (u) => u.w * u.h, room = (p) => cap - U.filter((u) => u.p === p).reduce((a, u) => a + size(u), 0);
+    // The most rows of icons on a page. What is too much goes on to a page right after it.
+    const lastOf = (l) => l.sort((a, b) => size(b) - size(a) || a.o - b.o).pop();
+    if (few && L < 4) for (let p = 0; p < n; p++) { const l = U.filter((u) => u.p === p), more = []; while (!place(l, true)) more.unshift(lastOf(l)); if (more.length) { U.forEach((u) => { if (u.p > p) { u.p++; u.home++; } }); more.forEach((u) => { u.p = p + 1; }); n++; } }
     if (L === 3) {
       if (sorts) { const share = {}, G = {}; loose().forEach((u) => { const g = group(u); (share[g] = share[g] || {})[u.p] = (share[g][u.p] || 0) + 1; G[g] = (G[g] || 0) + 1; });
-        const go = loose().filter((u) => u.p > 0 || !o.keepFirst).map((u) => { const g = group(u), s = (p) => (share[g][p] || 0) / G[g]; let b = null; for (let q = 0; q < n; q++) if (q !== u.p) { const v = s(q) - s(u.p) - Math.abs(q - u.p) * price - use(u) * habit * (u.p ? .2 : 1); if (v > 0 && (!b || v > b.v)) b = { u, q, v }; } return b; }).filter(Boolean).sort((a, b) => b.v - a.v); go.forEach(({ u, q }) => { if (room(q) >= 1) { u.p = q; u.o += 500; } }); }
+        const go = loose().filter((u) => u.p > 0 || !o.keepFirst).map((u) => { const g = group(u), s = (p) => (share[g][p] || 0) / G[g]; let b = null; for (let q = 0; q < n; q++) if (q !== u.p) { const v = s(q) - s(u.p) - Math.abs(q - u.p) * price - use(u) * habit * (u.p ? .2 : 1); if (v > 0 && (!b || v > b.v)) b = { u, q, v }; } return b; }).filter(Boolean).sort((a, b) => b.v - a.v); go.forEach(({ u, q }) => { if (room(q) >= 1 && (!few || place(U.filter((v) => v.p === q).concat(u), true))) { u.p = q; u.o += 500; } }); }
     }
     function sorted(l) {
       const base = (u) => u.p * 5000 + u.o, by = (f) => l.slice().sort((a, b) => f(a) - f(b) || base(a) - base(b)); l = l.slice().sort((a, b) => base(a) - base(b));
@@ -55,14 +58,14 @@
       if (has("Folders") || has("Calm first page")) out.sort((a, b) => (a.k === "folder" ? 0 : 1) - (b.k === "folder" ? 0 : 1)); return out;
     }
     if (L >= 4) {
-      const first = o.keepFirst || L === 4 && !has("Calm first page") ? 1 : 0; let W = U.filter((u) => u.k === "widget" || u.p < first), rest = sorted(U.filter((u) => !W.includes(u)));
+      const first = o.keepFirst || L === 4 && !has("Calm first page") ? 1 : 0; if (few && first) { const l = U.filter((u) => u.p === 0); while (!place(l, true)) { const u = lastOf(l); u.p = 1; u.o -= 1000; } } let W = U.filter((u) => u.k === "widget" || u.p < first), rest = sorted(U.filter((u) => !W.includes(u)));
       if (has("Calm first page") && !first) { const k = x.cols, top = rest.filter((u) => u.k === "app").sort((a, b) => use(b) - use(a)).slice(0, k); top.forEach((u) => { u.p = 0; u.o = 0; }); W = W.concat(top); rest = rest.filter((u) => !top.includes(u)); }
       let p = has("Calm first page") ? 1 : first; const at = (q) => W.filter((u) => u.p === q); W.forEach((u) => { if (u.p >= first && u.k === "widget" && !o.keepWidgets && !has("Calm first page")) return; }); let left = cap - at(p).reduce((a, u) => a + size(u), 0);
-      rest.forEach((u, i) => { while (left < size(u)) { p++; left = cap - at(p).reduce((a, v) => a + size(v), 0); } u.p = p; u.o = 10 + i; left -= size(u); }); n = Math.max(n, p + 1);
+      let here = []; rest.forEach((u, i) => { u.o = 10 + i; while (left < size(u) || few && !place(at(p).concat(here, u), true)) { p++; here = []; left = cap - at(p).reduce((a, v) => a + size(v), 0); } u.p = p; here.push(u); left -= size(u); }); n = Math.max(n, p + 1);
     }
 
     // Nearly empty pages are joined with the one before.
-    if (L >= 3) for (let p = n - 1; p > 0; p--) { const l = U.filter((u) => u.p === p), s = l.reduce((a, u) => a + size(u), 0); if (!s || s > cap * .5 || o.keepWidgets && l.some((u) => u.k === "widget")) continue; for (let q = p - 1; q >= (o.keepFirst || has("Calm first page") || L === 4 ? 1 : 0); q--) if (room(q) >= s && place(U.filter((u) => u.p === q).concat(l), true)) { l.forEach((u) => { u.p = q; u.o += 1000; }); break; } }
+    if (L >= 3) for (let p = n - 1; p > 0; p--) { const l = U.filter((u) => u.p === p), s = l.reduce((a, u) => a + size(u), 0); if (!s || s > much * .5 || o.keepWidgets && l.some((u) => u.k === "widget")) continue; for (let q = p - 1; q >= (o.keepFirst || has("Calm first page") || L === 4 ? 1 : 0); q--) if (room(q) >= s && place(U.filter((u) => u.p === q).concat(l), true)) { l.forEach((u) => { u.p = q; u.o += 1000; }); break; } }
 
     // 4. Where on the page. At a light touch icons only trade places, and only when that brings similar ones together by more than the way costs.
     function settle(l, at) {
@@ -75,9 +78,9 @@
     }
     function place(l, test) {
       const used = new Set(), out = [], free = (c, r, w, h) => { if (c < 0 || r < 0 || c + w > x.cols || r + h > x.rows) return false; for (let j = r; j < r + h; j++) for (let i = c; i < c + w; i++) if (used.has(j * 100 + i)) return false; return true; }, put = (u, c, r) => { for (let j = r; j < r + u.h; j++) for (let i = c; i < c + u.w; i++) used.add(j * 100 + i); out.push({ it: u.it, c, r, w: u.w, h: u.h, fresh: u.fresh }); };
-      const big = l.filter((u) => size(u) > 1), low = o.gather === "Bottom" || o.gather === "Automatic" && has("Calm first page"), later = []; big.filter((u) => u.k === "widget").sort((a, b) => a.o - b.o).forEach((u) => { if ((o.keepWidgets || L < 3) && u.r0 != null && pages[u.p] && pages[u.p].some((c) => c.it.id === u.it.id) && free(u.c0, u.r0, u.w, u.h)) put(u, u.c0, u.r0); else later.push(u); });
+      const big = l.filter((u) => size(u) > 1), low = o.gather === "Bottom" || o.gather === "Automatic" && has("Calm first page"), later = []; big.filter((u) => u.k === "widget").sort((a, b) => a.o - b.o).forEach((u) => { if ((o.keepWidgets || L < 3) && u.r0 != null && u.p === u.home && free(u.c0, u.r0, u.w, u.h)) put(u, u.c0, u.r0); else later.push(u); });
       for (const u of later.concat(big.filter((u) => u.k !== "widget"))) { let ok = false; for (let r = 0; r < x.rows && !ok; r++) for (let c = 0; c < x.cols && !ok; c++) if (free(c, r, u.w, u.h)) { put(u, c, r); ok = true; } if (!ok) return null; }
-      const small = l.filter((u) => size(u) === 1), cells = []; for (let r = 0; r < x.rows; r++) for (let c = 0; c < x.cols; c++) if (free(c, r, 1, 1)) cells.push([c, r]); if (cells.length < small.length) return null; if (test) return out;
+      const small = l.filter((u) => size(u) === 1); let cells = []; for (let r = 0; r < x.rows; r++) for (let c = 0; c < x.cols; c++) if (free(c, r, 1, 1)) cells.push([c, r]); if (few && !(o.keepFirst && l.some((u) => u.p === 0))) { const rs = [...new Set(cells.map((c) => c[1]))], ok = low ? rs.slice(-o.rows) : rs.slice(0, o.rows); cells = cells.filter((c) => ok.includes(c[1])); } if (cells.length < small.length) return null; if (test) return out;
       let from = 0; if (low) { let r = x.rows - 1; while (r > 0 && cells.filter((c) => c[1] >= r).length < small.length) r--; from = cells.findIndex((c) => c[1] >= r); }
       settle(small, cells.slice(from, from + small.length)).forEach((u, i) => put(u, cells[from + i][0], cells[from + i][1])); return out;
     }
@@ -90,7 +93,7 @@
 
   // ---------- the page in Settings ----------
   const S = () => L.S; let last = null;
-  const opts = () => ({ level: S().tidyLevel, ways: S().tidyWays, gather: S().tidyGather, keepWidgets: S().tidyWidgets, keepDock: S().tidyDock, keepFirst: S().tidyFirst, folders: S().tidyFolders });
+  const opts = () => ({ level: S().tidyLevel, ways: S().tidyWays, gather: S().tidyGather, keepWidgets: S().tidyWidgets, keepDock: S().tidyDock, keepFirst: S().tidyFirst, folders: S().tidyFolders, rows: S().tidyRows });
   const hues = {}, hue = (id) => { if (hues[id] != null) return hues[id]; const c = ((a) => (a.art ? Art.ART[a.art] : Art.PAL[a.pal])[0])(Data.by[id]), v = parseInt(c.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return hues[id] = d < 30 ? 400 + mx : ((mx === r ? (g - b) / d + 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60) % 360; };
   function make() { const now = L.cells(), ids = L.visible().slice().sort((a, b) => a.used - b.used).map((a) => a.id), rank = Object.fromEntries(ids.map((id, i) => [id, i / Math.max(1, ids.length - 1)])); return { now, plan: plan(now, L.H.dock, { cols: L.G.cols, rows: L.G.rows, cat: (id) => Data.by[id].cat, use: (id) => rank[id] || 0, name: (it) => it.k === "folder" ? it.name : L.nameOf(it.app), hue }, opts()) }; }
   const few = (n, one, more) => `${n} ${n === 1 ? one : more}`;
@@ -116,6 +119,7 @@
     const lv = () => S().tidyLevel; b.classList.add("tdb");
     b.innerHTML = `<div class="tdv"><div class="tds sc"><div class="tdc"></div></div><div class="seg tdw"><button data-w="0">Now</button><button data-w="1" class="on">Tidied up</button></div></div>
       <div class="grp"><div class="row col"><div class="rh"><div class="rl"><span>How much to change</span></div><output></output></div><div class="tdl"><input type="range" id="td-l" min="1" max="5" step="1" value="${lv()}" aria-label="How much to change"><p aria-hidden="true"><span>A little</span><span>A lot</span></p></div><small class="tdh"></small></div></div>
+      <div class="grp"><div class="row col"><div class="rh"><div class="rl"><span>Most icon rows per page</span></div><output class="tdr"></output></div><div class="tdl"><input type="range" id="td-r" min="1" max="${L.G.rows}" step="1" value="${S().tidyRows || L.G.rows}" aria-label="Most icon rows per page"></div><small class="tdrh">The rest goes on to another page. Widgets and large folders don't count.</small></div></div>
       <h4 class="gh">What to do</h4><div class="grp">${DO.map(([k, t, h]) => `<label class="row"><div class="rl"><span>${t}</span>${h ? `<small>${h}</small>` : ""}</div><input type="checkbox" class="tck" data-y="${k}"></label>`).join("")}</div>
       <div class="grp"><button class="row nav" data-to="tidymore"><i class="tile">${L.gl("sliders-horizontal")}</i><div class="rl"><span>More options</span><small>App groups, and what stays where it is</small></div>${L.gl("chevron-right")}</button></div>
       <div class="tdg"><p role="status"></p><div class="btns">${L.R.tidied ? `<button data-back>Undo last tidy up</button>` : ""}<button class="go" data-go>Tidy up</button></div></div>`;
@@ -129,11 +133,12 @@
         e.style.width = w * cw + "px"; e.style.height = h * (it.k === "widget" ? ch : cw) + "px"; e.style.setProperty("--ic", cw * .82 + "px"); e.style.transform = `translate(${i * (M.w + 10) + 7 + c * cw}px,${7 + r * ch}px) scale(${hide ? .2 : 1})`; e.style.opacity = hide ? 0 : 1; if (e.style.transition === "none") { e.offsetWidth; e.style.transition = ""; } on.add(id); };
       now.forEach((l, i) => l.forEach((c) => { const q = pos[c.it.id]; if (q) return put(c.it.id, q[1].it, q[0], q[1].c, q[1].r, q[1].w, q[1].h); const f = pos[into[c.it.id]]; if (f) put(c.it.id, c.it, f[0], f[1].c, f[1].r, c.w, c.h, true); else put(c.it.id, c.it, i, c.c, c.r, c.w, c.h, true); }));
       p.pages.forEach((l, i) => l.forEach((c) => { if (!on.has(c.it.id)) put(c.it.id, c.it, i, c.c, c.r, c.w, c.h, !after); })); els.forEach((e, id) => { if (!on.has(id)) e.style.opacity = 0; });
-      const x = LEVELS[lv() - 1]; L.$("output", b).textContent = x[0]; L.$(".tdh", b).textContent = x[1]; L.$("#td-l", b).setAttribute("aria-valuetext", x[0]); L.$$("[data-y]", b).forEach((e) => e.checked = S().tidyWays.includes(e.dataset.y)); L.$$("[data-w]", b).forEach((e) => { e.classList.toggle("on", !!+e.dataset.w === after); e.setAttribute("aria-pressed", !!+e.dataset.w === after); });
+      const rn = S().tidyRows, rt = rn > 0 && rn < L.G.rows ? String(rn) : "As many as fit"; L.$(".tdr", b).textContent = rt; L.$("#td-r", b).setAttribute("aria-valuetext", rt); L.$(".tdrh", b).style.display = rt.length > 2 ? "none" : ""; const x = LEVELS[lv() - 1]; L.$("output", b).textContent = x[0]; L.$(".tdh", b).textContent = x[1]; L.$("#td-l", b).setAttribute("aria-valuetext", x[0]); L.$$("[data-y]", b).forEach((e) => e.checked = S().tidyWays.includes(e.dataset.y)); L.$$("[data-w]", b).forEach((e) => { e.classList.toggle("on", !!+e.dataset.w === after); e.setAttribute("aria-pressed", !!+e.dataset.w === after); });
       const t = words(p); L.$(".tdg p", b).textContent = t[0].toUpperCase() + t.slice(1); L.$("[data-go]", b).disabled = !(p.moved + p.swapped + p.made.length); first = false;
     }
     const again = () => { cur = make(); after = true; show(); }; b._again = again;
     L.$("#td-l", b).oninput = (e) => { L.set("tidyLevel", +e.target.value, true); again(); };
+    L.$("#td-r", b).oninput = (e) => { const v = +e.target.value; L.set("tidyRows", v < L.G.rows ? v : 0, true); again(); };
     b.onchange = (e) => { if (e.target.dataset.y) { pick(e.target.dataset.y); again(); } };
     b.onclick = (e) => { const q = (s) => e.target.closest(s), w = q("[data-w]"); if (w) { after = !!+w.dataset.w; return show(); } if (q("[data-go]")) return L.tidyUp(cur.plan); if (q("[data-back]")) return L.tidyBack(); base(e); };
     show(); requestAnimationFrame(show);

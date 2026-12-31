@@ -164,6 +164,7 @@ val SECTIONS: List<Sec> = listOf(
     )),
     Sec("tidy", "Tidy up", "wand-sparkles", hide = true, rows = listOf(
         N("tidyLevel", "How much to change", 3, 1, 5, "", "", "rough strong light tidy"),
+        N("tidyRows", "Most icon rows per page", 0, 0, 14, "", "0 uses as many as fit. Widgets and large folders don't count.", "max maximum limit rows tidy"),
     ) + TIDY_DO.map { T(it.id, it.label, false, it.help, "tidy sort order " + it.syn) } + Link("tidymore", "More options", "App groups, and what stays where it is", "sliders-horizontal")),
     Sec("tidymore", "More options", "sliders-horizontal", hide = true, rows = listOf(
         Link("groups", "App groups", "See which apps belong together, and move them.", "tag", "category sort type"),

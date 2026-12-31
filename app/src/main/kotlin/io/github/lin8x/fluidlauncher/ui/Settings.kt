@@ -103,7 +103,7 @@ private fun sum(id: String): String { val s = Store::str; val g = L.geo; return 
 } }
 
 /** The ready-made or saved style everything matches right now. */
-private val LOOSE = listOf("theme", "motion", "textSize", "newApps", "newWhere", "tidyLevel", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders") + TIDY_DO.map { it.id } + WALL_KEYS
+private val LOOSE = listOf("theme", "motion", "textSize", "newApps", "newWhere", "tidyLevel", "tidyRows", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders") + TIDY_DO.map { it.id } + WALL_KEYS
 fun styleName(): String? { val now = Store.set.filterKeys { it !in LOOSE }; fun same(m: Map<String, Any>, a: Map<String, Anim>) = m.filter { it.key !in LOOSE && DEFAULTS[it.key] != it.value } == now && a == Store.anim
     return Store.styles.firstOrNull { same(it.set, it.anim) }?.name ?: STYLES.firstOrNull { same(it.set, it.anim) }?.name }
 fun presetName(): String? = PRESETS.firstOrNull { it.speed == Store.int("speed") && it.bounce == Store.int("bounce") && it.size == Store.int("size") && it.anim == Store.anim }?.name

@@ -157,7 +157,7 @@
       X("Reset settings to defaults", "Keeps your pages, folders, widgets and hidden apps.", "rotate-ccw", () => L.ask("Reset all settings?", "Pages, folders and widgets stay. Looks, gestures and animations go back to how they came.", [["Reset settings", () => { assign(null); L.applyNow("all"); redraw(); L.toast("Settings reset"); }, "red"], ["Cancel"]]), "erase wipe defaults")] },
   ];
   const ROWS = SEC.flatMap((s) => s.rows.filter((r) => r.id).map((r) => (r.sec = s, r)));
-  const DEF = Object.fromEntries(ROWS.map((r) => [r.id, r.def])); Object.assign(DEF, { tidyLevel: 3, tidyWays: ["Like now"], anim: {}, styleId: "Signature" });
+  const DEF = Object.fromEntries(ROWS.map((r) => [r.id, r.def])); Object.assign(DEF, { tidyLevel: 3, tidyRows: 0, tidyWays: ["Like now"], anim: {}, styleId: "Signature" });
   const an = (o) => Object.fromEntries(Object.entries(o).map(([k, style]) => [k, { style }]));
   const STYLES = {
     "Signature": { note: "Glass dock, app groups on the last page, search on a swipe up. The default.", set: {} },
