@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const S = () => window.L ? L.S : Settings.S, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), DAY = 1440, canvas = (w, h) => { const c = document.createElement("canvas"); c.width = Math.max(1, w | 0); c.height = Math.max(1, h | 0); return c; };
-  const WHEN = { "With the theme": "Light in the light theme, dark in the dark one", "Sunrise and sunset": "Dark from sunset to sunrise where you are", "At your times": "You set the times on a bar", "Never": "Always the same one" };
+  const WHEN = { "With theme": "Together with the dark theme.", "At sunset": "Dark from sunset to sunrise.", "My times": "" };
   const FADE = { "At once": 0, "Over 10 minutes": 10, "Over 30 minutes": 30, "Over 2 hours": 120 }, SUN = [432, 1018];
   const hm = (m) => { m = (m + DAY) % DAY; return `${m / 60 | 0}:${String(m % 60 | 0).padStart(2, "0")}`; }, iso = (m) => hm(m).padStart(5, "0");
 
@@ -47,13 +47,12 @@
   }
 
   // ---------- what shows when ----------
-  const timed = () => ["Sunrise and sunset", "At your times"].includes(S().wallWhen);
-  let demo = null; const now = () => { if (demo != null) return demo; const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+  const timed = () => S().wallWhen !== "With theme";
+  const now = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+  /** Always two: the light one and the dark one. What is stored is a name and which version of it, or nothing for the matching set. */
   function slots() {
-    const s = S(); Art.own = [s.wA, s.wB, s.wC, s.wD]; const nm = (n) => n && (Art.WALLS[n] || media[n]) ? n : Art.WALLS[s.wallpaper] || media[s.wallpaper] ? s.wallpaper : "Alpenglow";
-    if (s.wallWhen === "Never") return [{ k: "one", name: nm(""), dark: s.wallOne === "Dark", label: "All the time" }];
-    if (s.wallWhen === "At your times") return s.wallParts.map((p, i, a) => ({ k: i, name: nm(p.w), dark: p.d, from: p.at, to: a[(i + 1) % a.length].at, label: `${hm(p.at)} to ${hm(a[(i + 1) % a.length].at)}` }));
-    const at = s.wallWhen === "Sunrise and sunset"; return [{ k: "wallL", name: nm(s.wallL), dark: false, label: "Light", from: at ? SUN[0] : null, to: SUN[1] }, { k: "wallD", name: nm(s.wallD), dark: true, label: "Dark", from: at ? SUN[1] : null, to: SUN[0] }];
+    const s = S(); Art.own = [s.wA, s.wB, s.wC, s.wD]; const own = s.wallWhen === "My times", t = own ? [s.wallFrom, s.wallTo] : timed() ? SUN : [null, null];
+    return ["wallL", "wallD"].map((k, i) => { const [n, v] = String(s[k] || "").split("|"), ok = Art.WALLS[n] || media[n]; return { k, name: ok ? n : Art.WALLS[s.wallpaper] || media[s.wallpaper] ? s.wallpaper : "Alpenglow", dark: ok && v ? v === "D" : !!i, night: !!i, from: t[i], to: t[1 - i] }; });
   }
   const inn = (x, m) => x.from == null || x.from === x.to || (x.from < x.to ? m >= x.from && m < x.to : m >= x.from || m < x.to);
   /** The slot that shows, the one before it, and how far the change is (1 is done). */
@@ -61,10 +60,10 @@
     const l = slots(); if (!timed()) return { i: l.length > 1 && dark() ? 1 : 0, l, mix: 1 }; const i = Math.max(0, l.findIndex((x) => inn(x, m))), len = ((l[i].to - l[i].from + DAY) % DAY) || DAY, f = Math.min(FADE[S().wallFade], len);
     return { i, l, was: (i + l.length - 1) % l.length, mix: l.length > 1 && f ? clamp(((m - l[i].from + DAY) % DAY) / f, 0, 1) : 1 };
   }
-  function dark() { const s = S(); return s.theme === "Dark" || s.theme === "True black" || s.theme === "System" && (timed() && s.wallTheme ? (() => { const m = now(), x = slots().find((q) => inn(q, m)); return !!(x && x.dark); })() : matchMedia("(prefers-color-scheme: dark)").matches); }
+  function dark() { const s = S(); return s.theme === "Dark" || s.theme === "True black" || s.theme === "System" && (timed() && s.wallTheme ? (() => { const m = now(), x = slots().find((q) => inn(q, m)); return !!(x && x.night); })() : matchMedia("(prefers-color-scheme: dark)").matches); }
   const isMoving = (x) => { const w = S().wallMove, m = media[x.name]; return w === "Off" ? false : m ? m.kind === "video" : w === "All of them" ? !Art.STILL.includes(x.name) : Art.MOVING.includes(x.name); };
   /** One photo for both light and dark gets darker at night. */
-  const dims = (x) => x.dark && media[x.name] && S().wallDark && (S().wallWhen === "Never" || slots().some((y) => !y.dark && y.name === x.name));
+  const dims = (x) => x.night && media[x.name] && S().wallDark && slots()[0].name === x.name;
   function draw(c, W, H, x, t) {
     const m = media[x.name]; if (m) place(c, W, H, m, t); else Art.WALLS[x.name](c, W, H, x.dark, isMoving(x) || Art.MOVING.includes(x.name) ? t || (Art.MOVING.includes(x.name) ? 4 : 0) : 0);
     if (dims(x)) { c.fillStyle = "rgba(5,8,28,.45)"; c.fillRect(0, 0, W, H); }
@@ -85,112 +84,95 @@
   function over() { const d = window.Motion ? 700 * Motion.slow : 700, p = (performance.now() - fadeAt) / d; if (p >= 1) { before = null; return; } const c = cv.getContext("2d"); c.globalAlpha = 1 - p * p * (3 - 2 * p); c.drawImage(before, 0, 0, cv.width, cv.height); c.globalAlpha = 1; }
   let last = 0; function loop(n) {
     requestAnimationFrame(loop); if (!cv || document.hidden || !window.L) return; const dt = Math.min(.1, (n - last) / 1000); if (n - last < 30) return; last = n;
-    const s = S(), a = active(), l = a.mix < 1 ? [a.l[a.i], a.l[a.was]] : [a.l[a.i]], home = !L.R.apps.length && !L.R.locked || demo != null, rest = { "Never": 1e9, "After 10 seconds": 1e4, "After 30 seconds": 3e4, "After 2 minutes": 12e4 }[s.wallRest], go = home && l.some(isMoving) && !(s.wallSave && Walls.low) && (demo != null || n - seen < rest);
+    const s = S(), a = active(), l = a.mix < 1 ? [a.l[a.i], a.l[a.was]] : [a.l[a.i]], home = !L.R.apps.length && !L.R.locked, rest = { "Never": 1e9, "After 10 seconds": 1e4, "After 30 seconds": 3e4, "After 2 minutes": 12e4 }[s.wallRest], go = home && l.some(isMoving) && !(s.wallSave && Walls.low) && n - seen < rest;
     amt += ((go ? 1 : 0) - amt) * Math.min(1, dt * 2.5); const runs = amt > .02 && home && l.some(isMoving); T += runs ? dt * amt * (media[l[0].name] ? 1 : s.wallSpeed / 100) : 0;
     Object.values(media).forEach((m) => { if (!m.el) return; const on = runs && l.some((x) => x.name === m.name) || pageOf === m.name; if (on) { m.el.playbackRate = m.speed / 100; if (m.el.currentTime < m.from - .1 || m.el.currentTime >= m.to - .05) { if (m.once && pageOf !== m.name) return m.el.pause(); m.el.currentTime = m.from; } if (m.el.paused) m.el.play().catch(() => {}); } else if (!m.el.paused) m.el.pause(); });
-    if (demo == null && timed() && stamp() !== key) L.applyNow("wallpaper"); if (runs || before || demo != null) { if (runs || before) { paint(); if (before) over(); if (++frames % 6 === 0) Art.soften(cv, bl); } }
+    if (timed() && stamp() !== key) L.applyNow("wallpaper"); if (runs || before) { paint(); if (before) over(); if (++frames % 6 === 0) Art.soften(cv, bl); }
   }
   requestAnimationFrame(loop); addEventListener("pointerdown", poke, true); addEventListener("wheel", poke, true);
 
-  // ---------- a whole day in a few seconds ----------
-  let dayT = 0; function stopDay() { cancelAnimationFrame(dayT); if (demo == null) return; demo = null; const e = L.$(".wday", L.dev); if (e) e.remove(); L.applyNow("wallpaper"); }
-  function day() {
-    stopDay(); L.closeAll(); const e = L.h(`<button class="wday" aria-label="Stop"><b></b><i><u></u></i><span>Tap to stop</span></button>`); L.dev.append(e); e.onclick = stopDay; const t0 = performance.now(), len = 14000 * Motion.slow; let k = "";
-    const f = () => { const p = (performance.now() - t0) / len; if (p >= 1) return stopDay(); demo = (300 + p * DAY) % DAY; L.$("b", e).textContent = hm(Math.floor(demo / 5) * 5); L.$("u", e).style.width = p * 100 + "%"; const q = stamp(); if (q !== k) { k = q; const d = L.dev.classList.contains("dark"); if (dark() !== d) L.applyNow("theme"); else L.applyNow("wallpaper"); } dayT = requestAnimationFrame(f); }; f();
-  }
-
-  // ---------- the page in Settings ----------
-  let sel = "all", pageOf = "", edit = "", orient = "up"; const thumbs = {};
+  // ---------- choosing one ----------
+  // The page shows two pictures. Tap one, choose another, see it on the whole screen, done.
+  let slot = 1, pageOf = "", open = null; const thumbs = {}, SIDE = ["Light", "Dark"], KEY = ["wallL", "wallD"], KEYS = ["wallpaper", "wallL", "wallD", "wallWhen", "wallFrom", "wallTo"];
   const thumb = (n, how) => media[n] ? (media[n]._t = media[n]._t && media[n]._tv === rev ? media[n]._t : (media[n]._tv = rev, (() => { const c = canvas(110, 200), m = media[n], f = m.fit.up; m.fit.up = FIT(); place(c.getContext("2d"), 110, 200, m, 1); m.fit.up = f; return c.toDataURL("image/jpeg", .85); })())) : n === "Your colors" ? Art.thumb(n, how) : thumbs[n + how] = thumbs[n + how] || Art.thumb(n, how);
-  const put = (k, v) => { const s = S(); if (k === "at") { const p = s.wallParts.map((x) => ({ ...x })); p[v[0]] = { ...p[v[0]], ...v[1] }; s.wallParts = p; } else s[k] = v; Settings.save(); L.applyNow("wallpaper"); };
-  function choose(n) {
-    const s = S(), l = slots(), one = l[sel] && l.length > 1 ? l[sel] : null, was = JSON.stringify([s.wallpaper, s.wallL, s.wallD, s.wallParts]), wm = s.wallMove;
-    if (!one) { s.wallpaper = n; s.wallL = s.wallD = ""; if (s.wallWhen === "At your times") s.wallParts = s.wallParts.map((p) => ({ ...p, w: "" })); } else if (typeof one.k === "number") put("at", [one.k, { w: n }]); else s[one.k] = n;
+  const put = (o) => { Object.assign(S(), o); Settings.save(); L.applyNow("wallpaper"); };
+  const moves = (n) => Art.MOVING.includes(n) || media[n] && media[n].kind === "video";
+  const hold = () => { const s = S(); return JSON.stringify(KEYS.map((k) => s[k])); }, back = (was) => { JSON.parse(was).forEach((v, i) => S()[KEYS[i]] = v); Settings.save(); L.applyNow("theme"); Settings.redraw(); };
+  function choose(n, at, how) {
+    const s = S(), v = n + (how ? "|D" : "|L"), was = hold(); if (at === "pair") Object.assign(s, { wallpaper: n, wallL: "", wallD: "" }); else if (at === "both") Object.assign(s, { wallL: v, wallD: v }); else s[KEY[at]] = v;
     // A moving one that stands still would look broken.
-    if ((Art.MOVING.includes(n) || media[n] && media[n].kind === "video") && s.wallMove === "Off") { s.wallMove = "Only moving ones"; L.toast("Movement is on again"); } Settings.save(); L.applyNow("wallpaper"); return was !== JSON.stringify([s.wallpaper, s.wallL, s.wallD, s.wallParts]) || wm !== s.wallMove;
+    if (moves(n) && s.wallMove === "Off") s.wallMove = "Only moving ones"; Settings.save(); L.applyNow("wallpaper"); return was;
   }
-  const sum = () => { const l = slots(), n = [...new Set(l.map((x) => x.name))]; return `${n.slice(0, 2).join(" and ")}${n.length > 2 ? ` and ${n.length - 2} more` : ""}. ${S().wallWhen === "Never" ? "Always the same" : S().wallWhen === "At your times" ? `${l.length} parts of the day` : S().wallWhen}.`; };
-  const sun = (x) => L.gl(x.dark ? "moon" : "sun");
-  function bar(l, own) {
-    const seg = (x, i) => { const p = (a, b) => `<button class="wsg ${sel === i ? "on" : ""}" data-s="${i}" style="left:${a / DAY * 100}%;width:${(b - a) / DAY * 100}%;background-image:url(${thumb(x.name, x.dark ? 1 : 0)})" aria-label="${x.label}, ${L.esc(x.name)}">${(b - a) > 100 ? sun(x) : ""}</button>`; return x.from === x.to ? p(0, DAY) : x.from < x.to ? p(x.from, x.to) : p(x.from, DAY) + (x.to ? p(0, x.to) : ""); };
-    return `<div class="wtl"><div class="wbr">${l.map(seg).join("")}</div>${own && l.length > 1 ? l.map((x, i, q) => `<i class="whd ${i && x.from - q[i - 1].from < 150 ? "sm" : ""}" tabindex="0" role="slider" data-h="${i}" aria-label="${x.dark ? "Dark" : "Light"} part starts" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="${x.from}" aria-valuetext="${hm(x.from)}" style="left:${x.from / DAY * 100}%"><b>${hm(x.from)}</b></i>`).join("") : ""}<u class="wnw" style="left:${now() / DAY * 100}%" title="Now"></u></div><div class="wtk" aria-hidden="true">${["0", "6", "12", "18", "24"].map((x) => `<span>${x}</span>`).join("")}</div>`;
-  }
+  const sun = (d) => L.gl(d ? "moon" : "sun"), sum = () => [...new Set(slots().map((x) => x.name))].join(" and ");
+  const bar = () => { const { wallFrom: a, wallTo: b } = S(), l = slots(), p = (d, x, y) => `<i class="wsg" style="left:${x / DAY * 100}%;width:${(y - x) / DAY * 100}%;background-image:url(${thumb(l[d].name, l[d].dark ? 1 : 0)})">${y - x > 100 ? sun(d) : ""}</i>`; return a < b ? p(1, 0, a) + p(0, a, b) + p(1, b, DAY) : p(0, 0, b) + p(1, b, a) + p(0, a, DAY); };
+  const live = (cs, f) => { const t0 = performance.now(); f(0); let n = 0; const g = (q) => { if (!cs.isConnected) return; if (++n % 2 && !document.hidden) f((q - t0) / 1000 * S().wallSpeed / 100); requestAnimationFrame(g); }; requestAnimationFrame(g); };
+
   function page(b, d, rows, rowHtml, wire) {
-    const s = S(), l = slots(), many = l.length > 1, own = s.wallWhen === "At your times"; if (!many) sel = 0; else if (sel !== "all" && !l[sel]) sel = "all"; const on = active().i, x = sel === "all" || !many ? null : l[sel], how = x ? x.dark ? 1 : 0 : many ? "both" : l[0].dark ? 1 : 0, cur = x ? [x.name] : l.map((y) => y.name), all = cur.every((n) => n === cur[0]), R = (...k) => rows.filter((r) => k.includes(r.id)).map((r) => rowHtml(r)).join("");
-    const tile = (n) => { const m = media[n]; return `<button data-w="${L.esc(n)}" aria-pressed="${all && cur[0] === n}" class="${all && cur[0] === n ? "on" : ""}"><i style="background-image:url(${thumb(n, how)})">${Art.MOVING.includes(n) || m && m.kind === "video" ? `<em>${L.gl(m ? "video" : "play")}</em>` : ""}</i><span>${L.esc(n)}</span></button>`; };
-    const pics = Object.keys(Art.WALLS), mine = Object.keys(media), pm = [...new Set(cur)].filter((n) => media[n]), ar = L.G.W / L.G.H, fh = ar > 1 ? 104 : 172, fw = Math.min(190, fh * ar);
-    b.innerHTML = `<div class="grp wtop"><div class="wfs">${l.map((y, i) => `<button class="wf ${sel === i && many ? "on" : ""}" data-s="${i}" aria-pressed="${sel === i && many}"><canvas width="${fw * 2 | 0}" height="${fh * 2 | 0}" style="width:${fw}px;height:${fh}px"></canvas><b>${sun(y)}${y.label}</b><small>${i === on ? "Showing now" : y.from != null && !own ? `From ${hm(y.from)}` : "&nbsp;"}</small></button>`).join("")}</div>
-      ${timed() ? bar(l, own) : ""}
-      ${own && x ? `<div class="wpt"><label>From<input type="time" step="300" data-t="0" value="${iso(x.from)}"></label><label>To<input type="time" step="300" data-t="1" value="${iso(x.to)}"></label><div class="seg"><button data-v="0" class="${x.dark ? "" : "on"}">Light</button><button data-v="1" class="${x.dark ? "on" : ""}">Dark</button></div></div>` : ""}
-      ${own ? `<div class="btns"><button data-add ${l.length >= 8 ? "disabled" : ""}>${x ? "Split this part" : "Add a part"}</button>${x && l.length > 2 ? `<button data-rm>Remove it</button>` : ""}</div>` : ""}
-      ${own && !x ? `<p class="mut wnt">Drag the handles to change the times. Tap a part to give it its own background.</p>` : ""}
-      ${s.wallWhen === "Never" ? `<div class="wpt"><div class="seg"><button data-one="Light" class="${s.wallOne === "Light" ? "on" : ""}">Light version</button><button data-one="Dark" class="${s.wallOne === "Dark" ? "on" : ""}">Dark version</button></div></div>` : ""}
-      ${timed() ? `<button class="row act wdy" data-day><i class="tile">${L.gl("play")}</i><div class="rl"><span>See a whole day</span><small>Runs through 24 hours on your home screen</small></div></button>` : ""}
-      <label class="row wwh"><div class="rl"><span>Changes</span><small>${WHEN[s.wallWhen]}</small></div><select data-when aria-label="When the background changes">${Object.keys(WHEN).map((k) => `<option ${k === s.wallWhen ? "selected" : ""}>${k}</option>`).join("")}</select></label>${timed() ? R("wallFade", "wallTheme") : ""}</div>
-      ${many ? `<h4 class="gh">Choose a background for</h4><div class="grp"><div class="wpt"><div class="seg ${own ? "wrap" : ""} wfr"><button data-s="all" class="${sel === "all" ? "on" : ""}">${own ? "The whole day" : "Both"}</button>${l.map((y, i) => `<button data-s="${i}" class="${sel === i ? "on" : ""}">${own ? sun(y) + hm(y.from) : y.label}</button>`).join("")}</div></div></div>` : ""}
-      <h4 class="gh">Your photos and videos</h4><div class="grp"><div class="row col"><div class="walls wls"><label><i class="pho">${L.gl("image")}</i><span>Add a photo</span><input type="file" accept="image/*" data-f></label><label><i class="pho">${L.gl("video")}</i><span>Add a video</span><input type="file" accept="video/*" data-f></label>${mine.map(tile).join("")}</div>
-        ${!x && many && pm.length && all ? `<small>${s.wallDark ? "It gets darker at night. " : ""}For a different one at night, choose ${own ? "a part of the day" : "Dark"} above first.</small>` : ""}</div>${pm.map((n) => `<button class="row nav" data-fit="${L.esc(n)}"><i class="tile">${L.gl("sliders-horizontal")}</i><div class="rl"><span>Fit ${L.esc(n)}</span><small>${media[n].kind === "video" ? "Position, zoom, start and end, speed" : "Position, zoom, turn, edges"}</small></div>${L.gl("chevron-right")}</button>`).join("")}</div>
-      <h4 class="gh">Light and dark in one</h4><div class="grp"><div class="row col"><div class="walls wls">${pics.filter((n) => !Art.MOVING.includes(n)).map(tile).join("")}</div></div>${cur.includes("Your colors") ? R("wA", "wB", "wC", "wD") : ""}</div>
-      <h4 class="gh">Moving</h4><div class="grp"><div class="row col"><div class="walls wls">${Art.MOVING.map(tile).join("")}</div></div>${R("wallMove", "wallSpeed", "wallRest", "wallSave")}</div>
-      <h4 class="gh">Look</h4><div class="grp">${R("wallDark", "wallBlur", "wallDim", "wallSat")}</div>
-      <h4 class="gh">On the phone</h4><div class="grp">${R("phoneWall", "wallLive")}</div>`;
-    wire(b, rows); const base = b.onclick, cs = L.$$(".wf canvas", b), re = () => Settings.redraw();
-    const show = (t) => cs.forEach((c, i) => { const y = slots()[i]; if (y) draw(c.getContext("2d"), c.width, c.height, y, t); }); show(0); pageOf = "";
-    if (l.some(isMoving)) { let n = 0; const t0 = performance.now(), f = (q) => { if (!cs[0].isConnected) return; if (++n % 2 === 0 && !document.hidden) show((q - t0) / 1000 * S().wallSpeed / 100); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+    const s = S(), l = slots(), on = active().i, own = s.wallWhen === "My times", ar = L.G.W / L.G.H, fw = Math.min(ar > 1 ? 230 : 160, (Math.min(b.clientWidth || 340, 680) - 32 - 44) / 2), fh = Math.min(fw / ar, 300), pair = !s.wallL && !s.wallD;
+    b.innerHTML = `<div class="wtwo">${l.map((x, i) => `<button data-s="${i}" aria-label="Change the ${SIDE[i].toLowerCase()} background, now ${L.esc(x.name)}"><canvas width="${fw * 2 | 0}" height="${fh * 2 | 0}" style="width:${fw}px;height:${fh}px"></canvas><b>${sun(i)}${SIDE[i]}</b><span>Change</span></button>`).join("")}</div>
+      <h4 class="gh">Switch to dark</h4><div class="grp"><div class="row col"><div class="seg">${Object.keys(WHEN).map((k) => `<button data-when="${k}" class="${k === s.wallWhen ? "on" : ""}" aria-pressed="${k === s.wallWhen}">${k}</button>`).join("")}</div>
+        ${own ? `<div class="wtl"><div class="wbr">${bar()}</div>${["wallFrom", "wallTo"].map((k, i) => `<i class="whd" tabindex="0" role="slider" data-h="${k}" aria-label="${i ? "Dark" : "Light"} starts" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="${s[k]}" aria-valuetext="${hm(s[k])}" style="left:${s[k] / DAY * 100}%"><b>${hm(s[k])}</b></i>`).join("")}</div>
+        <div class="wft2"><span>Light from</span><input type="time" step="300" data-t="wallFrom" value="${iso(s.wallFrom)}" aria-label="Light from"><span>to</span><input type="time" step="300" data-t="wallTo" value="${iso(s.wallTo)}" aria-label="Light until"></div>` : `<small>${WHEN[s.wallWhen]}</small>`}</div></div>
+      <h4 class="gh">Matching sets</h4><div class="grp"><div class="row col"><div class="walls wls">${Object.keys(Art.WALLS).filter((n) => n !== "Your colors").map((n) => `<button data-p="${n}" aria-pressed="${pair && s.wallpaper === n}" class="${pair && s.wallpaper === n ? "on" : ""}"><i style="background-image:url(${thumb(n, "both")})">${moves(n) ? `<em>${L.gl("play")}</em>` : ""}</i><span>${n}</span></button>`).join("")}</div></div></div>
+      <div class="grp"><button class="row nav" data-to="wallmore"><i class="tile">${L.gl("sliders-horizontal")}</i><div class="rl"><span>More options</span><small>Movement, blur, lock screen</small></div>${L.gl("chevron-right")}</button></div>`;
+    wire(b, rows); const base = b.onclick, cs = L.$$(".wtwo canvas", b), show = (t) => cs.forEach((c, i) => draw(c.getContext("2d"), c.width, c.height, slots()[i], t)); if (l.some(isMoving)) live(cs[0], show); else show(0);
     b.onclick = (e) => {
-      const g = (q) => { const r = e.target.closest(`[data-${q}]`); return r && b.contains(r) ? r.dataset[q] : null; }; let v;
-      if ((v = g("w")) != null) { choose(v); return re(); } if ((v = g("fit")) != null) { edit = v; orient = side(L.G.W, L.G.H); return Settings.go("wallfit"); }
-      if (g("day") != null) return day(); if ((v = g("one")) != null) { put("wallOne", v); return re(); } if ((v = g("v")) != null) { put("at", [sel, { d: v === "1" }]); L.applyNow("theme"); return re(); }
-      if (g("add") != null) { const p = S().wallParts, i = x ? sel : l.map((y, j) => [((y.to - y.from + DAY) % DAY) || DAY, j]).sort((a, c) => c[0] - a[0])[0][1], len = ((l[i].to - l[i].from + DAY) % DAY) || DAY; if (len < 60) return L.toast("This part is too short to split."); const at = Math.round((l[i].from + len / 2) / 15) * 15 % DAY, w = { at, w: p[i].w, d: at >= 1140 || at < 420 }; const n = [...p, w].sort((a, c) => a.at - c.at); put("wallParts", n); sel = n.indexOf(w); return re(); }
-      if (g("rm") != null) { const old = S().wallParts; put("wallParts", old.filter((_, i) => i !== sel)); sel = "all"; re(); return L.toast("Part removed", () => { put("wallParts", old); re(); }); }
-      if ((v = g("s")) != null) { sel = v === "all" || !many ? "all" : +v === sel && !e.target.closest(".seg") ? "all" : +v; return re(); } base(e);
+      const g = (q) => { const r = e.target.closest(`[data-${q}]`); return r && b.contains(r) ? r.dataset[q] : null; }; let v; if ((v = g("s")) != null) { slot = +v; return Settings.go("wallpick"); }
+      if ((v = g("when")) != null) { put({ wallWhen: v }); L.applyNow("theme"); return Settings.redraw(); }
+      if ((v = g("p")) != null) { const was = choose(v, "pair"); Settings.redraw(); return L.toast(`${v}, light and dark`, () => back(was)); } base(e);
     };
-    L.$("[data-when]", b).onchange = (e) => { sel = "all"; put("wallWhen", e.target.value); L.applyNow("theme"); re(); };
-    L.$$("[data-f]", b).forEach((i) => i.onchange = () => i.files[0] && load(i.files[0], (n) => { rev++; choose(n); re(); }));
-    L.$$("[data-t]", b).forEach((i) => { i.onkeydown = (e) => e.stopPropagation(); i.onchange = () => { const [h, m] = i.value.split(":").map(Number); if (isNaN(h)) return; const k = +i.dataset.t ? (sel + 1) % l.length : sel; if (!move(k, h * 60 + m)) L.toast("That would cover the part next to it."); re(); }; });
-    // A handle stops a quarter of an hour before the next one.
-    const move = (k, at) => { const p = S().wallParts, n = p.length, lo = p[(k + n - 1) % n].at, span = n === 1 ? DAY : ((p[(k + 1) % n].at - lo + DAY) % DAY) || DAY, off = (at - lo + DAY) % DAY; if (off < 15 || off > span - 15) return false; const c = p.map((q, i) => i === k ? { ...q, at: at % DAY } : q), me = c[k], was = sel === "all" ? null : c[sel]; c.sort((a, z) => a.at - z.at); put("wallParts", c); if (was) sel = c.indexOf(was); return c.indexOf(me) + 1; };
-    const tl = L.$(".wtl", b); L.$$(".whd", b).forEach((h) => {
-      let k = +h.dataset.h; const part = () => { const p = slots(), q = p[k]; h.style.left = q.from / DAY * 100 + "%"; L.$("b", h).textContent = hm(q.from); const z = L.h(`<div>${bar(p, false)}</div>`); L.$(".wbr", tl).innerHTML = L.$(".wbr", z).innerHTML; L.$$(".wf b", b).forEach((e2, i) => p[i] && (e2.innerHTML = sun(p[i]) + p[i].label)); };
-      h.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId); h.classList.add("on"); h.onpointermove = (m) => { const r = tl.getBoundingClientRect(), at = clamp(Math.round((m.clientX - r.left) / r.width * DAY / 15) * 15, 0, DAY - 15), i = move(k, at); if (i) { k = i - 1; part(); } }; h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; re(); }; };
-      h.onkeydown = (e) => { const q = { ArrowLeft: -15, ArrowRight: 15 }[e.key]; if (!q) return; e.preventDefault(); e.stopPropagation(); const i = move(k, (slots()[k].from + q + DAY) % DAY); if (i) { k = i - 1; re(); const n = L.$(`.whd[data-h="${k}"]`, L.dev); if (n) n.focus(); } };
+    // Each part of the day keeps at least half an hour.
+    const move = (k, at) => { const o = S()[k === "wallFrom" ? "wallTo" : "wallFrom"], gap = (at - o + DAY) % DAY; if (gap < 30 || gap > DAY - 30) return false; put({ [k]: at }); L.$(".wbr", b).innerHTML = bar(); const h = L.$(`[data-h="${k}"]`, b); h.style.left = at / DAY * 100 + "%"; L.$("b", h).textContent = hm(at); h.setAttribute("aria-valuenow", at); h.setAttribute("aria-valuetext", hm(at)); L.$(`[data-t="${k}"]`, b).value = iso(at); return true; };
+    L.$$("[data-t]", b).forEach((i) => { i.onkeydown = (e) => e.stopPropagation(); i.onchange = () => { const [h, m] = i.value.split(":").map(Number); if (isNaN(h) || !move(i.dataset.t, h * 60 + m)) { i.value = iso(S()[i.dataset.t]); L.toast("Light and dark need at least half an hour each"); } }; });
+    L.$$(".whd", b).forEach((h) => { const k = h.dataset.h;
+      h.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId); h.classList.add("on"); h.onpointermove = (m) => { const r = L.$(".wtl", b).getBoundingClientRect(); move(k, clamp(Math.round((m.clientX - r.left) / r.width * DAY / 15) * 15, 0, DAY - 15)); }; h.onpointerup = h.onpointercancel = () => { h.onpointermove = null; h.classList.remove("on"); }; };
+      h.onkeydown = (e) => { const q = { ArrowLeft: -15, ArrowRight: 15 }[e.key]; if (!q) return; e.preventDefault(); e.stopPropagation(); move(k, (S()[k] + q + DAY) % DAY); };
     });
   }
 
-  // ---------- fitting a photo or video ----------
-  function fitPage(b) {
-    const m = media[edit]; if (!m) return Settings.back(); pageOf = m.kind === "video" ? m.name : ""; const f = m.fit[orient], big = Math.max(L.G.W, L.G.H), small = Math.min(L.G.W, L.G.H), ow = orient === "up" ? small : big, oh = orient === "up" ? big : small, room = Math.min(L.G.W - 48, 640), z = Math.min(room / ow, Math.max(190, Math.min(360, L.G.H * .42)) / oh), w = ow * z, h = oh * z, seg = (k, l, v) => `<div class="seg">${l.map((o) => `<button data-${k}="${o}" class="${o === v ? "on" : ""}" aria-pressed="${o === v}">${o}</button>`).join("")}</div>`, sec = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
-    b.innerHTML = `<div class="wfe"><canvas width="${w * 2 | 0}" height="${h * 2 | 0}" style="width:${w}px;height:${h}px" tabindex="0" role="img" aria-label="${L.esc(m.name)}. Drag to move, pinch to zoom."></canvas><p class="mut">Drag to move it. Pinch or scroll to zoom.</p></div>
-      <div class="grp"><div class="row col">${seg("o", ["Upright", "Sideways"], orient === "up" ? "Upright" : "Sideways")}<small>Each way of holding the phone keeps its own fit.</small></div></div>
-      <h4 class="gh">Fit</h4><div class="grp"><div class="row col">${seg("m", ["Fill the screen", "Whole picture", "Stretch"], f.mode)}</div>
-        <div class="row col"><div class="rh"><div class="rl"><span>Zoom</span></div><output>${f.zoom}%</output></div><input type="range" min="50" max="400" value="${f.zoom}" data-z aria-label="Zoom"></div>
-        ${f.mode === "Whole picture" || f.zoom < 100 ? `<div class="row col"><div class="rl"><span>Around it</span></div>${seg("e", ["Blurred", "Its color", "Black"], f.edge)}</div>` : ""}
-        <div class="btns wft"><button data-b="turn">Turn</button><button data-b="flip">Mirror</button><button data-b="mid">Start over</button></div></div>
-      ${m.kind === "video" ? `<h4 class="gh">Video</h4><div class="grp"><div class="row col"><div class="rh"><div class="rl"><span>Part to play</span></div><output>${sec(m.from)} to ${sec(m.to)}</output></div><div class="wtr"><div class="wst"></div><i style="left:${m.from / m.dur * 100}%;right:${100 - m.to / m.dur * 100}%"></i><input type="range" min="0" max="${m.dur}" step=".1" value="${m.from}" data-a aria-label="Start"><input type="range" min="0" max="${m.dur}" step=".1" value="${m.to}" data-c aria-label="End"></div></div>
-        <div class="row col"><div class="rl"><span>Plays</span></div>${seg("p", ["Over and over", "Once, then rests"], m.once ? "Once, then rests" : "Over and over")}<small>${m.once ? "It plays again each time you come back to the home screen." : "Rests by itself when you leave the phone alone. Change that under Moving."}</small></div>
-        <div class="row col"><div class="rh"><div class="rl"><span>Speed</span></div><output>${m.speed}%</output></div><input type="range" min="25" max="200" step="5" value="${m.speed}" data-sp aria-label="Speed"></div>
-        <div class="row"><div class="rl"><span>Sound</span><small>A background never makes sound or stops your music.</small></div></div></div>` : ""}
-      ${m.sample ? "" : `<div class="btns wdl"><button data-del>Delete ${L.esc(m.name)}</button></div>`}`;
-    const c = L.$("canvas", b), g = c.getContext("2d"), t0 = performance.now(); const dr = () => place(g, c.width, c.height, { ...m, fit: { up: f, side: f } }, (performance.now() - t0) / 1000), live = () => { if (!c.isConnected) { if (pageOf === m.name) pageOf = ""; return; } dr(); if (m.kind === "video") requestAnimationFrame(live); }; dr(); m.kind === "video" && requestAnimationFrame(live);
-    if (m.kind === "video") { const st = L.$(".wst", b); for (let i = 0; i < 7; i++) { const q = canvas(96, 72); if (!m.el) { q.getContext("2d").drawImage(m.at(m.dur * i / 7), 0, 0, m.w, m.h, 0, 0, 96, 72); } else q.getContext("2d").drawImage(m.el, 0, 0, 96, 72); st.append(q); } }
-    const ch = (redo) => { rev++; f._own = true; L.applyNow("wallpaper"); if (redo) Settings.redraw(); else dr(); }, zoom = (v) => { f.zoom = clamp(Math.round(v), 50, 400); L.$("[data-z]", b).value = f.zoom; L.$("[data-z]", b).closest(".row").querySelector("output").textContent = f.zoom + "%"; ch(); };
-    const P = new Map(); let d0 = 0, z0 = 100; const dist = () => { const [p, q] = [...P.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
-    c.onpointerdown = (e) => { e.preventDefault(); e.stopPropagation(); c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 2) { d0 = dist(); z0 = f.zoom; } };
-    c.onpointermove = (e) => { const p = P.get(e.pointerId); if (!p) return; const k = L.R.scale, dx = (e.clientX - p.x) / k, dy = (e.clientY - p.y) / k; p.x = e.clientX; p.y = e.clientY; if (P.size === 2) return zoom(z0 * dist() / d0); const q = box(m, w, h, f), sx = Math.abs(q.w - w) / 2, sy = Math.abs(q.h - h) / 2; if (sx > .5) f.x = clamp(f.x + dx / sx, -1, 1); if (sy > .5) f.y = clamp(f.y + dy / sy, -1, 1); dr(); };
-    c.onpointerup = c.onpointercancel = (e) => { P.delete(e.pointerId); if (!P.size) ch(); }; c.onwheel = (e) => { e.preventDefault(); e.stopPropagation(); zoom(f.zoom * (e.deltaY < 0 ? 1.06 : .94)); };
-    c.onkeydown = (e) => { const q = { ArrowLeft: [-.1, 0], ArrowRight: [.1, 0], ArrowUp: [0, -.1], ArrowDown: [0, .1] }[e.key]; if (!q) return; e.preventDefault(); e.stopPropagation(); f.x = clamp(f.x + q[0], -1, 1); f.y = clamp(f.y + q[1], -1, 1); ch(); };
-    L.$("[data-z]", b).oninput = (e) => zoom(+e.target.value); const on = (q, fn) => { const i = L.$(q, b); if (i) { i.oninput = () => fn(+i.value, i); i.onchange = () => ch(1); } };
-    const cut = () => { const o = L.$(".wtr", b); L.$("i", o).style.cssText = `left:${m.from / m.dur * 100}%;right:${100 - m.to / m.dur * 100}%`; o.closest(".row").querySelector("output").textContent = `${sec(m.from)} to ${sec(m.to)}`; };
-    on("[data-a]", (v, i) => { m.from = Math.min(v, m.to - Math.min(1, m.dur / 2)); i.value = m.from; cut(); }); on("[data-c]", (v, i) => { m.to = Math.max(v, m.from + Math.min(1, m.dur / 2)); i.value = m.to; cut(); }); on("[data-sp]", (v, i) => { m.speed = v; i.closest(".row").querySelector("output").textContent = v + "%"; });
-    b.onclick = (e) => { const q = e.target.closest("button"); if (!q) return; const s = q.dataset; if (s.o) { orient = s.o === "Upright" ? "up" : "side"; return Settings.redraw(); } if (s.m) { f.mode = s.m; f.zoom = Math.max(100, f.zoom); return ch(1); } if (s.e) { f.edge = s.e; return ch(1); } if (s.p) { m.once = s.p !== "Over and over"; return ch(1); } if (s.b === "turn") f.turn = (f.turn + 90) % 360; if (s.b === "flip") f.flip = !f.flip; if (s.b === "mid") Object.assign(f, FIT()); if (s.b) return ch(1);
-      if (q.hasAttribute("data-del")) L.ask ? del(m) : del(m); };
+  function pickPage(b) {
+    const x = slots()[slot], tile = (n, how) => { const k = x.name === n && (media[n] || x.dark === !!how); return `<button data-w="${L.esc(n)}" data-how="${how}" aria-pressed="${!!k}" class="${k ? "on" : ""}"><i style="background-image:url(${thumb(n, how)})">${moves(n) ? `<em>${L.gl(media[n] ? "video" : "play")}</em>` : ""}</i><span>${L.esc(n)}</span></button>`; }, all = Object.keys(Art.WALLS);
+    const set = (how) => `<h4 class="gh">${SIDE[how]} pictures</h4><div class="grp"><div class="row col"><div class="walls wls">${all.map((n) => tile(n, how)).join("")}</div></div></div>`;
+    b.innerHTML = `<div class="grp"><div class="row col"><div class="walls wls"><label class="wown"><i class="pho">${L.gl("plus")}</i><span>Photo or video</span><input type="file" accept="image/*,video/*" data-f></label>${Object.keys(media).map((n) => tile(n, slot)).join("")}</div></div></div>${set(slot)}${set(1 - slot)}`;
+    b.onclick = (e) => { const w = e.target.closest("[data-w]"); if (w) look(w.dataset.w, +w.dataset.how); };
+    L.$("[data-f]", b).onchange = (e) => e.target.files[0] && load(e.target.files[0], (n) => { rev++; Settings.redraw(); look(n, slot); });
   }
-  function del(m) { const s = S(), old = JSON.stringify([s.wallpaper, s.wallL, s.wallD, s.wallParts]); delete media[m.name]; if (s.wallpaper === m.name) s.wallpaper = "Alpenglow"; ["wallL", "wallD"].forEach((k) => { if (s[k] === m.name) s[k] = ""; }); s.wallParts = s.wallParts.map((p) => p.w === m.name ? { ...p, w: "" } : p); rev++; Settings.save(); L.applyNow("wallpaper"); Settings.back(); L.toast(`${m.name} deleted`, () => { media[m.name] = m; [s.wallpaper, s.wallL, s.wallD, s.wallParts] = JSON.parse(old); rev++; Settings.save(); L.applyNow("wallpaper"); }); }
 
-  const next = () => { const s = S(), l = Object.keys(Art.WALLS).filter((n) => n !== "Your colors"), a = active(), x = a.l[a.i]; sel = "all"; choose(l[(l.indexOf(x.name) + 1) % l.length]); };
-  const card = () => { const l = slots(); return `<div class="wcd">${l.slice(0, 4).map((x) => `<i style="background-image:url(${thumb(x.name, x.dark ? 1 : 0)})">${l.length > 1 ? sun(x) : ""}</i>`).join("")}</div>`; };
+  // ---------- seeing it on the whole screen, and placing it ----------
+  function look(n, how) {
+    shut(); const m = media[n], or = side(L.G.W, L.G.H), f = m && m.fit[or], old = m && JSON.stringify([f, m.from, m.to]), low = SIDE[slot].toLowerCase(), sec = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`, mine = n === "Your colors" ? how ? ["wC", "wD"] : ["wA", "wB"] : null, cols = mine && mine.map((k) => S()[k]);
+    const el = L.h(`<div class="wpv" role="dialog" aria-label="${L.esc(n)}"><canvas ${m ? `tabindex="0" role="img" aria-label="Drag to move, pinch to zoom"` : ""}></canvas>
+      <header><button data-x aria-label="Cancel">${L.gl("x")}</button>${m ? `<button class="wfl" data-m></button>` : ""}${m && !m.sample ? `<button data-del aria-label="Delete">${L.gl("trash-2")}</button>` : ""}</header>
+      <footer>${m ? `<p>Drag to move, pinch to zoom</p>` : ""}
+        ${m && m.kind === "video" ? `<div class="wtr"><div class="wst"></div><i></i><input type="range" min="0" max="${m.dur}" step=".1" value="${m.from}" data-a aria-label="Start"><input type="range" min="0" max="${m.dur}" step=".1" value="${m.to}" data-c aria-label="End"></div><p class="wln"></p>` : ""}
+        ${mine ? `<div class="wcl">${mine.map((k, i) => `<label>${i ? "Bottom" : "Top"}<input type="color" data-k="${k}" value="${S()[k]}"></label>`).join("")}</div>` : ""}
+        <div class="wok"><button data-both>Use for both</button><button class="go" data-ok>Use for ${low}</button></div></footer></div>`);
+    L.dev.append(el); const c = L.$("canvas", el), W = L.G.W, H = L.G.H, z = Math.min(2, devicePixelRatio || 1); c.width = W * z; c.height = H * z; const g = c.getContext("2d"), x = { name: n, dark: !!how }; let t = 0; const dr = () => draw(g, c.width, c.height, x, t);
+    open = { el, undo() { if (m) { const o = JSON.parse(old); Object.assign(f, o[0]); m.from = o[1]; m.to = o[2]; } if (mine) mine.forEach((k, i) => S()[k] = cols[i]); rev++; L.applyNow("wallpaper"); } }; pageOf = m && m.kind === "video" ? n : ""; if (isMoving(x) || m && m.kind === "video") live(c, (q) => { t = q; dr(); }); else dr();
+    Motion.play(el, [{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], "nav");
+    const ui = () => { if (!m) return; L.$("[data-m]", el).textContent = f.mode === "Whole picture" ? "Fill the screen" : "Show all of it"; const q = L.$(".wtr", el); if (q) { L.$("i", q).style.cssText = `left:${m.from / m.dur * 100}%;right:${100 - m.to / m.dur * 100}%`; L.$(".wln", el).textContent = `Plays ${sec(m.from)} to ${sec(m.to)}, without sound`; } }; ui();
+    if (m && m.kind === "video") { const st = L.$(".wst", el); for (let i = 0; i < 7; i++) { const q = canvas(96, 72), src = m.el || m.at(m.dur * i / 7); q.getContext("2d").drawImage(src, 0, 0, 96, 72); st.append(q); } const len = Math.min(1, m.dur / 2); L.$("[data-a]", el).oninput = (e) => { m.from = Math.min(+e.target.value, m.to - len); e.target.value = m.from; ui(); }; L.$("[data-c]", el).oninput = (e) => { m.to = Math.max(+e.target.value, m.from + len); e.target.value = m.to; ui(); }; }
+    L.$$("[data-k]", el).forEach((i) => i.oninput = () => { S()[i.dataset.k] = i.value; slots(); dr(); });
+    if (m) {
+      const P = new Map(); let d0 = 0, z0 = 100; const dist = () => { const [p, q] = [...P.values()]; return Math.hypot(p.x - q.x, p.y - q.y); }, zoom = (v) => { f.zoom = clamp(Math.round(v), f.mode === "Whole picture" ? 50 : 100, 400); dr(); }, by = (dx, dy) => { const q = box(m, W, H, f), sx = Math.abs(q.w - W) / 2, sy = Math.abs(q.h - H) / 2; if (sx > .5) f.x = clamp(f.x + dx / sx, -1, 1); if (sy > .5) f.y = clamp(f.y + dy / sy, -1, 1); dr(); };
+      c.onpointerdown = (e) => { e.preventDefault(); c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); el.classList.add("hold"); if (P.size === 2) { d0 = dist(); z0 = f.zoom; } };
+      c.onpointermove = (e) => { const p = P.get(e.pointerId); if (!p) return; const k = L.R.scale, dx = (e.clientX - p.x) / k, dy = (e.clientY - p.y) / k; p.x = e.clientX; p.y = e.clientY; if (P.size === 2) return zoom(z0 * dist() / d0); by(dx, dy); };
+      c.onpointerup = c.onpointercancel = (e) => { P.delete(e.pointerId); if (!P.size) el.classList.remove("hold"); }; c.onwheel = (e) => { e.preventDefault(); zoom(f.zoom * (e.deltaY < 0 ? 1.06 : .94)); };
+      c.onkeydown = (e) => { const q = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key], u = { "+": 10, "=": 10, "-": -10 }[e.key]; if (!q && !u) return; e.preventDefault(); q ? by(...q) : zoom(f.zoom + u); };
+    }
+    // The page underneath must not feel any of this.
+    ["pointerdown", "pointermove", "pointerup", "wheel", "contextmenu"].forEach((k) => el.addEventListener(k, (e) => e.stopPropagation())); el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") shut(); });
+    el.onclick = (e) => { const q = e.target.closest("button"); if (!q) return; const s = q.dataset; if ("m" in s) { Object.assign(f, { mode: f.mode === "Whole picture" ? "Fill the screen" : "Whole picture", zoom: 100, x: 0, y: 0 }); ui(); return dr(); } if ("x" in s) return shut(); if ("del" in s) { shut(); return del(m); }
+      const both = "both" in s; open = null; pageOf = ""; rev++; const was = choose(n, both ? "both" : slot, how), a = Motion.play(el, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(1.04)" }], "nav", { fill: "forwards" }); a.onfinish = () => el.remove(); Settings.back(); Settings.redraw(); L.toast(both ? "Set for light and dark" : `Set as ${low} background`, () => back(was)); };
+    L.$("[data-ok]", el).focus({ preventScroll: true });
+  }
+  function shut() { if (!open) return false; const o = open; open = null; pageOf = ""; o.el.remove(); o.undo(); return true; }
+  function del(m) { const s = S(), was = hold(); delete media[m.name]; KEY.forEach((k) => { if (s[k].split("|")[0] === m.name) s[k] = ""; }); rev++; Settings.save(); L.applyNow("wallpaper"); Settings.redraw(); L.toast(`${m.name} deleted`, () => { media[m.name] = m; rev++; back(was); }); }
+
+  const next = () => { const l = Object.keys(Art.WALLS).filter((n) => n !== "Your colors"), a = active(); choose(l[(l.indexOf(a.l[a.i].name) + 1) % l.length], "pair"); };
+  const card = () => `<div class="wcd">${slots().map((x, i) => `<i style="background-image:url(${thumb(x.name, x.dark ? 1 : 0)})">${sun(i)}</i>`).join("")}</div>`;
   // Decoy mode only knows your own photos and videos that are on the screen already.
   let away = {};
   function hideOwn(on) { if (!on) { Object.assign(media, away); away = {}; return; } const used = slots().map((x) => x.name); Object.values(media).forEach((m) => { if (!m.sample && !used.includes(m.name)) { away[m.name] = m; delete media[m.name]; } }); }
-  window.Walls = { hideOwn, WHEN, FADE, names, slots, active, dark, update, page, fitPage, day, stopDay, next, sum, card, media, low: false, get playing() { return demo != null; }, get editing() { return edit; }, pick(i, n) { sel = i; choose(n); sel = "all"; }, sel(i) { sel = i; }, edit(n) { edit = n; orient = side(L.G.W, L.G.H); }, home() { if (Object.values(media).some((m) => m.once)) T = 0; poke(); } };
+  window.Walls = { hideOwn, WHEN, FADE, names, slots, active, dark, update, page, pickPage, look, shut, next, sum, card, media, low: false, side(i) { slot = i; }, get title() { return `${SIDE[slot]} background`; }, home() { poke(); } };
 })();

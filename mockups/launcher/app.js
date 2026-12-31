@@ -253,7 +253,7 @@
     if (Motion.style("dock") === "Hop on open" && src && src.closest(".dock")) { Motion.play(src.closest(".in"), [{ translate: "0 0" }, { translate: `0 ${-26 * Motion.size("dock")}px`, offset: .4 }, { translate: "0 0" }], "dock"); }
     if (old) { if (src) { old.show(); old.src = src; } Locks.guard(old); return old.open(); } const a = new App(id, src); R.apps.push(a); Locks.guard(a); a.open(); return a;
   }
-  function goHome(vx, vy) { const a = topApp(); if (a) { if (a.id === "settings" && R.edit) setEdit(false); a.close(vx, vy); Walls.home(); return true; } }
+  function goHome(vx, vy) { if (Walls.shut()) return true; const a = topApp(); if (a) { if (a.id === "settings" && R.edit) setEdit(false); a.close(vx, vy); Walls.home(); return true; } }
 
   // ---------- folders ----------
   const fP = new Value(0, drawFolder);
@@ -614,7 +614,7 @@
   function refit() { side.lib._built = false; render({ still: true }); if (R.off) buildSides(); if (R.drawer) libHtml(E.drawer, true); Settings.fresh(); }
   function tick() { const d = new Date(); $$(".gl-t", dev).forEach((e) => e.textContent = clockText()); $(".tm", E.status).textContent = clockText(); const m = d.getMinutes() + d.getSeconds() / 60, hr = d.getHours() % 12 + m / 60; $$(".ck-h", dev).forEach((e) => e.setAttribute("transform", `rotate(${hr * 30} 50 50)`)); $$(".ck-m", dev).forEach((e) => e.setAttribute("transform", `rotate(${m * 6} 50 50)`)); dev.style.setProperty("--sec", -(d.getSeconds() + d.getMilliseconds() / 1000) + "s"); }
   setInterval(() => { if (!document.hidden) tick(); }, 10000);
-  function closeAll() { Setup.stop(); closeMenu(true); closeSheet(true); closeSearch(true); if (R.place) unplace(); dev.classList.remove("bare"); if (R.drawer) { R.drawer = false; dP.set(0); E.drawer.classList.remove("on"); } R.apps.slice().forEach((a) => a.end()); dev.classList.remove("in-app"); if (R.folder) { fP.set(0); R.folder = null; E.fold.className = "fold lay"; E.fold.innerHTML = ""; blur("folder", 0); behind("folder"); } if (R.edit) setEdit(false); E.alert.classList.remove("on"); $$(".ico", dev).forEach((i) => i.style.visibility = ""); }
+  function closeAll() { Setup.stop(); Walls.shut(); closeMenu(true); closeSheet(true); closeSearch(true); if (R.place) unplace(); dev.classList.remove("bare"); if (R.drawer) { R.drawer = false; dP.set(0); E.drawer.classList.remove("on"); } R.apps.slice().forEach((a) => a.end()); dev.classList.remove("in-app"); if (R.folder) { fP.set(0); R.folder = null; E.fold.className = "fold lay"; E.fold.innerHTML = ""; blur("folder", 0); behind("folder"); } if (R.edit) setEdit(false); E.alert.classList.remove("on"); $$(".ico", dev).forEach((i) => i.style.visibility = ""); }
   // Resizing keeps everything open: pages, folder, app, typed text.
   function resize(W, HH, scale, radius, framed) { const ch = W !== R.W || HH !== R.H; Object.assign(R, { W, H: HH, scale, radius, framed }); dev.style.width = W + "px"; dev.style.height = HH + "px"; if (!ch && G.W) return; const f = R.folder && R.folder.it, a = near(); applyNow(); pos.set(clamp(a, lo(), hi())); if (f) { R.folder = null; E.fold.innerHTML = ""; openFolder(f); fP.set(1); } R.apps.forEach((x) => { if (x.closing) return x.end(); x.r = x.rect(); x.p.set(1); x.x.set(W / 2); x.y.set(HH / 2); x.m.set(1); }); Settings.resize && Settings.resize(); }
   // Trades the whole home screen (pages, hidden apps, badges, history) for another one and hands back the old one.
