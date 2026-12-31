@@ -32,8 +32,21 @@ class ScreensTest {
     private fun nap(ms: Long) = SystemClock.sleep(ms)
     private fun until(what: String, ms: Long = 15_000, f: () -> Boolean) { val end = SystemClock.elapsedRealtime() + ms; while (!main(f)) { if (SystemClock.elapsedRealtime() > end) fail("waited too long: $what"); nap(50) } }
     /** Touches the words [s] on the screen, like a finger would. */
-    private fun tap(s: String) { fun find(n: android.view.accessibility.AccessibilityNodeInfo?): android.graphics.Rect? { if (n == null) return null; if (n.text?.toString() == s) return android.graphics.Rect().also { n.getBoundsInScreen(it) }; for (i in 0 until n.childCount) find(n.getChild(i))?.let { return it }; return null }
-        val end = SystemClock.elapsedRealtime() + 15_000; var r = find(ui.rootInActiveWindow); while (r == null) { if (SystemClock.elapsedRealtime() > end) fail("not on the screen: $s"); nap(200); r = find(ui.rootInActiveWindow) }; sh("input tap ${r.centerX()} ${r.centerY()}") }
+    /** Taps what says [s], or is called that for a screen reader. Android keeps a copy of the screen that can be out of date, so it is read anew each time. */
+    private fun tap(s: String) {
+        val seen = LinkedHashSet<String>()
+        fun find(n: android.view.accessibility.AccessibilityNodeInfo?): android.graphics.Rect? {
+            if (n == null) return null
+            val words = listOfNotNull(n.text?.toString(), n.contentDescription?.toString()); seen += words
+            if (s in words) return android.graphics.Rect().also { n.getBoundsInScreen(it) }
+            for (i in 0 until n.childCount) find(n.getChild(i))?.let { return it }
+            return null
+        }
+        fun look(): android.graphics.Rect? { if (android.os.Build.VERSION.SDK_INT >= 34) ui.clearCache(); seen.clear(); return find(ui.rootInActiveWindow) }
+        val end = SystemClock.elapsedRealtime() + 15_000; var r = look()
+        while (r == null) { if (SystemClock.elapsedRealtime() > end) { shot("not-found"); fail("not on the screen: $s, only $seen") }; nap(200); r = look() }
+        sh("input tap ${r.centerX()} ${r.centerY()}")
+    }
     private fun shot(n: String) { nap(900); sh("screencap -p /sdcard/fl/$n.png") }
 
     @Before fun open() {
