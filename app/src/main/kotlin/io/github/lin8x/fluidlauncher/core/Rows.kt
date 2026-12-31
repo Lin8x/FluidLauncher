@@ -163,14 +163,17 @@ val SECTIONS: List<Sec> = listOf(
         T("statusBar", "Show the status bar", true, "Clock and battery along the top.", "fullscreen immersive hide"),
     )),
     Sec("tidy", "Tidy up", "wand-sparkles", hide = true, rows = listOf(
-        N("tidyLevel", "How much may change", 3, 1, 5, "", "", "rough strong light tidy"),
-        C("tidyStyle", "Style", "Like now", TIDY_STYLES.keys, "", "sort order tidy"),
+        N("tidyLevel", "How much to change", 3, 1, 5, "", "", "rough strong light tidy"),
+    ) + TIDY_DO.map { T(it.id, it.label, false, it.help, "tidy sort order " + it.syn) } + Link("tidymore", "More options", "App groups, and what stays where it is", "sliders-horizontal")),
+    Sec("tidymore", "More options", "sliders-horizontal", hide = true, rows = listOf(
+        Link("groups", "App groups", "See which apps belong together, and move them.", "tag", "category sort type"),
         C("tidyGather", "Icons gather", "Automatic", listOf("Automatic", "Top", "Bottom"), "At the bottom they are easier to reach with your thumb.", "thumb reach one hand") { g -> g("free") == true },
         T("tidyFirst", "Keep the first page", false, "Its icons and folders stay on it at every step.", "pin"),
         T("tidyDock", "Keep the dock", true, "Off lets Thorough and Fresh start put your most used apps there.", "pin"),
         T("tidyWidgets", "Keep widgets where they are", false, "", "pin"),
         T("tidyFolders", "Make new folders", true, "When enough loose apps belong together.", "group"),
     )),
+    Sec("groups", "App groups", "tag", hide = true),
     Sec("labels", "App names", "type", preview = "icons", rows = listOf(
         T("updateSign", "Show updates on icons", false, "A progress sign while a store updates an app. New apps always show theirs.", "updating installing download progress"),
         T("labels", "Show app names", true, "Hiding them makes icons a little larger.", "labels text titles"),
@@ -464,6 +467,8 @@ fun parentOf(page: String): String? = when {
     page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
     page == "tidy" -> "home"
+    page == "tidymore" -> "tidy"
+    page == "groups" -> "tidymore"
     page == "lockapps" -> "locks"
     page == "decoyapps" -> "decoy"
     else -> null

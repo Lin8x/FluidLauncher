@@ -13,13 +13,17 @@ val TIDY_LEVELS = listOf(
     "Thorough" to "Every page after the first is put in order from front to back. Your folders stay, and apps you rarely use may go into them.",
     "Fresh start" to "Everything is placed again, as if you began today. Your folders stay, and so does what you keep below.",
 )
-val TIDY_STYLES = linkedMapOf(
-    "Like now" to "Follows the way you already sort things", "By type" to "Similar apps side by side, no new folders", "Folders" to "Similar apps go into folders", "Most used" to "What you open most comes first",
-    "Calm first page" to "A few favorites at the bottom, the rest behind", "By color" to "A rainbow of icons", "A to Z" to "Sorted by name",
+/** One thing a tidy up can do. [id] is its setting. */
+class TidyDo(val id: String, val way: String, val label: String, val help: String = "", val syn: String = "")
+/** What can be ticked, in the order it counts. With nothing ticked a tidy up follows the way things are sorted already. */
+val TIDY_DO = listOf(
+    TidyDo("tidyType", "By type", "Group similar apps together", "Games next to games, music next to music", "category kind"), TidyDo("tidyInto", "Folders", "Put similar apps in folders", syn = "group category"),
+    TidyDo("tidyCalm", "Calm first page", "Only favorites on the first page", syn = "calm clean empty"), TidyDo("tidyUse", "Most used", "Most used apps first", syn = "often frequent"),
+    TidyDo("tidyColor", "By color", "Sort by color", syn = "colour rainbow hue"), TidyDo("tidyName", "A to Z", "Sort by name", syn = "alphabet letters abc"),
 )
 
-/** What someone chose for tidying up. [level] is 1 to 5. */
-class TidyWish(val level: Int, val style: String, val gather: String = "Automatic", val keepWidgets: Boolean = false, val keepDock: Boolean = true, val keepFirst: Boolean = false, val folders: Boolean = true, /** Whether gaps may stay on a page. */ val free: Boolean = true)
+/** What someone chose for tidying up. [level] is 1 to 5, and [ways] is what they ticked, as [TidyDo.way]. */
+class TidyWish(val level: Int, val ways: List<String>, val gather: String = "Automatic", val keepWidgets: Boolean = false, val keepDock: Boolean = true, val keepFirst: Boolean = false, val folders: Boolean = true, /** Whether gaps may stay on a page. */ val free: Boolean = true)
 /** What is known about the apps: what they are for, how much they are used (0 to 1), their color, and names. */
 class TidyFacts(val cat: (String) -> String, val use: (String) -> Float, val name: (Item) -> String, val hue: (String) -> Float = { 0f }, val folderName: (String) -> String = { it })
 
@@ -32,7 +36,10 @@ class TidyPlan(val pages: List<List<Cell>>, val dock: List<Item>, val moved: Int
  */
 class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: TidyWish) {
     private val L = o.level.coerceIn(1, 5); private val price = listOf(9f, 9f, .3f, .1f, 0f)[L - 1]; private val habit = listOf(9f, .6f, .5f, .25f, 0f)[L - 1]
-    private val cap = grid.cols * grid.rows; private val calm = o.style == "Calm first page"; private val sorts = o.style in listOf("Like now", "By type", "Folders", "Calm first page")
+    private val cap = grid.cols * grid.rows; private val calm = has("Calm first page"); private val now = o.ways.isEmpty()
+    /** How things are sorted. The first counts most. */
+    private val keys = listOf("By type", "Most used", "By color", "A to Z").filter { has(it) }; private val sorts = keys.isEmpty() || keys[0] == "By type"
+    private fun has(way: String) = way in o.ways
 
     /** One thing on a page: [p] is its page and [o] its place in the order there, [c] and [r] the cell it had. */
     private inner class U(val it: Item, var p: Int, var o: Int, val w: Int, val h: Int, val c: Int, val r: Int) {
@@ -94,17 +101,17 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
 
     /** An app joins a folder that suits it when it isn't used much and the folder isn't far. Enough others of one kind get a new folder. */
     private fun folders(joined: HashMap<String, String>, made: ArrayList<String>) {
-        if (L < 2 || !(o.style == "Folders" || calm || o.style == "Like now" && folds().isNotEmpty())) return
+        if (L < 2 || !(has("Folders") || calm && o.ways.size == 1 || now && folds().isNotEmpty())) return
         fun put(u: U, f: Item) { f.items += u.it.also { it.cell = null }; joined[u.it.id] = f.id; all.remove(u) }
         // What you open most stays loose. Apps used the same go by their name here, so it comes out the same every time.
-        val most = loose().sortedWith(compareBy({ -it.use }, { it.it.app })).take(if (o.style == "Folders" && L > 3) 4 else 8).toSet()
+        val most = loose().sortedWith(compareBy({ -it.use }, { it.it.app })).take(if (has("Folders") && L > 3) 4 else 8).toSet()
         for (u in loose()) { if (o.keepFirst && u.p == 0 || L > 3 && u in most) continue
             val (f, s) = folds().map { f -> f to fits(u.it.app, f.it) - abs(f.p - u.p) * price - u.use.pow(3) * habit * 1.4f }.maxByOrNull { it.second } ?: continue
             if (s > .55f) { put(u, f.it); f.changed() }
         }
-        if (!o.folders || o.style == "Like now" && L < 3) return
+        if (!o.folders || now && L < 3) return
         val least = if (L < 4) 4 else 3
-        val kinds = loose().filter { u -> u !in most && u.group.isNotEmpty() && !(u.p == 0 && (o.keepFirst || L == 3 && o.style == "Like now")) }.groupBy { it.group to if (L == 2) it.p else 0 }
+        val kinds = loose().filter { u -> u !in most && u.group.isNotEmpty() && !(u.p == 0 && (o.keepFirst || L == 3 && now)) }.groupBy { it.group to if (L == 2) it.p else 0 }
         for ((k, l0) in kinds) {
             val l1 = l0.sortedBy { it.base }; val mid = l1[l1.size / 2].p; val l = l1.filter { abs(it.p - mid) * price < .5f }; if (l.size < least) continue
             val at = l.first { it.p == mid }; var id = "f-t" + k.first.filter { it.isLetter() } + mid; while (was.any { q -> q.any { it.item.id == id } } || all.any { it.it.id == id }) id += "x"
@@ -146,15 +153,24 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
 
     private fun sorted(l0: List<U>): List<U> {
         val l = l0.sortedBy { it.base }; if (L == 1) return l
-        when (o.style) { "Most used" -> return l.sortedByDescending { it.use }; "A to Z" -> return l.sortedBy { x.name(it.it).lowercase() }; "By color" -> return l.sortedBy { if (it.app) x.hue(it.it.app) else 999f } }
         var kinds = l.groupBy { it.group }.values.toList(); if (L == 5) kinds = kinds.sortedByDescending { k -> k.sumOf { it.use.toDouble() } / k.size }
-        val out = kinds.flatMap { k -> if (L > 3) k.sortedByDescending { it.use } else k }
-        return if (o.style == "Folders" || calm) out.sortedBy { if (it.folder) 0 else 1 } else out
+        val out = if (keys.isEmpty() || keys == listOf("By type")) kinds.flatMap { k -> if (L > 3) k.sortedByDescending { it.use } else k } else {
+            // The first way sorts roughly, and the next ones sort inside of that. The last one is exact.
+            val no = HashMap<U, Int>(); kinds.forEachIndexed { i, k -> for (u in k) no[u] = i }
+            fun of(k: String, exact: Boolean): Comparator<U> = when (k) {
+                "By type" -> compareBy { no[it] }
+                "Most used" -> compareBy { if (exact) -it.use else -(it.use * 4).toInt().coerceAtMost(3).toFloat() }
+                "By color" -> compareBy { val h = if (it.app) x.hue(it.it.app) else 999f; if (exact) h else (h / 60).toInt().coerceAtMost(9).toFloat() }
+                else -> compareBy { x.name(it.it).lowercase().let { n -> if (exact) n else n.take(1) } }
+            }
+            l.sortedWith(keys.mapIndexed { i, k -> of(k, i == keys.lastIndex) }.reduce { a, b -> a.then(b) })
+        }
+        return if (has("Folders") || calm) out.sortedBy { if (it.folder) 0 else 1 } else out
     }
 
     /** At a light touch icons only trade places, and only when that brings similar ones together by more than the way costs. */
     private fun settle(l: List<U>, at: List<Pair<Int, Int>>): List<U> {
-        val most = o.style == "Most used"; if (L !in 2..3 || !sorts && !most) return sorted(l)
+        val most = keys.firstOrNull() == "Most used"; if (L !in 2..3 || !sorts && !most) return sorted(l)
         val a = l.sortedBy { it.base }.toMutableList(); val n = a.size; val home = a.withIndex().associate { it.value to it.index }; val cost = if (L == 2) .5f else .24f
         val way = Array(n) { i -> FloatArray(n) { j -> hypot((at[i].first - at[j].first).toFloat(), (at[i].second - at[j].second).toFloat()) } }
         val next = List(n) { i -> (0 until n).filter { way[i][it] == 1f }.map { it to if (at[i].second != at[it].second) .7f else 1f } }

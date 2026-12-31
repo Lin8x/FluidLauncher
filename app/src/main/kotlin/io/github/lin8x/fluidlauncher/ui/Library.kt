@@ -58,7 +58,7 @@ private var catFrom = Box4(0f, 0f, 100f, 100f)
 private class Group(val name: String, val apps: List<App>)
 private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group> {
     val L = Launcher; val used = L.used(apps); val sug = Store.on("sSuggest")
-    return CATEGORIES.mapNotNull { c -> val l = when (c) { "Suggestions" -> if (sug) used.take(if (forShelves) cols else 4) else emptyList(); "Recently added" -> if (forShelves) emptyList() else apps.sortedByDescending { it.added }.take(12); else -> (if (forShelves) L.sorted(apps) else used).filter { it.cat.ifEmpty { Kinds.OTHER } == c } }; if (l.isEmpty()) null else Group(c, l) }
+    return (CATEGORIES.dropLast(1) + (L.groupNames() - CATEGORIES.toSet()) + Kinds.OTHER).mapNotNull { c -> val l = when (c) { "Suggestions" -> if (sug) used.take(if (forShelves) cols else 4) else emptyList(); "Recently added" -> if (forShelves) emptyList() else apps.sortedByDescending { it.added }.take(12); else -> (if (forShelves) L.sorted(apps) else used).filter { L.groupOf(it).ifEmpty { Kinds.OTHER } == c } }; if (l.isEmpty()) null else Group(c, l) }
 }
 
 @Composable private fun LibBody(drawer: Boolean) {
@@ -140,7 +140,7 @@ private fun groups(apps: List<App>, forShelves: Boolean, cols: Int): List<Group>
 /** One group with all of its apps. */
 @Composable private fun CatView(drawer: Boolean, W: Float, names: Boolean) { val pane = Pal.pane(.7f, open = true); val c = pane.ink
     val L = Launcher; val now = L.cat?.takeIf { it.second == drawer }?.first; var last by remember { mutableStateOf(now) }; if (now != null) last = now; val p = remember { UiSpring(0f) }; LaunchedEffect(now) { p.go(if (now != null) 1f else 0f, "library") }; val on by remember { derivedStateOf { p.x > .005f } }; val name = last; if (now == null && !on || name == null) return
-    val apps = L.visible(); val l = remember(name, apps) { when (name) { "Suggestions" -> L.used(apps).take(12); "Recently added" -> apps.sortedByDescending { it.added }.take(12); else -> apps.filter { it.cat.ifEmpty { Kinds.OTHER } == name } } }; val style = st("library"); val from = remember(name) { catFrom }; val d = LocalDensity.current.density; var at by remember { mutableStateOf(Offset.Zero) }
+    val apps = L.visible(); val l = remember(name, apps) { when (name) { "Suggestions" -> L.used(apps).take(12); "Recently added" -> apps.sortedByDescending { it.added }.take(12); else -> apps.filter { L.groupOf(it).ifEmpty { Kinds.OTHER } == name } } }; val style = st("library"); val from = remember(name) { catFrom }; val d = LocalDensity.current.density; var at by remember { mutableStateOf(Offset.Zero) }
     Column(Modifier.fillMaxSize().onGloballyPositioned { if (p.x > .99f) at = it.positionInRoot() }.graphicsLayer {
         val x = p.x; alpha = x.coerceIn(0f, 1f); if (style == "Slide up") translationY = (1 - x) * size.height * .6f else if (style != "Fade") { val s0 = max(.3f, from.w * d / size.width); transformOrigin = TransformOrigin(((from.cx * d - at.x) / size.width).coerceIn(0f, 1f), ((from.cy * d - at.y) / size.height).coerceIn(0f, 1f)); scaleX = s0 + (1 - s0) * x; scaleY = scaleX }
     }.clip(round(28)).frost(round(28), pane.fill, false).block()) {

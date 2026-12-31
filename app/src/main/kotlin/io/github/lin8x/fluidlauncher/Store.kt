@@ -16,19 +16,21 @@ class World(var home: Home = Home()) {
     val hidden = LinkedHashSet<String>()
     /** What was changed about single apps: a name, a picture, icon settings. Keys are settings ids and a few of its own. */
     val custom = HashMap<String, Map<String, Any>>()
+    /** The group someone gave an app themselves, or "" for none. */
+    val groups = HashMap<String, String>()
     val recent = ArrayList<String>()
     val used = HashMap<String, Int>()
 
     /** Every app that is named somewhere in here. */
-    fun keys(): List<String> = home.apps().map { it.app } + hidden + custom.keys + recent + used.keys
+    fun keys(): List<String> = home.apps().map { it.app } + hidden + custom.keys + groups.keys + recent + used.keys
     fun rename(m: Map<String, String>) {
         for (x in home.apps()) m[x.app]?.let { x.app = it }
         for (l in listOf(hidden, recent)) { val now = l.map { m[it] ?: it }.distinct(); l.clear(); l.addAll(now) }
-        for ((a, b) in m) { custom.remove(a)?.let { custom.putIfAbsent(b, it) }; used.remove(a)?.let { used[b] = (used[b] ?: 0) + it } }
+        for ((a, b) in m) { custom.remove(a)?.let { custom.putIfAbsent(b, it) }; groups.remove(a)?.let { groups.putIfAbsent(b, it) }; used.remove(a)?.let { used[b] = (used[b] ?: 0) + it } }
     }
 
     fun json(): JSONObject = JSONObject().put("home", home.json()).put("hidden", JSONArray(hidden)).put("recent", JSONArray(recent))
-        .put("used", JSONObject(used as Map<*, *>)).put("custom", JSONObject(custom.filterKeys { !it.startsWith("f:") || home.where(it.drop(2)) != null }.mapValues { JSONObject(it.value) } as Map<*, *>))
+        .put("used", JSONObject(used as Map<*, *>)).put("groups", JSONObject(groups as Map<*, *>)).put("custom", JSONObject(custom.filterKeys { !it.startsWith("f:") || home.where(it.drop(2)) != null }.mapValues { JSONObject(it.value) } as Map<*, *>))
 
     companion object {
         private val OWN_LOOK = listOf("pack", "look", "tintHue", "tintSat", "iconShadow")
@@ -36,6 +38,7 @@ class World(var home: Home = Home()) {
         fun of(o: JSONObject) = World(o.optJSONObject("home")?.let { Home.of(it) } ?: Home()).also { w ->
             w.hidden += o.optJSONArray("hidden").strings(); w.recent += o.optJSONArray("recent").strings().take(20)
             o.optJSONObject("used")?.let { u -> u.keys().forEach { k -> w.used[k] = u.optInt(k).coerceAtLeast(0) } }
+            o.optJSONObject("groups")?.let { u -> u.keys().forEach { k -> w.groups[k] = u.optString(k).take(24) } }
             o.optJSONObject("custom")?.let { u -> u.keys().forEach { k -> change(u.optJSONObject(k)).takeIf { it.isNotEmpty() }?.let { w.custom[k] = it } } }
         }
         private fun change(o: JSONObject?): Map<String, Any> = o?.keys()?.asSequence()?.mapNotNull { k ->
@@ -93,7 +96,11 @@ object Store {
         rev++; touch("settings")
     }
 
-    fun settings(o: JSONObject?): Map<String, Any> = o?.keys()?.asSequence()?.mapNotNull { k -> clean(k, o.get(k))?.let { k to it } }?.toMap().orEmpty()
+    fun settings(o: JSONObject?): Map<String, Any> {
+        val m = o?.keys()?.asSequence()?.mapNotNull { k -> clean(k, o.get(k))?.let { k to it } }?.toMap().orEmpty()
+        // Tidying up had one style before, and now several things can be ticked.
+        return TIDY_DO.firstOrNull { it.way == o?.optString("tidyStyle") }?.let { m + (it.id to true) } ?: m
+    }
     fun apply(o: JSONObject) { set.clear(); set.putAll(settings(o.optJSONObject("set")).filter { DEFAULTS[it.key] != it.value }); anim = anims(o.optJSONObject("anim")) }
 
     fun settingsJson(): JSONObject = JSONObject().put("v", 1).put("set", JSONObject(set.toMap())).put("anim", animJson(anim))

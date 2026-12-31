@@ -99,6 +99,11 @@ object Launcher {
     fun isSelf(k: String) = act != null && Apps.by[k]?.pkg == act!!.packageName
     fun sorted(l: List<App>): List<App> { val u = Store.world.used; return when (Store.str("libSort")) { "Most used" -> l.sortedByDescending { u[it.key] ?: 0 }; "Newest" -> l.sortedByDescending { it.added }; "Color" -> l.sortedBy { Icons.hue(it) }; else -> l.sortedBy { nameOf(it.key).lowercase() } } }
     fun used(l: List<App>) = Store.world.used.let { u -> l.sortedByDescending { u[it.key] ?: 0 } }
+    /** What an app is for: the group someone gave it, or the one that was worked out. "" is none. */
+    fun groupOf(a: App): String { Store.rev; return Store.world.groups[a.key] ?: a.cat }
+    /** Every group an app can be in, with the ones someone made at the end. */
+    fun groupNames(): List<String> { Store.rev; return CATEGORIES.drop(2) - Kinds.OTHER + Store.world.groups.values.filter { it.isNotEmpty() && it !in CATEGORIES }.distinct().sorted() }
+    fun putInGroup(a: App, g: String) { if (groupOf(a) == g) return; snap(); val m = Store.world.groups; if (g == a.cat) m.remove(a.key) else m[a.key] = g; Store.changed(); toastUndo(if (g.isEmpty()) t("%s is in no group now", nameOf(a.key)) else t("%s is in %s now", nameOf(a.key), t(g))) }
     fun change(k: String, what: String, v: Any?) { val w = Store.world; val m = HashMap(w.custom[k].orEmpty()); if (v == null) m.remove(what) else m[what] = v; if (m.isEmpty()) w.custom.remove(k) else w.custom[k] = m; Store.changed() }
 
     // ---------- messages ----------
@@ -117,7 +122,7 @@ object Launcher {
     fun unsnap() { undos.removeLastOrNull() }
     fun undo() {
         val o = World.of(JSONObject(undos.removeLastOrNull() ?: return toast(t("Nothing to undo")))); val w = Store.world
-        w.home = o.home; w.hidden.clear(); w.hidden += o.hidden; w.custom.clear(); w.custom.putAll(o.custom); if (edit) w.home.pages += Page(); closeFolder(); Store.changed(); clampPage(); toast(t("Undone"))
+        w.home = o.home; w.hidden.clear(); w.hidden += o.hidden; w.custom.clear(); w.custom.putAll(o.custom); w.groups.clear(); w.groups.putAll(o.groups); if (edit) w.home.pages += Page(); closeFolder(); Store.changed(); clampPage(); toast(t("Undone"))
     }
     private fun clampPage() { if (pos.to > hi || pos.to < lo) pos.set(pos.to.coerceIn(lo.toFloat(), hi.toFloat())) }
 
@@ -333,7 +338,7 @@ object Launcher {
         val seen = Store.memo["newSeen"]?.toLongOrNull() ?: return Store.remember("newSeen", top.toString())
         if (top <= seen || Store.memo["home"] == null || W <= 0f || edit || D != null || setup != null) return
         Store.remember("newSeen", top.toString()); if (Store.mineGet("newApps") != true) return
-        val w = Store.mine; val have = w.home.apps().mapTo(HashSet()) { it.app }; val cats = all.associate { it.key to it.cat }
+        val w = Store.mine; val have = w.home.apps().mapTo(HashSet()) { it.app }; val cats = all.associate { it.key to (w.groups[it.key] ?: it.cat) }
         val got = l.filter { it.added > seen && !it.system && !isSelf(it.key) && it.key !in have && it.key !in w.hidden }.sortedBy { it.added }.map { Item.app(it.key) }; if (got.isEmpty()) return
         val say = front && !Locks.decoy; if (say) snap(); val free = Store.mineGet("free") == true; var into: Item? = null
         for (x in got) into = geo.grid.addNew(w.home, x, Store.mineGet("newWhere").toString(), free) { cats[it].orEmpty() }
@@ -349,9 +354,9 @@ object Launcher {
     fun tidy(): Pair<List<List<Cell>>, () -> TidyPlan> {
         val g = geo.grid; val free = Store.on("free"); val now = home.pages.filter { !it.hide && it.items.isNotEmpty() }.flatMap { g.pack(it.items, free) }; val dock = home.dock.toList()
         val u = Store.world.used; val by = u.filterValues { it > 0 }.entries.sortedBy { it.value }.map { it.key }; val use = by.withIndex().associate { (i, k) -> k to (i + 1f) / by.size }
-        val apps = Apps.by; val names = (home.apps().map { it.app }).associateWith { nameOf(it) }
-        val facts = TidyFacts({ apps[it]?.cat.orEmpty() }, { use[it] ?: 0f }, { if (it.isApp) names[it.app].orEmpty() else it.name }, { k -> apps[k]?.let { Icons.hue(it) } ?: 999f }, { t(Kinds.short(it)) })
-        val o = TidyWish(Store.int("tidyLevel"), Store.str("tidyStyle"), Store.str("tidyGather"), Store.on("tidyWidgets"), Store.on("tidyDock"), Store.on("tidyFirst"), Store.on("tidyFolders"), free)
+        val apps = Apps.by; val own = HashMap(Store.world.groups); val names = (home.apps().map { it.app }).associateWith { nameOf(it) }
+        val facts = TidyFacts({ own[it] ?: apps[it]?.cat.orEmpty() }, { use[it] ?: 0f }, { if (it.isApp) names[it.app].orEmpty() else it.name }, { k -> apps[k]?.let { Icons.hue(it) } ?: 999f }, { if (it in CATEGORIES) t(Kinds.short(it)) else it })
+        val o = TidyWish(Store.int("tidyLevel"), TIDY_DO.filter { Store.on(it.id) }.map { it.way }, Store.str("tidyGather"), Store.on("tidyWidgets"), Store.on("tidyDock"), Store.on("tidyFirst"), Store.on("tidyFolders"), free)
         return now to { Tidy(g, facts, o).plan(now, dock) }
     }
     fun tidyWords(p: TidyPlan): String {

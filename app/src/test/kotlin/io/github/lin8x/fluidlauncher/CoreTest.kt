@@ -88,15 +88,24 @@ class CoreTest {
         val l = listOf(listOf(wide("w1", 2, 2)) + some(9), some(6) + fold(4) + wide("w2", 4, 2) + some(3), some(12) + fold(3).also { it.big = true }, some(2)); return l.flatMap { p -> p.forEachIndexed { i, x -> if (i % 3 == 0 && !x.isWidget) x.cell = (g.rows - 1 - i / 3) * 100 + (i * 7) % g.cols }; g.pack(p, true) } }
     private fun ids(l: List<Item>) = l.flatMap { if (it.isFolder) it.items.map { x -> x.app } else listOf(it.app.ifEmpty { it.id }) }.sorted()
 
+    /** Everything that can be ticked together. */
+    private val WAYS = (0 until 64).map { n -> TIDY_DO.filterIndexed { i, _ -> n shr i and 1 == 1 }.map { it.way } }
+    @Test fun `ticking two ways sorts by both`() {
+        val g = Grid(4, 6); val now = g.pack((0..19).map { app(it) }, true); val f = facts(); fun of(vararg w: String) = Tidy(g, f, TidyWish(5, w.toList())).plan(now, emptyList()).pages.flatten().sortedBy { it.r * 100 + it.c }.map { it.item.app }
+        val both = of("By type", "A to Z"); val runs = both.map { f.cat(it) }.let { l -> l.filterIndexed { i, c -> i == 0 || l[i - 1] != c } }; assertEquals("each kind is together", runs.toSet().size, runs.size)
+        for (l in both.groupBy { f.cat(it) }.values) assertEquals("and in order of name", l.sorted(), l)
+        val name = of("A to Z"); assertEquals(name.sorted(), name)
+    }
+
     @Test fun `tidying up never loses anything and never overlaps`() {
         val twice = LinkedHashMap<String, Int>()
-        for (g in listOf(Grid(4, 6), Grid(3, 4), Grid(8, 5))) for (free in listOf(true, false)) for (keep in listOf(true, false)) for (gather in listOf("Automatic", "Bottom")) for (style in TIDY_STYLES.keys) for (level in 1..5) {
+        for (g in listOf(Grid(4, 6), Grid(3, 4), Grid(8, 5))) for (free in listOf(true, false)) for (keep in listOf(true, false)) for (gather in listOf("Automatic", "Bottom")) for (style in if (gather == "Bottom") WAYS.filter { it.size < 2 } else WAYS) for (level in 1..5) {
             val now = messy(g); val dock = (100..103).map { app(it) }; val all = ids(now.flatten().map { it.item } + dock); val say = "$style $level ${g.cols}x${g.rows} free $free keep $keep $gather"; val was = now.map { p -> p.map { listOf(it.item.id, it.c, it.r, it.item.items.size) } }
             val p = Tidy(g, facts(), TidyWish(level, style, gather, keep, keep, keep, true, free)).plan(now, dock)
             assertEquals(say, all, ids(p.pages.flatten().map { it.item } + p.dock)); assertEquals("nothing has changed yet: $say", was, now.map { l -> l.map { listOf(it.item.id, it.c, it.r, it.item.items.size) } })
             val names = p.pages.flatten().map { it.item.id }; assertEquals(say, names.size, names.toSet().size)
             for (l in p.pages) { val on = HashSet<Int>(); for (c in l) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(say, on.add(y * 100 + x)); assertTrue(say, x < g.cols && y < g.rows) } }
-            if (keep) assertEquals(say, dock.map { it.id }, p.dock.map { it.id }); if (style in listOf("By type", "Most used", "By color", "A to Z")) assertTrue(say, p.made.isEmpty())
+            if (keep) assertEquals(say, dock.map { it.id }, p.dock.map { it.id }); if (style.isNotEmpty() && "Folders" !in style && style != listOf("Calm first page")) assertTrue(say, p.made.isEmpty())
             if (keep && free) for (c in now.flatten().filter { it.item.isWidget }) assertTrue("widgets stay: $say", p.pages.flatten().any { it.item.id == c.item.id && it.c == c.c && it.r == c.r })
             // What was put in order is in order: doing it again at the gentlest step changes nothing.
             if (!free) assertEquals(say, 0, Tidy(g, facts(), TidyWish(1, style, free = false)).plan(p.pages, p.dock).moved)
@@ -108,18 +117,18 @@ class CoreTest {
         val g = Grid(4, 6); val now = messy(g)
         fun page(l: List<List<Cell>>) = l.flatMapIndexed { i, p -> p.map { it.item.id to i } }.toMap()
         val was = page(now)
-        fun moves(level: Int) = Tidy(g, facts(), TidyWish(level, "By type")).plan(now, emptyList()).let { p -> val then = page(p.pages); was.keys.count { then[it] != was[it] } }
-        val one = Tidy(g, facts(), TidyWish(1, "By type")).plan(now, emptyList())
+        fun moves(level: Int) = Tidy(g, facts(), TidyWish(level, listOf("By type"))).plan(now, emptyList()).let { p -> val then = page(p.pages); was.keys.count { then[it] != was[it] } }
+        val one = Tidy(g, facts(), TidyWish(1, listOf("By type"))).plan(now, emptyList())
         for ((a, b) in now.zip(one.pages)) assertEquals("only gaps keeps the order", a.filter { !it.item.isWidget && !it.item.big }.sortedBy { it.r * 100 + it.c }.map { it.item.id }, b.filter { !it.item.isWidget && !it.item.big }.sortedBy { it.r * 100 + it.c }.map { it.item.id })
         assertEquals(0, moves(1)); assertEquals(0, moves(2)); assertTrue("${moves(3)} then ${moves(5)}", moves(3) <= moves(5))
         // Something tidy stays as it is.
-        val tidy = listOf(g.pack((0..7).map { app(it / 4 * 1 + it % 4 * 5) }.distinctBy { it.id }, true).single()); assertFalse(Tidy(g, facts(), TidyWish(1, "Like now")).plan(tidy, emptyList()).any)
+        val tidy = listOf(g.pack((0..7).map { app(it / 4 * 1 + it % 4 * 5) }.distinctBy { it.id }, true).single()); assertFalse(Tidy(g, facts(), TidyWish(1, emptyList())).plan(tidy, emptyList()).any)
     }
     @Test fun `folders are made for apps that belong together`() {
-        val g = Grid(4, 6); val now = g.pack((0..19).map { app(it) }, true); val p = Tidy(g, facts(), TidyWish(5, "Folders")).plan(now, emptyList()); assertTrue(p.made.isNotEmpty())
+        val g = Grid(4, 6); val now = g.pack((0..19).map { app(it) }, true); val p = Tidy(g, facts(), TidyWish(5, listOf("Folders"))).plan(now, emptyList()); assertTrue(p.made.isNotEmpty())
         for (f in p.pages.flatten().map { it.item }.filter { it.isFolder }) assertEquals(1, f.items.map { facts().cat(it.app) }.toSet().size); assertTrue("a short name", "Social" in p.made || p.made.none { "Social" in it })
-        assertTrue(Tidy(g, facts(), TidyWish(5, "Folders", folders = false)).plan(now, emptyList()).made.isEmpty())
-        val top = Tidy(g, facts(), TidyWish(5, "Most used", keepDock = false)).plan(now, listOf(app(0))); assertEquals("the dock gets the one used most", (0..19).maxByOrNull { facts().use("p/$it") }, top.dock.single().app.drop(2).toInt())
+        assertTrue(Tidy(g, facts(), TidyWish(5, listOf("Folders"), folders = false)).plan(now, emptyList()).made.isEmpty())
+        val top = Tidy(g, facts(), TidyWish(5, listOf("Most used"), keepDock = false)).plan(now, listOf(app(0))); assertEquals("the dock gets the one used most", (0..19).maxByOrNull { facts().use("p/$it") }, top.dock.single().app.drop(2).toInt())
     }
     @Test fun `a new app finds its place`() {
         val g = Grid(3, 2); val cat = facts().cat; val gone = Page(mutableListOf(app(50, 0)), hide = true)

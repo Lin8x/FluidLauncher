@@ -68,7 +68,8 @@ It runs on Android 10 and newer, and fits itself to small phones, foldables, tab
 **Home screen**
 - Pages, a dock, folders and stacks of widgets. Drag to arrange, drop one app on another for a folder, undo anything
 - Grid from 1 to 12 columns, icons in order or anywhere you like, and pages you can hide
-- Tidy up sorts your pages, folders and widgets by type, use, color or name. Five steps say how much may change, and you see it before anything moves
+- Tidy up sorts your pages, folders and widgets. Tick as many ways as you like (by type, into folders, by use, color or name), choose how much may change, and see it before anything moves
+- App groups you can change: tap an app and pick where it belongs, or make a group of your own
 - New apps get an icon by themselves, after your last one, in a gap or in a folder that fits
 - Its own widgets (weather, calendar, clock, battery, photo, music, notes, glance), and widgets of your other apps. Drag them out of the picker to where you want them
 - Eight painted wallpapers, your own colors or photo, or the phone's wallpaper

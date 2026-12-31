@@ -103,7 +103,7 @@ private fun sum(id: String): String { val s = Store::str; val g = L.geo; return 
 } }
 
 /** The ready-made or saved style everything matches right now. */
-private val LOOSE = listOf("theme", "motion", "textSize", "wallpaper", "newApps", "newWhere", "tidyLevel", "tidyStyle", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders")
+private val LOOSE = listOf("theme", "motion", "textSize", "wallpaper", "newApps", "newWhere", "tidyLevel", "tidyGather", "tidyFirst", "tidyDock", "tidyWidgets", "tidyFolders") + TIDY_DO.map { it.id }
 fun styleName(): String? { val now = Store.set.filterKeys { it !in LOOSE }; fun same(m: Map<String, Any>, a: Map<String, Anim>) = m.filter { it.key !in LOOSE && DEFAULTS[it.key] != it.value } == now && a == Store.anim
     return Store.styles.firstOrNull { same(it.set, it.anim) }?.name ?: STYLES.firstOrNull { same(it.set, it.anim) }?.name }
 fun presetName(): String? = PRESETS.firstOrNull { it.speed == Store.int("speed") && it.bounce == Store.int("bounce") && it.size == Store.int("size") && it.anim == Store.anim }?.name
@@ -126,7 +126,8 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
         if (showPv) Preview(app, fold ?: s?.preview.orEmpty())
         if (asks) { AskPin(title); return@Column }
         if (page == "oneapp" || page == "lockapps" || page == "decoyapps") { AppList(page); return@Column }
-        if (page == "tidy") { TidyPage(at); return@Column }
+        if (page == "tidy") { TidyPage(); return@Column }
+        if (page == "groups") { GroupsPage(); return@Column }
         val sc = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, (L.inB + 40).dp)) {
             when { app != null -> AppPage(app); fold != null -> { Note(t("Starts with the look of all your folders. What you change here is only for this one.")); Cards(FOLD_ROWS, remember(fold) { One(fold) }) }; cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }
@@ -279,7 +280,7 @@ fun useStyle(set: Map<String, Any>, anim: Map<String, Anim>, say: String?, place
             if (pick) { Note(if (lock) t("Locked apps ask for your PIN or fingerprint.") else t("Only these show up in decoy mode. They open for real, so leave out anything private."))
                 val quick = if (lock) t("Private ones") else t("Ordinary ones"); Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(9.dp)) {
                     fun put(s: Set<String>, say: String) { val was = set.toSet(); save(s); L.toast(say) { save(was) } }
-                    Soft(quick, Modifier.weight(1f)) { val add = if (lock) all.filter { it.cat in listOf("Social", "Photos and video", "Finance", "Health and fitness") }.map { it.key } + listOf("messages", "photos", "mail", "files").mapNotNull { Apps.forUse(it)?.key } else listOf("phone", "browser", "camera", "music", "clock", "maps", "calculator", "store").mapNotNull { Apps.forUse(it)?.key } + all.filter { it.cat in listOf("Games", "Books and news", "Information") }.map { it.key }; put(set + add, t("%s added", quick)) }
+                    Soft(quick, Modifier.weight(1f)) { val add = if (lock) all.filter { L.groupOf(it) in listOf("Social", "Photos and video", "Finance", "Health and fitness") }.map { it.key } + listOf("messages", "photos", "mail", "files").mapNotNull { Apps.forUse(it)?.key } else listOf("phone", "browser", "camera", "music", "clock", "maps", "calculator", "store").mapNotNull { Apps.forUse(it)?.key } + all.filter { L.groupOf(it) in listOf("Games", "Books and news", "Information") }.map { it.key }; put(set + add, t("%s added", quick)) }
                     Soft(t("None"), Modifier.weight(1f)) { put(emptySet(), t("None chosen")) } } }
             Field(q, { q = it }, t("Find an app"), Modifier.fillMaxWidth().padding(bottom = 12.dp), "search")
             if (l.isEmpty()) Tx(t("No app has that name."), 16f, Modifier.padding(8.dp, 20.dp), c = Pal.t2)

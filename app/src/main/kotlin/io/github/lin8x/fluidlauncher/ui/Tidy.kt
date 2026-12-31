@@ -2,19 +2,27 @@ package io.github.lin8x.fluidlauncher.ui
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.lin8x.fluidlauncher.*
 import io.github.lin8x.fluidlauncher.core.*
 import kotlinx.coroutines.withContext
+import kotlin.math.max
 import kotlin.math.min
 
 private val L = Launcher
@@ -24,11 +32,11 @@ private class Shown(val now: List<List<Cell>>, val plan: TidyPlan)
 /** Where something is in the small picture of all pages. [hide] when it isn't there yet, or went into a folder. */
 private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean)
 
-@Composable fun ColumnScope.TidyPage(at: String?) {
+@Composable fun ColumnScope.TidyPage() {
     val rev = Store.rev; val apps = Apps.all; val g = L.geo.grid; var after by remember { mutableStateOf(true) }; var cur by remember { mutableStateOf<Shown?>(null) }
     if (Store.on("lockLayout")) return Empty("lock", t("The layout is locked"), t("Unlock it in Home screen to tidy up."))
     if (L.home.pages.none { !it.hide && it.items.isNotEmpty() }) return Empty("wand-sparkles", t("Nothing to tidy up yet"), t("Put some apps on your home screen first."))
-    val rows = section("tidy").rows; val set = rows.map { Store.get(it.id) }
+    val set = (section("tidy").rows + section("tidymore").rows).filter { it.stored }.map { Store.get(it.id) }
     LaunchedEffect(rev, apps, g.cols, g.rows, set) { val (now, work) = L.tidy(); cur = Shown(now, withContext(Icons.pool) { work() }) }
     val x = cur; val words = x?.let { L.tidyWords(it.plan) }.orEmpty(); val level = Store.int("tidyLevel"); val (name, help) = TIDY_LEVELS[level - 1]
     fun put(k: String, v: Any) { after = true; All.put(k, v) }
@@ -36,18 +44,14 @@ private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean
         Grp { Pages(x, after); Seg(listOf(false, true), after, Modifier.padding(14.dp, 10.dp, 14.dp, 12.dp), { if (it) t("Tidied up") else t("Now") }) { after = it } }
         Spacer(Modifier.height(14.dp))
         Grp { Column(Modifier.fillMaxWidth().padding(16.dp, 12.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Tx(t("How much may change"), 16f, Modifier.weight(1f)); Tx(t(name), 16f, c = Pal.t2) }
-            Slide(level, 1, TIDY_LEVELS.size, 1, t("How much may change"), Modifier.padding(top = 2.dp).semantics { stateDescription = t(name) }) { put("tidyLevel", it) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Tx(t("How much to change"), 16f, Modifier.weight(1f)); Tx(t(name), 16f, c = Pal.t2) }
+            Slide(level, 1, TIDY_LEVELS.size, 1, t("How much to change"), Modifier.padding(top = 2.dp).semantics { stateDescription = t(name) }) { put("tidyLevel", it) }
             // The slider says all of this to a screen reader already.
-            Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) { TIDY_LEVELS.forEachIndexed { i, (s, _) -> val on = i + 1 == level
-                Box(Modifier.weight(1f).heightIn(min = 36.dp).clip(round(10)).tap { put("tidyLevel", i + 1) }.padding(1.dp, 5.dp), Alignment.TopCenter) { Tx(t(s), 12f, w = if (on) 700 else 500, c = if (on) Pal.acc else Pal.t2, align = TextAlign.Center, lines = 2) } } }
-            Tx(t(help), 13.5f, Modifier.padding(top = 4.dp).heightIn(min = 54.dp), c = Pal.t2)
+            Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) { Tx(t("A little"), 13f, Modifier.weight(1f), c = Pal.t2); Tx(t("A lot"), 13f, c = Pal.t2) }
+            Tx(t(help), 13.5f, Modifier.padding(top = 6.dp).heightIn(min = 54.dp), c = Pal.t2)
         } }
-        Gh(t("Style")); val style = Store.str("tidyStyle")
-        Tiles(TIDY_STYLES.entries.toList(), 138f, gap = 10f) { (k, s), _ -> val on = k == style
-            Column(Modifier.fillMaxWidth().heightIn(min = 176.dp).clip(round(22)).background(Pal.p).then(if (on) Modifier.border(3.dp, Pal.acc, round(22)) else Modifier).semantics(true) { selected = on }.tap(role = Role.RadioButton) { put("tidyStyle", k) }.padding(12.dp), Arrangement.spacedBy(2.dp)) {
-                Face(k); Tx(t(k), 15f, Modifier.padding(top = 5.dp), 600); Tx(t(s), 12.5f, c = Pal.t2) } }
-        Gh(t("Details")); Cards(rows.drop(2), All, at)
+        Gh(t("What to do")); Grp { TIDY_DO.forEachIndexed { i, d -> if (i > 0) Line(); Tick(t(d.label), if (d.help.isEmpty()) "" else t(d.help), Store.on(d.id)) { put(d.id, it) } } }
+        Spacer(Modifier.height(14.dp)); Grp { NavRow(t("More options"), t("App groups, and what stays where it is"), "sliders-horizontal") { L.go("tidymore") } }
     } }
     Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(16.dp, 8.dp, 16.dp, (L.inB + 12).dp), Arrangement.spacedBy(8.dp)) {
         Tx(words, 14f, Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, c = Pal.t2, align = TextAlign.Center)
@@ -91,14 +95,41 @@ private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean
     }
 }
 
-// ---------- the small drawings on the styles ----------
-private val FACE = mapOf("Like now" to "aaba faab bb..", "By type" to "aaaa bbbc cc..", "Folders" to "ffff abc. ....", "Most used" to "5544 3322 11..", "Calm first page" to ".... .... abca", "By color" to "royg tuvp ....", "A to Z" to "ABCD EFGH IJ..")
-private val DOTS = mapOf('a' to 0xff2f86f6, 'b' to 0xff35c26b, 'c' to 0xffff9f2e, 'r' to 0xffe2453c, 'o' to 0xfff07c22, 'y' to 0xfff2b91f, 'g' to 0xff3f9d4f, 't' to 0xff1f9a8d, 'u' to 0xff2f7fe0, 'v' to 0xff4a49c4, 'p' to 0xffa645c9)
-@Composable private fun Face(k: String) = Column(Modifier.fillMaxWidth().clip(round(14)).background(Pal.fill).padding(9.dp).clearAndSetSemantics { }, Arrangement.spacedBy(5.dp)) {
-    for (r in FACE.getValue(k).split(' ')) Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) { for (c in r) {
-        val m = Modifier.weight(1f).aspectRatio(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(32))
-        when { c == '.' -> Spacer(m); c == 'f' -> Column(m.background(Pal.t2.copy(alpha = .35f)).padding(3.dp), Arrangement.spacedBy(2.dp)) { repeat(2) { Row(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { repeat(2) { Box(Modifier.weight(1f).fillMaxHeight().clip(round(2)).background(Pal.acc)) } } } }
-            c.isDigit() -> Box(m.background(Pal.acc.copy(alpha = .1f + .18f * (c - '0')))); c.isUpperCase() -> Box(m.background(Pal.t2), Alignment.Center) { Tx(c.toString(), 10f, w = 700, c = Pal.p, scale = false) }
-            else -> Box(m.background(Color(DOTS.getValue(c)))) }
-    } }
+@Composable private fun Tick(label: String, help: String, on: Boolean, set: (Boolean) -> Unit) =
+    Row(Modifier.fillMaxWidth().semantics(true) { toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.tap(role = Role.Checkbox) { set(!on) }.heightIn(min = 54.dp).padding(16.dp, 9.dp), Arrangement.spacedBy(13.dp), Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Tx(label, 16f); if (help.isNotEmpty()) Tx(help, 13.5f, c = Pal.t2) }
+        Box(Modifier.size(26.dp).clip(round(8)).then(if (on) Modifier.background(Pal.acc) else Modifier.border(2.dp, Pal.t2.copy(alpha = .55f), round(8))), Alignment.Center) { if (on) Gl("check", 18.dp, Pal.onAcc, w = 3f) }
+    }
+
+// ---------- what apps are for ----------
+private val SIGNS = mapOf("Social" to "message-circle", "Productivity" to "briefcase", "Entertainment" to "music", "Photos and video" to "image", "Games" to "gamepad-2", "Utilities" to "wrench", "IT tools" to "server", "Travel" to "map",
+    "Health and fitness" to "activity", "Books and news" to "book-open", "Information" to "info", "Finance" to "wallet", "Shopping" to "tag", "Work" to "briefcase", "" to "circle-help")
+
+/** Every app in its group. Tap one, then where it belongs. */
+@Composable fun ColumnScope.GroupsPage() {
+    val apps = L.visible(); val names = L.groupNames(); var held by remember { mutableStateOf<String?>(null) }; val app = apps.firstOrNull { it.key == held }; val fm = LocalFocusManager.current
+    val by = apps.sortedBy { L.nameOf(it.key).lowercase() }.groupBy { L.groupOf(it) }; val shown = (listOf("") + names).filter { it in by }
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.TopCenter) {
+        val W = min(maxWidth.value, 712f) - 32; val cols = max(3, ((W - 12) / 82f).toInt()); val r = (panel * .75f).dp
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, (L.inB + 30).dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            item { Note(t("Tap an app to move it to another group."), Modifier.width(W.dp).padding(6.dp, 4.dp)) }
+            for (g in shown) { val l = by.getValue(g); val rows = l.chunked(cols)
+                item("g:$g") { Row(Modifier.width(W.dp).padding(start = 14.dp, top = 18.dp, bottom = 8.dp).semantics(true) { heading() }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Gl(SIGNS[g] ?: "tag", 17.dp, Pal.t2); Tx(if (g.isEmpty()) t("Not in a group") else t(g), 14.5f, w = 600, c = Pal.t2); Tx("${l.size}", 14.5f, c = Pal.t2) } }
+                itemsIndexed(rows, { i, _ -> "$g:$i" }) { i, row -> val top = if (i == 0) r else 0.dp; val end = if (i == rows.lastIndex) r else 0.dp
+                    Row(Modifier.width(W.dp).clip(RoundedCornerShape(top, top, end, end)).background(Pal.p).padding(6.dp, if (i == 0) 8.dp else 0.dp, 6.dp, if (i == rows.lastIndex) 8.dp else 0.dp)) {
+                        for (a in row) key(a.key) { val on = a.key == held
+                            Column(Modifier.weight(1f).clip(round(16)).background(if (on) Pal.acc.copy(alpha = .22f) else Color.Transparent).semantics(true) { selected = on }.tap { held = if (on) null else a.key }.padding(3.dp, 8.dp), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) { AppIcon(a.key, 48f, plain = true, shadow = false); Tx(L.nameOf(a.key), 12f, align = TextAlign.Center, lines = 1) } }
+                        repeat(cols - row.size) { Spacer(Modifier.weight(1f)) } } } }
+        }
+    }
+    if (app != null) { var new by remember(app.key) { mutableStateOf<String?>(null) }; val now = L.groupOf(app); fun put(g: String) { fm.clearFocus(); held = null; L.putInGroup(app, g) }
+        // A name that is there already means that group. The first two and "Other" sort themselves.
+        fun named(s: String) { val n = s.trim(); val k = names.firstOrNull { it.equals(n, true) || t(it).equals(n, true) }; when { n.isEmpty() -> {}; k != null -> put(k); CATEGORIES.any { it.equals(n, true) || t(it).equals(n, true) } -> L.toast(t("That name is taken. Choose another one.")); else -> put(n) } }
+        Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(16.dp, 10.dp, 16.dp, (L.inB + 12).dp), Arrangement.spacedBy(9.dp)) {
+            Tx(if (new == null) t("Move %s to", L.nameOf(app.key)) else t("Name the new group"), 15.5f, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, 600)
+            val typed = new; if (typed != null) Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) { val fr = remember { FocusRequester() }; LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
+                Field(typed, { new = it.take(24) }, t("Name of the new group"), Modifier.weight(1f).focusRequester(fr), done = { named(typed) }); Soft(t("Add")) { named(typed) } }
+            else Box(Modifier.heightIn(max = 210.dp).verticalScroll(rememberScrollState())) { Chips(names + "" + "+", now, bg = Pal.p, name = { if (it.isEmpty()) t("No group") else if (it == "+") t("New group") else t(it) }) { if (it == "+") new = "" else put(it) } }
+        }
+    }
 }
