@@ -143,5 +143,10 @@
     b.onclick = (e) => { const q = (s) => e.target.closest(s), w = q("[data-w]"); if (w) { after = !!+w.dataset.w; return show(); } if (q("[data-go]")) return L.tidyUp(cur.plan); if (q("[data-back]")) return L.tidyBack(); base(e); };
     show(); requestAnimationFrame(show);
   }
-  window.Tidy = { plan, LEVELS, STYLES, page, groups, make, words };
+  /** The tidied up pages, above the options that change them. */
+  function peek(p) {
+    if (L.S.lockLayout || !L.H.pages.some((q) => q.length)) { p.style.display = "none"; return; } const { plan: q } = make(), cw = Math.min(24, (p.clientWidth || 340) * .34 / L.G.cols), ch = cw * 1.12, w = cw * L.G.cols + 14, hh = ch * L.G.rows + 14; p.className = "pv tpk"; const t = words(q);
+    p.innerHTML = `<div class="tds sc"><div class="tdc" style="width:${q.pages.length * (w + 10) - 10}px;height:${hh}px">${q.pages.map((l, i) => `<div class="tdp" style="width:${w}px;height:${hh}px;transform:translateX(${i * (w + 10)}px)"></div>` + l.map(({ it, c, r, w: a, h: b }) => `<i class="tdi ${it.k}" style="width:${a * cw}px;height:${b * (it.k === "widget" ? ch : cw)}px;--ic:${cw * .82}px;transform:translate(${i * (w + 10) + 7 + c * cw}px,${7 + r * ch}px)">${it.k === "app" ? L.iconSvg(it.app, true) : it.k === "folder" ? `<span class="tff">${L.folderArt(it)}</span>` : `<span class="wg ${Data.WID[it.w[it.at]].cls}">${L.gl(Data.WID[it.w[it.at]].icon)}</span>`}</i>`).join("")).join("")}</div></div><p>${t[0].toUpperCase() + t.slice(1)}</p>`;
+  }
+  window.Tidy = { peek, plan, LEVELS, STYLES, page, groups, make, words };
 })();

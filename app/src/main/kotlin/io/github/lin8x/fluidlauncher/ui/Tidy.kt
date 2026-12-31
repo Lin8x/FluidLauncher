@@ -32,13 +32,24 @@ private class Shown(val now: List<List<Cell>>, val plan: TidyPlan)
 /** Where something is in the small picture of all pages. [hide] when it isn't there yet, or went into a folder. */
 private data class Spot(val page: Int, val c: Int, val r: Int, val hide: Boolean)
 
-@Composable fun ColumnScope.TidyPage() {
-    val rev = Store.rev; val apps = Apps.all; val g = L.geo.grid; var after by remember { mutableStateOf(true) }; var cur by remember { mutableStateOf<Shown?>(null) }
-    if (Store.on("lockLayout")) return Empty("lock", t("The layout is locked"), t("Unlock it in Home screen to tidy up."))
-    if (L.home.pages.none { !it.hide && it.items.isNotEmpty() }) return Empty("wand-sparkles", t("Nothing to tidy up yet"), t("Put some apps on your home screen first."))
+/** The plan for what is set right now. It is worked out again whenever that changes. */
+@Composable private fun planned(): Shown? {
+    val rev = Store.rev; val apps = Apps.all; val g = L.geo.grid; var cur by remember { mutableStateOf<Shown?>(null) }
     val set = (section("tidy").rows + section("tidymore").rows).filter { it.stored }.map { Store.get(it.id) }
     LaunchedEffect(rev, apps, g.cols, g.rows, set) { val (now, work) = L.tidy(); cur = Shown(now, withContext(Icons.pool) { work() }) }
-    val x = cur; val words = x?.let { L.tidyWords(it.plan) }.orEmpty(); val level = Store.int("tidyLevel"); val (name, help) = TIDY_LEVELS[level - 1]
+    return cur
+}
+/** The tidied up pages above the options that change them. */
+@Composable fun TidyPeek() {
+    if (Store.on("lockLayout") || L.home.pages.none { !it.hide && it.items.isNotEmpty() }) return; val x = planned()
+    Box(Modifier.fillMaxWidth().padding(16.dp, 0.dp, 16.dp, 12.dp), Alignment.Center) { Column(Modifier.widthIn(max = 680.dp)) { Grp { Pages(x, true); Tx(x?.let { L.tidyWords(it.plan) }.orEmpty(), 13.5f, Modifier.fillMaxWidth().padding(14.dp, 9.dp), c = Pal.t2, align = TextAlign.Center) } } }
+}
+
+@Composable fun ColumnScope.TidyPage() {
+    val g = L.geo.grid; var after by remember { mutableStateOf(true) }
+    if (Store.on("lockLayout")) return Empty("lock", t("The layout is locked"), t("Unlock it in Home screen to tidy up."))
+    if (L.home.pages.none { !it.hide && it.items.isNotEmpty() }) return Empty("wand-sparkles", t("Nothing to tidy up yet"), t("Put some apps on your home screen first."))
+    val x = planned(); val words = x?.let { L.tidyWords(it.plan) }.orEmpty(); val level = Store.int("tidyLevel"); val (name, help) = TIDY_LEVELS[level - 1]
     fun put(k: String, v: Any) { after = true; All.put(k, v) }
     Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, 18.dp)) {
         Grp { Pages(x, after); Seg(listOf(false, true), after, Modifier.padding(14.dp, 10.dp, 14.dp, 12.dp), { if (it) t("Tidied up") else t("Now") }) { after = it } }

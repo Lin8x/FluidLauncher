@@ -156,6 +156,8 @@ object Walls {
     val turn = UiSpring(1f)
 
     private fun saturate(k: Float) = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(k) })
+    /** The same picture as soft as the wallpaper gets behind glass. */
+    fun softOf(b: Bitmap): Bitmap { val s = small(b); return blur(s, s.width * Store.int("uiBlur") / 510) }
     private fun small(b: Bitmap): Bitmap { var x = b; while (x.width > b.width / 8 * 1.9f) x = Bitmap.createScaledBitmap(x, max(8, x.width / 2), max(8, x.height / 2), true); return x }
     private fun measure(b: Bitmap): FloatArray {
         val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height); var sum = 0f; var n = 0; var tp = 0f; var tn = 0; var hx = 0.0; var hy = 0.0

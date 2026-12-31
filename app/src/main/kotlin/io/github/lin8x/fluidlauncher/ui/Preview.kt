@@ -40,11 +40,14 @@ private val L = Launcher
 }
 
 @Composable private fun Plate(h: Float, f: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().height(h.dp).clip(round(22)), Alignment.Center) { Back(); f() }
-@Composable private fun Back() { val p = Walls.pic; if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xff404858))); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (Store.int("wallDim") / 100f).coerceIn(0f, 1f)))) }
+@Composable private fun Back() { val p = Walls.pic; if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xff404858))); val soft = Walls.soft; val far = Store.int("wallBlur") / 100f; if (soft != null && far > 0) Image(soft, null, Modifier.fillMaxSize(), alpha = far, contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (Store.int("wallDim") / 100f).coerceIn(0f, 1f)))) }
 
 /** The page of the home screen you were on, at its real size. */
-@Composable private fun HomePic(g: Geo) = Box(Modifier.size(g.W.dp, g.H.dp)) {
-    Back(); val v = L.pages[L.page()]
+@Composable private fun HomePic(g: Geo) = Box(Modifier.size(g.W.dp, g.H.dp)) { Back(); HomeFace(g) }
+/** Your icons, widgets and dock without the wallpaper, [w] wide. */
+@Composable fun SmallHome(w: Float) { val g = L.geo; val s = w / g.W; Box(Modifier.fillMaxSize().clearAndSetSemantics { }) { Box(Modifier.wrapContentSize(Alignment.TopStart, true).size(g.W.dp, g.H.dp).graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = s; scaleY = s }) { HomeFace(g) } } }
+@Composable private fun HomeFace(g: Geo) = Box(Modifier.size(g.W.dp, g.H.dp)) {
+    val v = L.pages[L.page()]
     for (c in v.cells) key(c.item.id) { val f = g.face(c.item, c.w, c.h); val x = g.mx + c.c * g.cw; val y = g.top + c.r * g.ch; Pic(c.item, f.move(x, y), g.labels && (!c.item.isWidget || Store.on("widgetLabels") && c.item.now != "glance"), if (c.item.isWidget || c.item.big) f.w else g.cw - 4, g.labelSize, g.labelGap) }
     if (g.hasDock) { val b = g.dockBox; val s = Store.str("dockStyle"); val shape = round(if (s == "Full width") 0 else min(Store.int("dockRadius").toFloat(), min(b.w, b.h) / 2).toInt())
         if (s != "None") Box(Modifier.offset(b.x.dp, b.y.dp).size(b.w.dp, b.h.dp).clip(shape).background(tone(Store.str("dockTone"), Store.str("dockC")).copy(alpha = Store.int("dockGlass") / 100f)))

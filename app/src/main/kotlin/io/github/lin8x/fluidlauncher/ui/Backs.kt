@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -94,11 +95,19 @@ private val times = HashMap<String, FilmTime>()
     LaunchedEffect(k) { if (b == null) b = withContext(Icons.pool) { Walls.thumb(name, how) } }
     val x = b; if (x == null) Box(m.background(Pal.fill)) else Image(x, null, m, contentScale = ContentScale.Crop)
 }
-/** One background just as it sits on the screen, moving if it does. */
+/** One background with everything that is set for it, behind your own icons. It moves if it does on the home screen. */
 @Composable private fun OnScreen(s: Walls.Shot, w: Float, h: Float) {
-    val d = L.den; val k = listOf(s, w, h, Store.int("wallSat"), Walls.own().toList()).joinToString(); var b by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(k) { val p = Walls.still(listOf(s), 1f, (w * d).roundToInt(), (h * d).roundToInt()); b = withContext(Icons.pool) { runCatching { p.value.asImageBitmap() }.getOrNull() } }
-    Box(Modifier.fillMaxSize().background(Pal.fill)) { b?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (Walls.moving(listOf(s))) MovingPicture(listOf(s), Modifier.fillMaxSize(), go = { L.front && !TryOut.open }) }
+    val d = L.den; val k = listOf(s, w, h, Store.int("wallSat"), Store.int("uiBlur"), Walls.own().toList()).joinToString(); var b by remember { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
+    LaunchedEffect(k) { val p = Walls.still(listOf(s), 1f, (w * d).roundToInt(), (h * d).roundToInt()); b = withContext(Icons.pool) { runCatching { p.value.let { it.asImageBitmap() to Walls.softOf(it).asImageBitmap() } }.getOrNull() } }
+    Box(Modifier.fillMaxSize().background(Pal.fill)) { b?.let { Image(it.first, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (Walls.moving(listOf(s))) MovingPicture(listOf(s), Modifier.fillMaxSize(), go = { L.front && !TryOut.open }); Over(b?.second); SmallHome(w) }
+}
+/** What lies between a wallpaper and the icons: the blur and the darkness you set. */
+@Composable private fun Over(soft: ImageBitmap?) { val far = Store.int("wallBlur") / 100f; if (soft != null && far > 0) Image(soft, null, Modifier.fillMaxSize(), alpha = far, contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Store.int("wallDim") / 100f))) }
+/** Stays above the settings that change it, so every step shows at once. */
+@Composable fun WallPeek() {
+    if (Store.str("wallpaper") == PHONES) return; val l = Walls.slots()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(16.dp, 0.dp, 16.dp, 12.dp), Alignment.Center) { val ar = L.W / L.H; val h = min(min(L.H * .38f, 340f), (maxWidth.value - 12) / 2 / ar); val w = h * ar
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { l.forEachIndexed { i, x -> Box(Modifier.size(w.dp, h.dp).clip(round(20)).semantics(true) { contentDescription = if (l.size == 1) t("Preview") else if (i == 0) t("Light wallpaper") else t("Dark wallpaper") }) { OnScreen(Walls.shots(Showing(l, i))[0], w, h); if (l.size > 1) Badge(i) } } } }
 }
 @Composable private fun Tile(name: String, label: String, how: Int, on: Boolean, sign: String?, w: Float, f: () -> Unit) = Column(Modifier.fillMaxWidth().semantics(true) { selected = on }.tap(role = Role.RadioButton, fill = Color.Transparent, f = f), Arrangement.spacedBy(5.dp), Alignment.CenterHorizontally) {
     Box(Modifier.size(w.dp, (w / .55f).dp).then(if (on) Modifier.border(3.dp, Pal.acc, round(19)).padding(5.dp) else Modifier).clip(round(16))) { WallThumb(name, how, Modifier.fillMaxSize())
@@ -160,7 +169,7 @@ private fun canStay() = SETS.filter { it !in ALWAYS_MOVES }
     }
     More()
 }
-@Composable private fun More() { Spacer(Modifier.height(14.dp)); Grp { NavRow(t("More options"), t("Movement, blur, lock screen"), "sliders-horizontal") { L.go("wallmore") } } }
+@Composable private fun More() { Spacer(Modifier.height(14.dp)); Grp { NavRow(t("Look and movement"), t("Blur, colors, speed and lock screen. You see each change on your home screen."), "sliders-horizontal") { L.go("wallmore") } } }
 
 private fun setTime(k: String, at: Int): Boolean { val from = if (k == "wallFrom") at else Store.int("wallFrom"); val to = if (k == "wallTo") at else Store.int("wallTo"); if (!Backs.fits(from, to)) return false; L.set(k, at); Walls.tick(); return true }
 
@@ -228,6 +237,8 @@ object TryOut {
         val shot get() = Walls.Shot(Back("", name, dark, move, false, null, null), m, null)
     }
     var now by mutableStateOf<At?>(null); private set
+    /** Whether your icons are in front of it. */
+    var icons by mutableStateOf(true)
     val open get() = now != null
     fun show(name: String, dark: Boolean, move: Boolean, then: (() -> Unit)? = null) { now = At(name, dark, move, Media[name], then) }
     fun cancel() { now = null }
@@ -244,13 +255,16 @@ object TryOut {
     val a = TryOut.now ?: return; val inn = remember(a) { UiSpring(0f) }; LaunchedEffect(a) { inn.go(1f, "nav") }; val m = a.m; val moves = a.move && !Theme.still
     Box(Modifier.fillMaxSize().graphicsLayer { val v = inn.x; alpha = v.coerceIn(0f, 1f); scaleX = .94f + .06f * v; scaleY = scaleX }.background(Color.Black).pointerInput(a) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
         if (m != null) MediaLook(a, m) else {
-            val own = a.own(); val k = own.toList(); var b by remember(a) { mutableStateOf<ImageBitmap?>(null) }
-            val dark = a.dark; LaunchedEffect(a, k, dark) { val w = (L.W * L.den).roundToInt(); val h = (L.H * L.den).roundToInt(); b = withContext(Icons.pool) { val s = min(1f, 1080f / min(w, h)); val x = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); Paints.draw(android.graphics.Canvas(x), a.name, x.width.toFloat(), x.height.toFloat(), dark, Paints.start(a.name), own); x.asImageBitmap() } }
-            b?.let { Image(it, Media.name(a.name), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (moves) MovingPicture(listOf(a.shot), Modifier.fillMaxSize(), own = own, time = remember(a) { FilmTime(0.0) })
+            val own = a.own(); val k = own.toList(); var b by remember(a) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }
+            val dark = a.dark; LaunchedEffect(a, k, dark) { val w = (L.W * L.den).roundToInt(); val h = (L.H * L.den).roundToInt(); b = withContext(Icons.pool) { val s = min(1f, 1080f / min(w, h)); val x = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); Paints.draw(android.graphics.Canvas(x), a.name, x.width.toFloat(), x.height.toFloat(), dark, Paints.start(a.name), own); x.asImageBitmap() to Walls.softOf(x).asImageBitmap() } }
+            val sat = rich(); b?.let { Image(it.first, Media.name(a.name), Modifier.fillMaxSize(), contentScale = ContentScale.Crop, colorFilter = sat) }; if (moves) MovingPicture(listOf(a.shot), Modifier.fillMaxSize(), own = own, time = remember(a) { FilmTime(0.0) })
+            val far = Store.int("wallBlur") / 100f; if (far > 0) b?.let { Image(it.second, null, Modifier.fillMaxSize(), alpha = far, contentScale = ContentScale.Crop, colorFilter = sat) }
         }
+        Over(null); if (TryOut.icons) SmallHome(L.W)
         val dim = Color.Black.copy(alpha = .5f)
         Row(Modifier.fillMaxWidth().padding(start = (L.inL + 14).dp, end = (L.inR + 14).dp, top = (max(L.inT, 8f) + 6).dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             IconBtn("x", t("Cancel"), c = Color.White, bg = dim) { TryOut.cancel() }
+            IconBtn(if (TryOut.icons) "eye-off" else "eye", if (TryOut.icons) t("Hide the icons") else t("Show the icons"), c = Color.White, bg = dim) { TryOut.icons = !TryOut.icons }
             if (m != null) { Box(Modifier.heightIn(min = 44.dp).clip(round(22)).background(dim).tap { a.fit = Placing(whole = !a.fit.whole) }.padding(18.dp, 8.dp), Alignment.Center) { Tx(if (a.fit.whole) t("Fill the screen") else t("Show all of it"), 15f, w = 600, c = Color.White) }; IconBtn("trash-2", t("Delete %s", Media.name(m.id)), c = Color.White, bg = dim) { TryOut.delete() } }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .6f)))).padding(start = (L.inL + 16).dp, end = (L.inR + 16).dp, top = 26.dp, bottom = (max(L.inB, 8f) + 12).dp), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
@@ -266,19 +280,23 @@ object TryOut {
         }
     }
 }
+/** The color strength that is set. */
+private fun rich(): ColorFilter? = Store.int("wallSat").let { if (it == 100) null else ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(it / 100f) }) }
 private fun secs(ms: Int) = "%d:%02d".format(java.util.Locale.getDefault(), ms / 60000, ms / 1000 % 60)
 
 @Composable private fun MediaLook(a: TryOut.At, m: Medium) {
     var b by remember(a) { mutableStateOf<Pair<ImageBitmap, ImageBitmap>?>(null) }; LaunchedEffect(a) { b = withContext(Icons.pool) { Media.still(m, 2600)?.let { it.asImageBitmap() to Media.edges(it).asImageBitmap() } }; if (b == null) { L.toast(t("That picture couldn't be opened. Try another one.")); TryOut.cancel() } }
+    val sat = rich(); val far = Store.int("wallBlur") / 100f * L.W * Store.int("uiBlur") / 510f
     fun go(w: Float, h: Float, dx: Float, dy: Float, z: Float) { val f = if (z != 1f) Backs.zoom(a.fit, a.fit.zoom * z) else a.fit; a.fit = Backs.drag(m.w.toFloat(), m.h.toFloat(), w, h, f, dx, dy) }
     Box(Modifier.fillMaxSize().semantics { contentDescription = Media.name(m.id); val w = L.W * L.den; val h = L.H * L.den; fun act(s: String, f: () -> Unit) = CustomAccessibilityAction(s) { f(); true }
         customActions = listOf(act(t("Zoom in")) { go(w, h, 0f, 0f, 1.15f) }, act(t("Zoom out")) { go(w, h, 0f, 0f, 1 / 1.15f) }, act(t("Move left")) { go(w, h, -w / 10, 0f, 1f) }, act(t("Move right")) { go(w, h, w / 10, 0f, 1f) }, act(t("Move up")) { go(w, h, 0f, -h / 10, 1f) }, act(t("Move down")) { go(w, h, 0f, h / 10, 1f) }) }
         // A pinch in small steps would round to nothing, so the zoom is kept with its fraction meanwhile.
         .pointerInput(a) { var z = a.fit.zoom.toFloat(); awaitEachGesture { awaitFirstDown(false); z = a.fit.zoom.toFloat(); do { val e = awaitPointerEvent(); if (e.changes.any { it.isConsumed }) break; val by = e.calculateZoom(); val p = e.calculatePan(); if (by != 1f) { z = (z * by).coerceIn(if (a.fit.whole) 50f else 100f, 400f); a.fit = Backs.zoom(a.fit, z) }; if (p != Offset.Zero) go(size.width.toFloat(), size.height.toFloat(), p.x, p.y, 1f); e.changes.forEach { if (it.positionChange() != Offset.Zero) it.consume() } } while (e.changes.any { it.pressed }) } }
         .pointerInput(a) { awaitPointerEventScope { while (true) { val e = awaitPointerEvent(); if (e.type == PointerEventType.Scroll) { val d = e.changes[0].scrollDelta.y; a.fit = Backs.zoom(a.fit, a.fit.zoom * if (d < 0) 1.08f else .92f); e.changes.forEach { it.consume() } } } } }
-        .drawBehind { val (x, soft) = b ?: return@drawBehind; val q = Backs.box(m.w.toFloat(), m.h.toFloat(), size.width, size.height, a.fit)
-            if (q[2] < size.width - 1 || q[3] < size.height - 1) drawImage(soft, dstOffset = IntOffset((-size.width * .1f).toInt(), (-size.height * .1f).toInt()), dstSize = IntSize((size.width * 1.2f).toInt(), (size.height * 1.2f).toInt()), filterQuality = FilterQuality.Medium)
-            drawImage(x, dstOffset = IntOffset(q[0].roundToInt(), q[1].roundToInt()), dstSize = IntSize(q[2].roundToInt(), q[3].roundToInt()), filterQuality = FilterQuality.Medium) }) {
+        // Follows your fingers, so it is softened as it is drawn. Phones before Android 12 can't do that and show it sharp here.
+        .then(if (far > .5f) Modifier.blur(far.dp) else Modifier).drawBehind { val (x, soft) = b ?: return@drawBehind; val q = Backs.box(m.w.toFloat(), m.h.toFloat(), size.width, size.height, a.fit)
+            if (q[2] < size.width - 1 || q[3] < size.height - 1) drawImage(soft, dstOffset = IntOffset((-size.width * .1f).toInt(), (-size.height * .1f).toInt()), dstSize = IntSize((size.width * 1.2f).toInt(), (size.height * 1.2f).toInt()), filterQuality = FilterQuality.Medium, colorFilter = sat)
+            drawImage(x, dstOffset = IntOffset(q[0].roundToInt(), q[1].roundToInt()), dstSize = IntSize(q[2].roundToInt(), q[3].roundToInt()), filterQuality = FilterQuality.Medium, colorFilter = sat) }) {
         if (m.video) MovingPicture(listOf(a.shot), Modifier.fillMaxSize(), time = remember(a) { FilmTime(a.from / 1000.0) }, fit = a.fit, part = a.from..a.to)
     }
 }

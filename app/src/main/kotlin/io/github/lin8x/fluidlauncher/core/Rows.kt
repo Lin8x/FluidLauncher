@@ -368,7 +368,7 @@ val SECTIONS: List<Sec> = listOf(
     )),
     Sec("wallset", "Your set", "image", hide = true),
     Sec("wallpick", "Wallpaper", "image", hide = true),
-    Sec("wallmore", "More options", "sliders-horizontal", hide = true, rows = listOf(
+    Sec("wallmore", "Look and movement", "sliders-horizontal", hide = true, rows = listOf(
         G("Look"),
         N("wallBlur", "Blur", 0, 0, 100, "%", "", "wallpaper background"),
         N("wallDim", "Darken", 0, 0, 80, "%", "", "dim wallpaper background"),
@@ -376,7 +376,7 @@ val SECTIONS: List<Sec> = listOf(
         T("wallDark", "Darken photos at night", true, "Only when one photo is used for both light and dark.", ""),
         G("Moving wallpapers"),
         T("wallMove", "Let wallpapers move", true, "Off keeps moving wallpapers and videos still.", "live animate dynamic video"),
-        N("wallSpeed", "Speed", 100, 25, 300, "%", "Videos keep their own.", "", 5) { g -> g("wallMove") == true },
+        N("wallSpeed", "Speed", 100, 25, 300, "%", "Videos keep their own speed.", "", 5) { g -> g("wallMove") == true },
         C("wallRest", "Stands still", "After 30 seconds", WALL_REST.keys, "When you don't touch the phone. It moves on when you do. It never moves behind other apps or with the screen off.", "battery pause") { g -> g("wallMove") == true },
         T("wallSave", "Stand still when the battery is low", true, "Below 20%, or while the phone saves battery.", "power") { g -> g("wallMove") == true },
         G("Switching"),
