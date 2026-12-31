@@ -18,12 +18,20 @@ Glass dock, folders, app groups and springy movement from the start.<br>Then cha
 
 <br>
 
+<p align="center">
+  <img src="docs/images/card-1.webp" width="32%" alt="A home screen that's yours. Finished when you install it. Change what you don't like.">
+  <img src="docs/images/card-2.webp" width="32%" alt="It moves how you want. Pick a set, or drag the sliders for speed and bounce.">
+  <img src="docs/images/card-3.webp" width="32%" alt="Rename anything, redraw anything. Each app can have its own name and picture.">
+  <br><sub>From the design mockup, with sample apps.</sub>
+</p>
 
-**Contents:** [Overview](#overview) · [Features](#features) · [Coming later](#coming-later) · [Installation](#installation) ([Android](#android)) · [Updating](#updating-and-uninstalling) · [Verifying downloads](#verifying-downloads) · [Backups and import](#backups-and-import) · [Security and privacy](#security-and-privacy) · [Building from source](#building-from-source) · [Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license)
+**Contents:** [Overview](#overview) · [Features](#features) · [Coming later](#coming-later) · [Installation](#installation) ([Android](#android)) · [Updating](#updating-and-uninstalling) · [Verifying downloads](#verifying-downloads) · [Backups and import](#backups-and-import) · [Security and privacy](#security-and-privacy) · [Why I made this](#why-i-made-this) · [Building from source](#building-from-source) · [Documentation](#documentation) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
 # Overview
 
-FluidLauncher replaces your home screen. It looks finished the moment you install it, and nothing about it is fixed: there is a settings page for every part, and each kind of animation has its own style, speed, bounce and curve.
+You look at your phone's home screen more than any other screen you own, and you get very little say in it. Somebody else decided how it moves, how big the icons are and what a swipe does. You get to pick the wallpaper.
+
+FluidLauncher replaces it. It looks finished the moment you install it, and nothing about it is fixed: there is a settings page for every part, and each kind of animation has its own style, speed, bounce and curve.
 
 It runs on Android 10 and newer, and fits itself to small phones, foldables, tablets and PC-size windows, upright or sideways.
 
@@ -112,6 +120,22 @@ Android doesn't let widgets move between launchers, so tap each one once to turn
 - It goes online only for updates (GitHub) and the weather (Open-Meteo, with a rough location or a city you type), and you can turn both off
 - Every permission is optional and explained before it's asked. Notifications are counted, never saved
 - App locks stop someone who borrows your phone, not someone with full access to it. What they can and can't do is in [SECURITY.md](SECURITY.md), and the details of encryption in [docs/encryption.md](docs/encryption.md)
+
+# Why I made this
+
+Some phones move beautifully and won't let you change much. Others let you change everything and never quite feel finished. I didn't see why you had to pick, so this one tries to be both.
+
+In 2022 a man told Tim Cook that he couldn't send his mum certain videos, because he had an iPhone and she didn't, and asked if Apple would fix it. Cook's answer was ["Buy your mom an iPhone."](https://www.npr.org/2022/09/08/1121756012/iphone-android-text-message-green-blue-tim-cook) Apple had already talked about this in private. Years before, one of its executives [wrote in an email](https://www.theverge.com/2021/4/9/22375128/apple-imessage-android-eddy-cue-emails-epic-deposition) that putting iMessage on Android would make it easier for iPhone families to give their kids Android phones. The green bubble was a decision, and it sells iPhones.
+
+Samsung does its own version of this. It ran ads making fun of Apple for taking away the headphone jack, and when it took away its own, it [quietly took the ads down](https://appleinsider.com/articles/19/08/08/samsung-removes-ads-mocking-apple-after-removing-headphone-jack).
+
+After a while you see it everywhere. Your phone or your app won't do some ordinary thing, and you assume it must be hard. Usually it isn't. Somebody worked out that they'd make more money if you couldn't. That bothers me, because tech is the one place where a person with an idea can make almost anything, and most people only ever get to see the fences. You should have some of that freedom too.
+
+So I want there to be free, open source versions of the apps we use every day. They should be safe, with all the code out in the open so anyone can check it. You should be able to back them up, and they should feel good enough that you'd put them on your mum's phone. I build them with AI because that's the quickest way for me to get an app to that point, keep it free, and still add the things people ask for. If something is missing or broken, [tell me](https://github.com/Lin8x/FluidLauncher/issues).
+
+If you'd like to help me keep going, you can [support me on PayPal](https://paypal.me/parprogrammer) (@parprogrammer). The apps stay free either way.
+
+<br>
 
 # Building from source
 
