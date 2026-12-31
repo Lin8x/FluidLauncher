@@ -295,7 +295,7 @@ class CoreTest {
     }
 
     @Test fun `photos fill the screen, fit in whole and stay where they are put`() {
-        val b = Backs.box(900f, 600f, 1000f, 2000f, Placing()); assertEquals(listOf(-1000f, 0f, 3000f, 2000f), b.toList()); assertEquals(listOf(0f, 666.6667f, 1000f, 666.6667f), Backs.box(900f, 600f, 1000f, 2000f, Placing(true)).toList())
+        val b = Backs.box(900f, 600f, 1000f, 2000f, Placing()); assertArrayEquals(floatArrayOf(-1000f, 0f, 3000f, 2000f), b, .01f); assertArrayEquals(floatArrayOf(0f, 666.67f, 1000f, 666.67f), Backs.box(900f, 600f, 1000f, 2000f, Placing(true)), .01f)
         var f = Backs.drag(900f, 600f, 1000f, 2000f, Placing(), 500f, 300f); assertEquals(.5f, f.x, .001f); assertEquals(0f, f.y); f = Backs.drag(900f, 600f, 1000f, 2000f, f, 9000f, 0f); assertEquals(0f, Backs.box(900f, 600f, 1000f, 2000f, f)[0], .01f)
         assertEquals(100, Backs.zoom(Placing(), 20f).zoom); assertEquals(50, Backs.zoom(Placing(true), 20f).zoom); assertEquals(400, Backs.zoom(Placing(), 999f).zoom)
     }

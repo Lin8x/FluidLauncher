@@ -114,7 +114,7 @@ private val times = HashMap<String, FilmTime>()
 @Composable private fun Tray(title: String, first: Boolean = false, f: @Composable () -> Unit) { Gh(title, first); Grp { Box(Modifier.padding(16.dp, 14.dp)) { f() } } }
 
 private val SIDES = listOf("Light", "Dark")
-private fun clock(m: Int) = Clock.time(LocalDate.now().atTime(m / 60 % 24, m % 60))
+private fun clock(m: Int): String = LocalDate.now().atTime(m / 60 % 24, m % 60).format(java.time.format.DateTimeFormatter.ofPattern(if (Store.on("clock24")) "H:mm" else "h:mm a", Clock.loc))
 private fun canMove() = SETS.filter { it !in NEVER_MOVES }.sortedByDescending { it in ALWAYS_MOVES }
 private fun canStay() = SETS.filter { it !in ALWAYS_MOVES }
 
