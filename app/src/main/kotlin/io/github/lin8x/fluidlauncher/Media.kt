@@ -40,6 +40,9 @@ data class Medium(val id: String, val name: String, val video: Boolean, val w: I
     }
 }
 
+/** A set of your own: one photo or video for light and one for dark. They can be the same. */
+data class Duo(val id: String, val light: String, val dark: String) { val moves get() = Media[light]?.video == true || Media[dark]?.video == true }
+
 /** Your own photos and videos for the background, copied into the launcher so they stay when the original goes. */
 object Media {
     /** Also what a backup can hold, see [Backup]. */
@@ -52,6 +55,7 @@ object Media {
     fun load() {
         val l = runCatching { JSONArray(Store.memo["media"] ?: "[]") }.getOrNull().list().mapNotNull { Medium.of(it) }.filter { it.file.exists() }.distinctBy { it.id }
         all = if (l.none { it.id == OWN_PHOTO }) l + listOfNotNull(old()) else l
+        duos = duos(Store.memo["wallSets"])
     }
     /** The photo of older versions, and of a home screen that was brought over. */
     private fun old(): Medium? { val f = File(Pics.dir, "wall.webp"); if (!f.exists()) return null; val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); return if (o.outWidth > 0) Medium(OWN_PHOTO, OWN_PHOTO, false, o.outWidth, o.outHeight) else null }
@@ -63,6 +67,15 @@ object Media {
     /** What can be picked. Decoy mode only knows what is on its screen already, so it doesn't give away your pictures. */
     fun shown(): List<Medium> { if (!Locks.decoy) return all; val used = Walls.slots().map { it.name }; return all.filter { it.id in used || it.id in fresh } }
     private fun save() = Store.remember("media", json(all))
+    var duos by mutableStateOf(listOf<Duo>()); private set
+    /** Sets whose pictures are both there, and may be seen in decoy mode. */
+    fun sets(): List<Duo> { val l = shown().map { it.id }; return duos.filter { it.light in l && it.dark in l } }
+    private fun duos(s: String?) = runCatching { JSONArray(s ?: "[]") }.getOrNull().list().map { Duo(it.optString("id"), it.optString("light"), it.optString("dark")) }.filter { it.id.isNotEmpty() }.distinctBy { it.id }
+    fun duosJson(l: List<Duo>) = JSONArray(l.map { JSONObject().put("id", it.id).put("light", it.light).put("dark", it.dark) }).toString()
+    private fun keep(l: List<Duo>) { duos = l; Store.remember("wallSets", duosJson(l)) }
+    fun put(d: Duo) = keep(if (duos.any { it.id == d.id }) duos.map { if (it.id == d.id) d else it } else listOf(d) + duos)
+    fun remove(d: Duo) = keep(duos.filter { it.id != d.id })
+    fun bringSets(s: String?) { val l = duos(s).filter { get(it.light) != null && get(it.dark) != null }; if (l.isNotEmpty()) keep(l + duos.filter { d -> l.none { it.id == d.id } }) }
     fun json(l: List<Medium>) = JSONArray(l.map { it.json() }).toString()
     fun put(m: Medium) { all = if (get(m.id) == null) all + m else all.map { if (it.id == m.id) m else it }; save() }
     /** The file goes away later, when nothing needs it any more, so this can be undone. */

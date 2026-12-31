@@ -346,9 +346,7 @@ val SECTIONS: List<Sec> = listOf(
         N("bhDim", "Darken behind", 100, 0, 250, "%", "", "background dim", 5),
         N("bhZoom", "Shrink behind", 100, 0, 300, "%", "How far the home screen steps back.", "background scale", 5),
     )),
-    Sec("appearance", "Wallpaper and colors", "palette", preview = "0 1", rows = listOf(
-        G("Wallpaper"),
-        C("wallpaper", "Background", "Alpenglow", WALLS, "Still or moving, always the same or light and dark.", "wallpaper picture photo video live moving dynamic animated light dark night day schedule time sunset sunrise", Kind.WALLS),
+    Sec("appearance", "Colors and text", "palette", preview = "0 1", rows = listOf(
         G("Colors"),
         C("theme", "Theme", "System", listOf("System", "Light", "Dark", "True black"), "", "dark mode night oled"),
         T("accentAuto", "Take the accent from the wallpaper", false, "", "dynamic color"),
@@ -362,19 +360,21 @@ val SECTIONS: List<Sec> = listOf(
         G("Launcher icon"),
         Own("appicon", "Icon color", "Your app list and settings show the one you pick.", "app icon alternate"),
     )),
-    Sec("walls", "Background", "image", hide = true, rows = listOf(
-        Kept("wallOne", "Always the same background", false), Kept("wallWhen", "Switch to dark", WALL_WHEN[0], WALL_WHEN), Kept("wallL", "Light background", ""), Kept("wallD", "Dark background", ""),
+    Sec("walls", "Wallpaper", "image", rows = listOf(
+        C("wallpaper", "Wallpaper", "Alpenglow", WALLS, "Still or moving, always the same or light and dark.", "background picture photo video live moving dynamic animated light dark night day schedule time sunset sunrise", Kind.WALLS),
+        Kept("wallOne", "Always the same wallpaper", false), Kept("wallWhen", "Switch to dark", WALL_WHEN[0], WALL_WHEN), Kept("wallL", "Light wallpaper", ""), Kept("wallD", "Dark wallpaper", ""),
         Kept("wallFrom", "Light from", 420, max = 1439), Kept("wallTo", "Dark from", 1140, max = 1439), Kept("wA", "Top color", "#f08a5d"), Kept("wB", "Bottom color", "#2b3a67"), Kept("wC", "Top color, dark", "#5b2c22"), Kept("wD", "Bottom color, dark", "#0e1430"),
     )),
-    Sec("wallpick", "Background", "image", hide = true),
+    Sec("wallset", "Your set", "image", hide = true),
+    Sec("wallpick", "Wallpaper", "image", hide = true),
     Sec("wallmore", "More options", "sliders-horizontal", hide = true, rows = listOf(
         G("Look"),
         N("wallBlur", "Blur", 0, 0, 100, "%", "", "wallpaper background"),
         N("wallDim", "Darken", 0, 0, 80, "%", "", "dim wallpaper background"),
         N("wallSat", "Color strength", 100, 0, 200, "%", "", "saturation wallpaper background"),
         T("wallDark", "Darken photos at night", true, "Only when one photo is used for both light and dark.", ""),
-        G("Moving backgrounds"),
-        T("wallMove", "Let backgrounds move", true, "Off keeps moving backgrounds and videos still.", "live animate dynamic video"),
+        G("Moving wallpapers"),
+        T("wallMove", "Let wallpapers move", true, "Off keeps moving wallpapers and videos still.", "live animate dynamic video"),
         N("wallSpeed", "Speed", 100, 25, 300, "%", "Videos keep their own.", "", 5) { g -> g("wallMove") == true },
         C("wallRest", "Stands still", "After 30 seconds", WALL_REST.keys, "When you don't touch the phone. It moves on when you do. It never moves behind other apps or with the screen off.", "battery pause") { g -> g("wallMove") == true },
         T("wallSave", "Stand still when the battery is low", true, "Below 20%, or while the phone saves battery.", "power") { g -> g("wallMove") == true },
@@ -468,7 +468,7 @@ val DEFAULTS: Map<String, Any> = ROWS.mapValues { it.value.def!! }
 val ICON_KEYS = ICON.filter { it.stored }.map { it.id }
 
 /** The settings list, in groups. */
-val GROUPS = listOf(listOf("styles", "appearance", "animations"), listOf("home", "icons", "labels", "dock", "folders", "widgets", "badges"),
+val GROUPS = listOf(listOf("styles", "walls", "appearance", "animations"), listOf("home", "icons", "labels", "dock", "folders", "widgets", "badges"),
     listOf("library", "search", "gestures"), listOf("locks", "decoy", "privacy", "perms"), listOf("access", "backup", "changed", "about"))
 
 /** What a single folder can have of its own: everything about folders but how they behave. */
@@ -483,8 +483,7 @@ fun parentOf(page: String): String? = when {
     page.startsWith("app:") -> "oneapp"
     page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
-    page == "walls" -> "appearance"
-    page == "wallpick" || page == "wallmore" -> "walls"
+    page == "wallpick" || page == "wallset" || page == "wallmore" -> "walls"
     page == "tidy" -> "home"
     page == "tidymore" -> "tidy"
     page == "groups" -> "tidymore"

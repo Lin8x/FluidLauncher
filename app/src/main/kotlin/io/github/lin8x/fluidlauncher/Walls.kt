@@ -116,6 +116,8 @@ object Walls {
         // A moving one that stands still would look broken.
         if (move || Media[n]?.video == true) Store.put("wallMove", true); changed(); return back
     }
+    /** Uses a set of your own. */
+    fun choose(d: Duo): () -> Unit { val back = hold(); if (Store.str("wallpaper") == PHONES) Store.put("wallpaper", PAINTED[0]); Store.put("wallL", Backs.code(d.light, false, false)); Store.put("wallD", Backs.code(d.dark, true, false)); if (d.moves) Store.put("wallMove", true); changed(); return back }
     /** After a photo or video was deleted. */
     fun gone(m: Medium) { for (k in listOf("wallL", "wallD")) if (Store.str(k).substringBefore('|') == m.id) Store.put(k, ""); if (m.id == Store.str("wallpaper")) Store.put("wallpaper", PAINTED[0]); changed() }
     /** The gesture: the next one, light and dark. */

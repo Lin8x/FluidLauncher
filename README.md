@@ -73,7 +73,7 @@ It runs on Android 10 and newer, and fits itself to small phones, foldables, tab
 - New apps get an icon by themselves, after your last one, in a gap or in a folder that fits
 - Its own widgets (weather, calendar, clock, battery, photo, music, notes, glance), and widgets of your other apps. Drag them out of the picker to where you want them
 - Eleven painted backgrounds, each with a light and a dark version, and most of them can move
-- Your own photos and videos, placed the way you want them on the screen
+- Your own photos and videos, placed the way you want them on the screen, also as a set of one for light and one for dark
 - One background always, or light and dark ones that change with the theme, at sunset or at your own times
 
 **All apps and search**

@@ -303,6 +303,6 @@ class CoreTest {
     @Test fun `older backgrounds keep looking the same`() {
         assertEquals("Desert", clean("wallpaper", "Desert noon")); assertEquals("City", clean("decoyWall", "Night city")); assertEquals(mapOf("wallOne" to true, "wallL" to "Plain|D"), Backs.moved("Black")); assertTrue(Backs.moved("Forest").isEmpty())
         for ((k, v) in Backs.moved("Night city")) assertEquals(v, clean(k, v)); assertNull(clean("wallL", "City")); assertEquals("", clean("wallL", "")); assertNull(clean("wallD", "a|b|L")); assertEquals(1439, clean("wallTo", 5000)); assertNull(clean("wC", "dark"))
-        assertTrue(findSettings("video").any { it.row == "wallpaper" }); assertTrue(findSettings("sunset").none { it.label.isEmpty() || it.page == "walls" && it.row.isNotEmpty() })
+        assertTrue(findSettings("video").any { it.row == "wallpaper" }); assertTrue(findSettings("sunset").none { it.label.isEmpty() || it.row.isNotEmpty() && ROWS.getValue(it.row).kind == Kind.KEPT })
     }
 }
