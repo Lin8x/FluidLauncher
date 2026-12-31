@@ -11,7 +11,7 @@ val TIDY_LEVELS = listOf(
     "Light" to "Things also move around on their own page, and an app may join a folder there that suits it.",
     "Balanced" to "Things may also go to a page close by. Apps that belong together find each other, and nearly empty pages are joined.",
     "Thorough" to "Every page after the first is put in order from front to back. Your folders stay, and apps you rarely use may go into them.",
-    "Fresh start" to "Everything is placed again, as if you began today. Your folders stay, and so does what you keep below.",
+    "Fresh start" to "Everything is placed again, as if you began today. Your folders stay, and so does what you keep under More options.",
 )
 /** One thing a tidy up can do. [id] is its setting. */
 class TidyDo(val id: String, val way: String, val label: String, val help: String = "", val syn: String = "")
@@ -153,7 +153,8 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
 
     private fun sorted(l0: List<U>): List<U> {
         val l = l0.sortedBy { it.base }; if (L == 1) return l
-        var kinds = l.groupBy { it.group }.values.toList(); if (L == 5) kinds = kinds.sortedByDescending { k -> k.sumOf { it.use.toDouble() } / k.size }
+        // Something big always gets the top of its page, so it doesn't say which kind comes first.
+        var kinds = l.sortedBy { if (it.size > 1) 1 else 0 }.groupBy { it.group }.values.map { k -> k.sortedBy { it.base } }; if (L == 5) kinds = kinds.sortedByDescending { k -> k.sumOf { it.use.toDouble() } / k.size }
         val out = if (keys.isEmpty() || keys == listOf("By type")) kinds.flatMap { k -> if (L > 3) k.sortedByDescending { it.use } else k } else {
             // The first way sorts roughly, and the next ones sort inside of that. The last one is exact.
             val no = HashMap<U, Int>(); kinds.forEachIndexed { i, k -> for (u in k) no[u] = i }
@@ -163,7 +164,7 @@ class Tidy(private val grid: Grid, private val x: TidyFacts, private val o: Tidy
                 "By color" -> compareBy { val h = if (it.app) x.hue(it.it.app) else 999f; if (exact) h else (h / 60).toInt().coerceAtMost(9).toFloat() }
                 else -> compareBy { x.name(it.it).lowercase().let { n -> if (exact) n else n.take(1) } }
             }
-            l.sortedWith(keys.mapIndexed { i, k -> of(k, i == keys.lastIndex) }.reduce { a, b -> a.then(b) })
+            l.sortedWith(keys.mapIndexed { i, k -> of(k, i == keys.lastIndex) }.reduce { a, b -> a.then(b) }.let { c -> if (L > 3) c.thenBy { x.name(it.it).lowercase() }.thenBy { it.it.id } else c })
         }
         return if (has("Folders") || calm) out.sortedBy { if (it.folder) 0 else 1 } else out
     }
