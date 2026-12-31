@@ -9,15 +9,16 @@
 
   // ---------- where it goes ----------
   function box(m, W, H, f) {
-    const q = f.turn % 180 !== 0, ow = q ? m.h : m.w, oh = q ? m.w : m.h, [cx, cy, cw, ch] = f.crop, iw = ow * cw, ih = oh * ch, a = f.tilt * Math.PI / 180, co = Math.cos(a), si = Math.abs(Math.sin(a)), one = Math.min(W / iw, H / ih), nw = W * co + H * si, nh = W * si + H * co;
-    const cov = Math.max(nw / iw, nh / ih) / one, z = f.z || cov, w = iw * one * z, h = ih * one * z, full = z >= cov - .002; let x = f.x * W, y = f.y * H;
-    if (full) { const c = Math.cos(-a), s = Math.sin(-a), lx = Math.max(0, (w - nw) / 2), ly = Math.max(0, (h - nh) / 2), u = clamp(x * c - y * s, -lx, lx), v = clamp(x * s + y * c, -ly, ly); x = u * c + v * s; y = -u * s + v * c; }
-    else { const lx = Math.abs(w * co + h * si - W) / 2, ly = Math.abs(w * si + h * co - H) / 2; x = clamp(x, -lx, lx); y = clamp(y, -ly, ly); }
-    return { x, y, w, h, z, cov, full, a, ow, oh, cx, cy, cw, ch };
+    const q = f.turn % 180 !== 0, ow = q ? m.h : m.w, oh = q ? m.w : m.h, [cx, cy, cw, ch] = f.crop, iw = ow * cw, ih = oh * ch, one = Math.min(W / iw, H / ih), cov = Math.max(W / iw, H / ih) / one, z = f.z || cov, w = iw * one * z, h = ih * one * z, lx = Math.abs(w - W) / 2, ly = Math.abs(h - H) / 2;
+    return { x: clamp(f.x * W, -lx, lx), y: clamp(f.y * H, -ly, ly), w, h, z, cov, full: z >= cov - .002, ow, oh, cx, cy, cw, ch };
   }
+  /** With an angle the picture turns around the middle of the crop, and grows just enough that no empty corner gets in. */
+  function grow(f, FW, FH) { const a = Math.abs(f.tilt) * Math.PI / 180, [x, y, w, h] = f.crop, co = Math.cos(a), si = Math.sin(a), hw = w * FW / 2, hh = h * FH / 2, dx = Math.min(x + w / 2, 1 - x - w / 2) * FW, dy = Math.min(y + h / 2, 1 - y - h / 2) * FH; return Math.max(1, (hw * co + hh * si) / dx, (hw * si + hh * co) / dy); }
+  /** All of the picture, FW by FH, with the middle of the crop at 0, 0. */
+  function whole(c, im, f, FW, FH) { const [cx, cy, cw, ch] = f.crop, q = f.turn % 180 !== 0, g = f.tilt ? grow(f, FW, FH) : 1; c.rotate(f.tilt * Math.PI / 180); c.scale(g, g); c.translate((.5 - cx - cw / 2) * FW, (.5 - cy - ch / 2) * FH); c.scale(f.flip ? -1 : 1, 1); c.rotate(f.turn * Math.PI / 180); c.drawImage(im, -(q ? FH : FW) / 2, -(q ? FW : FH) / 2, q ? FH : FW, q ? FW : FH); }
   /** The picture turned, flipped and cut, w by h with its middle at 0, 0. */
   function cut(c, im, f, w, h) {
-    const [cx, cy, cw, ch] = f.crop, FW = w / cw, FH = h / ch, q = f.turn % 180 !== 0; c.save(); c.beginPath(); c.rect(-w / 2, -h / 2, w, h); c.clip(); c.translate((.5 - cx - cw / 2) * FW, (.5 - cy - ch / 2) * FH); c.scale(f.flip ? -1 : 1, 1); c.rotate(f.turn * Math.PI / 180); c.drawImage(im, -(q ? FH : FW) / 2, -(q ? FW : FH) / 2, q ? FH : FW, q ? FW : FH); c.restore();
+    c.save(); c.beginPath(); c.rect(-w / 2, -h / 2, w, h); c.clip(); whole(c, im, f, w / f.crop[2], h / f.crop[3]); c.restore();
   }
   function ramp(c, W, H, f) { const a = f.dir * Math.PI / 180, l = (Math.abs(W * Math.sin(a)) + Math.abs(H * Math.cos(a))) / 2, x = Math.sin(a) * l, y = -Math.cos(a) * l, g = c.createLinearGradient(W / 2 - x, H / 2 - y, W / 2 + x, H / 2 + y); g.addColorStop(0, f.g[0]); g.addColorStop(1, f.g[1]); return g; }
   const tiny = canvas(1, 1);
@@ -27,7 +28,7 @@
       if (f.back === "Color") { c.fillStyle = f.color; c.fillRect(0, 0, W, H); } else if (f.back === "Gradient") { c.fillStyle = ramp(c, W, H, f); c.fillRect(0, 0, W, H); }
       else { const n = 96, k = Math.round(n * H / W); if (tiny.width !== n || tiny.height !== k) { tiny.width = n; tiny.height = k; } const s = tiny.getContext("2d"), z = Math.max(n / (b.ow * b.cw), k / (b.oh * b.ch)) * 1.25; s.filter = `blur(${1 + f.soft * .11}px)`; s.save(); s.translate(n / 2, k / 2); cut(s, im, f, b.ow * b.cw * z, b.oh * b.ch * z); s.restore(); s.filter = "none"; c.imageSmoothingQuality = "high"; c.drawImage(tiny, n * .04, k * .04, n * .92, k * .92, 0, 0, W, H); }
     }
-    c.save(); c.translate(W / 2 + b.x, H / 2 + b.y); c.rotate(b.a); cut(c, im, f, b.w, b.h); c.restore();
+    c.save(); c.translate(W / 2 + b.x, H / 2 + b.y); cut(c, im, f, b.w, b.h); c.restore();
   }
 
   // ---------- auto fit ----------
@@ -78,8 +79,8 @@
     const dr = (t) => { if (t != null) T = t; if (tool === "crop") drCrop(); else o.final(cv.getContext("2d"), cv.width, cv.height, T); }, bx = () => box(m, W, H, f), settle = () => { const b = bx(); f.x = b.x / W; f.y = b.y / H; };
     function drCrop() {
       const w = cr.clientWidth, h = cr.clientHeight; if (!w) return; if (cc.width !== (w * z2 | 0) || cc.height !== (h * z2 | 0)) { cc.width = w * z2; cc.height = h * z2; } const g = cc.getContext("2d"), q = f.turn % 180 !== 0, ow = q ? m.h : m.w, oh = q ? m.w : m.h, s = Math.min((w - 44) / ow, (h - 30) / oh), pw = ow * s, ph = oh * s, x0 = (w - pw) / 2, y0 = (h - ph) / 2; area = { x0, y0, pw, ph, ow, oh };
-      g.setTransform(z2, 0, 0, z2, 0, 0); g.clearRect(0, 0, w, h); const im = o.frame(T); g.save(); g.translate(w / 2, h / 2); cut(g, im, { ...f, crop: [0, 0, 1, 1] }, pw, ph); g.restore();
-      const [a, b, c, d] = f.crop, x = x0 + a * pw, y = y0 + b * ph, cw = c * pw, ch = d * ph; g.fillStyle = "rgba(10,11,14,.66)"; g.beginPath(); g.rect(x0 - 1, y0 - 1, pw + 2, ph + 2); g.rect(x, y, cw, ch); g.fill("evenodd");
+      g.setTransform(z2, 0, 0, z2, 0, 0); g.clearRect(0, 0, w, h); const im = o.frame(T); const [a, b, c, d] = f.crop, x = x0 + a * pw, y = y0 + b * ph, cw = c * pw, ch = d * ph; g.save(); g.translate(x + cw / 2, y + ch / 2); whole(g, im, f, pw, ph); g.restore();
+      g.fillStyle = "rgba(10,11,14,.66)"; g.beginPath(); g.rect(0, 0, w, h); g.rect(x, y, cw, ch); g.fill("evenodd");
       g.strokeStyle = "rgba(255,255,255,.4)"; g.lineWidth = 1; g.beginPath(); for (const i of [1, 2]) { g.moveTo(x + cw * i / 3, y); g.lineTo(x + cw * i / 3, y + ch); g.moveTo(x, y + ch * i / 3); g.lineTo(x + cw, y + ch * i / 3); } g.stroke(); g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.strokeRect(x, y, cw, ch);
       g.lineWidth = 4; g.lineCap = "round"; const n = Math.min(22, cw / 3, ch / 3); g.beginPath(); for (const [u, v, i, j] of [[x, y, 1, 1], [x + cw, y, -1, 1], [x, y + ch, 1, -1], [x + cw, y + ch, -1, -1]]) { g.moveTo(u + n * i, v); g.lineTo(u, v); g.lineTo(u, v + n * j); } g.stroke();
     }
@@ -112,7 +113,7 @@
     function ask() { const l = o.choices(); el.classList.add("ask"); bt.innerHTML = `<div class="etr eas"><h3>When should it show?</h3><div class="ean">${l.map((c) => `<button data-at="${c.k}"><i></i><span>${c.label}</span></button>`).join("")}</div></div>`; L.$$(".ean i", bt).forEach((i, n) => i.append(l[n].pic)); fit(); rise(); }
 
     bt.oninput = (e) => { const i = e.target, d = i.dataset;
-      if (d.r) { const v = +i.value; if (d.r === "tilt") { f.tilt = Math.abs(v) < 2 ? 0 : v; f.said = ""; settle(); } else look[d.r] = v; i.nextElementSibling.textContent = say(d.r); dr(); }
+      if (d.r) { const v = +i.value; if (d.r === "tilt") { f.tilt = Math.abs(v) < 2 ? 0 : v; f.said = ""; } else look[d.r] = v; i.nextElementSibling.textContent = say(d.r); dr(); }
       if (d.k) { if (d.k === "c") { f.color = i.value; f.back = "Color"; L.$$(".esw .on", bt).forEach((q) => q.classList.remove("on")); i.parentNode.classList.add("on"); } else { tint[d.k] = i.value; o.tinted(); } i.parentNode.style.setProperty("--c", i.value); dr(); }
       if (d.e) { const len = Math.min(m.gif ? .2 : 1, m.dur / 2); if (d.e === "from") m.from = i.value = Math.min(+i.value, m.to - len); else m.to = i.value = Math.max(+i.value, m.from + len); trim(); } };
     const ratio = () => { const r = SHAPES.find((q) => q[0] === shape)[1]; return r === -2 ? W / H : r; };
