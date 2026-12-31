@@ -43,6 +43,8 @@ const pic = () => { const im = new Image(); im.onload = () => { const n = free(c
   }
   const names = () => [...Object.keys(Art.WALLS), ...Object.keys(media)];
   // Where in the video this is, from the time the background has been moving.
+  /** The lock screen has its own crop and trim for a photo, video or GIF once one was set there. */
+  const at9 = (m, lock) => lock && m.lock ? { ...m, ...m.lock } : m;
   const vt = (m, t) => { const len = Math.max(.2, m.to - m.from); t *= m.speed / 100; return m.from + (m.once ? Math.min(t, len - .04) : t % len); };
   const side = (w, h) => w > h * 1.05 ? "side" : "up";
   const place = (c, W, H, m, t) => Editor.draw(c, W, H, m.at(m.kind === "video" ? vt(m, t) : 0), m, m.fit[side(W, H)]);
@@ -53,7 +55,12 @@ const pic = () => { const im = new Image(); im.onload = () => { const n = free(c
   /** The light one and the dark one, or a single one that never changes. Stored as "name|L or D|M when it moves", or nothing for the matching set. */
   function slots() {
     const s = S(); Art.own = [s.wA, s.wB, s.wC, s.wD]; const own = s.wallWhen === "My times", t = own ? [s.wallFrom, s.wallTo] : timed() ? SUN : [null, null];
-    return (s.wallOne ? ["wallL"] : ["wallL", "wallD"]).map((k, i) => { const [n, v, mv] = String(s[k] || "").split("|"), ok = Art.WALLS[n] || media[n]; return { k, name: ok ? n : Art.WALLS[s.wallpaper] || media[s.wallpaper] ? s.wallpaper : "Alpenglow", move: !!(ok && mv) || Art.MOVING.includes(ok ? n : s.wallpaper), dark: ok && v ? v === "D" : !!i, night: !!i, from: t[i], to: t[1 - i] }; });
+    const l = (s.wallOne ? ["wallL"] : ["wallL", "wallD"]).map((k, i) => { const [n, v, mv] = String(s[k] || "").split("|"), ok = Art.WALLS[n] || media[n]; return { k, name: ok ? n : Art.WALLS[s.wallpaper] || media[s.wallpaper] ? s.wallpaper : "Alpenglow", move: !!(ok && mv) || Art.MOVING.includes(ok ? n : s.wallpaper), dark: ok && v ? v === "D" : !!i, night: !!i, from: t[i], to: t[1 - i] }; }); l.forEach((x, i) => x.same = !!i && l[0].name === x.name); return l;
+  }
+  /** What the lock screen has: nothing while it is still the phone's own. Half a day that wasn't set shows what the home screen has then. */
+  function lockSlots() {
+    const s = S(), h = slots(), ok = (v) => { const [n, d, mv] = String(v || "").split("|"); return Art.WALLS[n] || media[n] ? { name: n, dark: d === "D", move: !!mv || Art.MOVING.includes(n) } : null; }; if (!ok(s.lockL) && !ok(s.lockD)) return null;
+    const l = (s.lockOne ? ["lockL"] : ["lockL", "lockD"]).map((k, i) => ({ ...h[Math.min(i, h.length - 1)], ...ok(s[k]), k, lock: true, night: !!i })); l.forEach((x, i) => x.same = !!i && l[0].name === x.name); return l;
   }
   const inn = (x, m) => x.from == null || x.from === x.to || (x.from < x.to ? m >= x.from && m < x.to : m >= x.from || m < x.to);
   /** The slot that shows, the one before it, and how far the change is (1 is done). */
@@ -64,14 +71,14 @@ const pic = () => { const im = new Image(); im.onload = () => { const n = free(c
   function dark() { const s = S(); return s.theme === "Dark" || s.theme === "True black" || s.theme === "System" && (timed() && s.wallTheme ? (() => { const m = now(), x = slots().find((q) => inn(q, m)); return !!(x && x.night); })() : matchMedia("(prefers-color-scheme: dark)").matches); }
   const isMoving = (x) => S().wallMove && (media[x.name] ? media[x.name].kind === "video" : x.move);
   /** One photo for both light and dark gets darker at night. */
-  const dims = (x) => x.night && media[x.name] && S().wallDark && slots()[0].name === x.name;
+  const dims = (x) => x.night && media[x.name] && S().wallDark && x.same;
   function draw(c, W, H, x, t) {
-    const m = media[x.name]; if (m) place(c, W, H, m, t); else Art.WALLS[x.name](c, W, H, x.dark, x.move || Art.MOVING.includes(x.name) ? t || (Art.MOVING.includes(x.name) ? 4 : 0) : 0);
+    const m = media[x.name] && at9(media[x.name], x.lock); if (m) place(c, W, H, m, t); else Art.WALLS[x.name](c, W, H, x.dark, x.move || Art.MOVING.includes(x.name) ? t || (Art.MOVING.includes(x.name) ? 4 : 0) : 0);
     if (dims(x)) { c.fillStyle = "rgba(5,8,28,.45)"; c.fillRect(0, 0, W, H); }
   }
 
   /** The final result: the wallpaper with the blur, darkness and color strength that are set. */
-  const PLAIN = { blur: 0, dim: 0, sat: 100 }, lookKey = (x) => media[x.name] ? x.name : x.name + (x.dark ? "|D" : "|L"), lookOf = (x) => (S().wallLooks || {})[lookKey(x)] || PLAIN, setLook = (k, v) => { const l = { ...S().wallLooks }; if (v && (v.blur || v.dim || v.sat !== 100)) l[k] = v; else delete l[k]; S().wallLooks = l; };
+  const PLAIN = { blur: 0, dim: 0, sat: 100 }, lookKey = (x) => (media[x.name] ? x.name : x.name + (x.dark ? "|D" : "|L")) + (x.lock ? "@lock" : ""), lookOf = (x) => { const l = S().wallLooks || {}, k = lookKey(x); return l[k] || l[k.replace("@lock", "")] || PLAIN; }, setLook = (k, v) => { const l = { ...S().wallLooks }; if (v && (k.endsWith("@lock") || v.blur || v.dim || v.sat !== 100)) l[k] = v; else delete l[k]; S().wallLooks = l; };
   const sync = () => { const a = active(), q = lookOf(a.l[a.i]); Object.assign(S(), { wallBlur: q.blur, wallDim: q.dim, wallSat: q.sat }); };
   const mix = canvas(1, 1); function final(c, w, h, x, t, look = lookOf(x)) {
     const s = { wallBlur: look.blur, wallDim: look.dim, wallSat: look.sat }; if (!s.wallBlur && !s.wallDim && s.wallSat === 100) return draw(c, w, h, x, t); if (mix.width !== w || mix.height !== h) { mix.width = w; mix.height = h; } draw(mix.getContext("2d"), w, h, x, t);
@@ -108,30 +115,37 @@ const pic = () => { const im = new Image(); im.onload = () => { const n = free(c
 
   // ---------- choosing one ----------
   // The page is what you have now and a grid of pictures. Tapping one fills the screen with it. When it shows is asked once, when it's set.
-  let pageOf = "", open = null; const thumbs = {}, away9 = new Set(), placed = new Set(), KEY = ["wallL", "wallD"], KEYS = ["wallpaper", "wallOne", "wallL", "wallD", "wallWhen", "wallFrom", "wallTo"];
+  let pageOf = "", open = null; const thumbs = {}, away9 = new Set(), placed = new Set(), KEY = ["wallL", "wallD"], KEYS = ["wallpaper", "wallOne", "wallL", "wallD", "wallWhen", "wallFrom", "wallTo", "lockOne", "lockL", "lockD"];
   const thumb = (n, how) => media[n] ? (media[n]._t = media[n]._t && media[n]._tv === rev ? media[n]._t : (media[n]._tv = rev, (() => { const c = canvas(150, 270), m = media[n], f = m.fit.up; m.fit.up = { ...FIT(), turn: f.turn, flip: f.flip, crop: f.crop }; place(c.getContext("2d"), 150, 270, m, 1); m.fit.up = f; return c.toDataURL("image/jpeg", .85); })())) : n === "Your colors" ? Art.thumb(n, how) : thumbs[n + how] = thumbs[n + how] || Art.thumb(n, how);
   const put = (o) => { Object.assign(S(), o); Settings.save(); L.applyNow("wallpaper"); }, isV = (n) => media[n] && media[n].kind === "video";
   const hold = () => { const s = S(); return JSON.stringify(KEYS.map((k) => s[k])); }, back = (was) => { JSON.parse(was).forEach((v, i) => S()[KEYS[i]] = v); Settings.save(); L.applyNow("theme"); Settings.redraw(); };
   /** at is "pair" (a built-in one that changes with light and dark), "always", "light" or "dark". What the other side had stays. */
-  function choose(x, at) {
-    const s = S(), was = hold(), n = x.name, mv = x.move ? "|M" : "", v = n + (x.dark ? "|D" : "|L") + mv, old = s.wallOne ? s.wallL || s.wallpaper + "|L" : "";
+  function choose(x, at, where = "home") {
+    const s = S(), was = hold(), lk = lockSlots(); if (where !== "home") lockIt(x, at, lk); if (where === "lock") { Settings.save(); L.applyNow("theme"); return was; }
+    const n = x.name, mv = x.move ? "|M" : "", v = n + (x.dark ? "|D" : "|L") + mv, old = s.wallOne ? s.wallL || s.wallpaper + "|L" : "";
     if (at === "pair") Object.assign(s, { wallOne: false, wallpaper: n, wallL: mv && `${n}|L|M`, wallD: mv && `${n}|D|M` }); else if (at === "always") Object.assign(s, { wallOne: true, wallL: v }); else { if (old) s.wallL = s.wallD = old; s.wallOne = false; s[KEY[+(at === "dark")]] = v; }
     // A moving one that stands still would look broken.
     if (mv || isV(n)) s.wallMove = true; Settings.save(); L.applyNow("theme"); return was;
+  }
+  function lockIt(x, at, l) {
+    const s = S(), n = x.name, mv = x.move ? "|M" : "", v = n + (x.dark ? "|D" : "|L") + mv; if (at === "pair") return Object.assign(s, { lockOne: false, lockL: `${n}|L${mv}`, lockD: `${n}|D${mv}` }); if (at === "always") return Object.assign(s, { lockOne: true, lockL: v, lockD: "" });
+    if (s.lockOne && l) s.lockD = s.lockL; s.lockOne = false; s[at === "dark" ? "lockD" : "lockL"] = v;
   }
   const sun = (d) => L.gl(d ? "moon" : "sun"), sum = () => [...new Set(slots().map((x) => x.name))].join(" and ");
   const bar = () => { const { wallFrom: a, wallTo: b } = S(), l = slots(), p = (d, x, y) => `<i class="wsg" style="left:${x / DAY * 100}%;width:${(y - x) / DAY * 100}%;background-image:url(${thumb(l[d].name, l[d].dark ? 1 : 0)})">${y - x > 100 ? sun(d) : ""}</i>`; return a < b ? p(1, 0, a) + p(0, a, b) + p(1, b, DAY) : p(0, 0, b) + p(1, b, a) + p(0, a, DAY); };
   const live = (cs, f) => { const t0 = performance.now(); f(0); let n = 0; const g = (q) => { if (!cs.isConnected) return; if (++n % 2 && !document.hidden) f((q - t0) / 1000 * S().wallSpeed / 100); requestAnimationFrame(g); }; requestAnimationFrame(g); };
   const picked = (b, f) => L.$$("[data-f]", b).forEach((i) => i.onchange = () => i.files[0] && load(i.files[0], (n) => { rev++; f(n, i); }));
 
+  /** A lock screen has the date and the time on it. */
+  let day = null; function lockOver(box, w) { const m = L.h(`<div class="pvm plk" aria-hidden="true"><p>${new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p><h2>${L.clock()}</h2></div>`); m.style.cssText = `width:${L.G.W}px;height:${L.G.H}px;left:0;top:0;position:absolute;transform-origin:0 0;transform:scale(${w / L.G.W});pointer-events:none;--W:${L.G.W}px;--H:${L.G.H}px`; box.append(m); return m; }
   function page(b) {
-    const l = slots(), ar = L.G.W / L.G.H, two = l.length > 1, fh = Math.min(L.R.H * .36, 300, (Math.min(b.clientWidth || 340, 680) - 60) / 2 / ar), fw = fh * ar, night = +dark(), list = [...Object.keys(media), ...Object.keys(Art.WALLS).filter((n) => !away9.has(n)).sort((a, c) => Art.MOVING.includes(c) - Art.MOVING.includes(a))];
-    b.innerHTML = `<div class="wnow">${l.map((x, i) => `<button data-now="${i}" aria-label="Change ${two ? (i ? "the dark one, " : "the light one, ") : ""}${L.esc(x.name)}"><div class="whm" style="width:${fw}px;height:${fh}px"><canvas width="${fw * 2 | 0}" height="${fh * 2 | 0}"></canvas></div>${two ? `<b>${sun(i)}${i ? "Dark" : "Light"}</b>` : ""}</button>`).join("")}</div>
-      <div class="wgr"><label class="wad1" aria-label="Add a photo, video or GIF">${L.gl("plus")}<span>Add</span><input type="file" accept="image/*,video/*" data-f></label>${list.map((n) => `<button data-w="${L.esc(n)}" aria-label="${L.esc(n)}" aria-pressed="${l.some((x) => x.name === n)}" class="${l.some((x) => x.name === n) ? "on" : ""}" style="background-image:url(${thumb(n, night)})">${isV(n) || Art.MOVING.includes(n) ? `<em>${media[n] && media[n].gif ? "GIF" : L.gl("play")}</em>` : ""}</button>`).join("")}</div>
+    const l = slots(), k = lockSlots(), ar = L.G.W / L.G.H, two = l.length > 1 || k && k.length > 1, d = two ? day == null ? +dark() : day : 0, one = [l[Math.min(d, l.length - 1)], k && k[Math.min(d, k.length - 1)]], used = [...l, ...(k || [])], fh = Math.min(L.R.H * .36, 300, (Math.min(b.clientWidth || 340, 680) - 60) / 2 / ar), fw = fh * ar, night = +dark(), list = [...Object.keys(media), ...Object.keys(Art.WALLS).filter((n) => !away9.has(n)).sort((a, c) => Art.MOVING.includes(c) - Art.MOVING.includes(a))];
+    b.innerHTML = `${two ? `<div class="seg wsd">${["Light", "Dark"].map((n, i) => `<button data-day="${i}" class="${i === d ? "on" : ""}" aria-pressed="${i === d}">${sun(i)}${n}</button>`).join("")}</div>` : ""}<div class="wnow">${one.map((x, i) => `<button data-now="${i}" aria-label="${i ? "Lock screen" : "Home screen"}, ${x ? L.esc(x.name) : "the phone's own"}"><div class="whm ${x ? "" : "non"}" style="width:${fw}px;height:${fh}px"><canvas width="${fw * 2 | 0}" height="${fh * 2 | 0}"></canvas></div><b>${i ? "Lock screen" : "Home screen"}</b></button>`).join("")}</div>
+      <div class="wgr"><label class="wad1" aria-label="Add a photo, video or GIF">${L.gl("plus")}<span>Add</span><input type="file" accept="image/*,video/*" data-f></label>${list.map((n) => `<button data-w="${L.esc(n)}" aria-label="${L.esc(n)}" aria-pressed="${used.some((x) => x.name === n)}" class="${used.some((x) => x.name === n) ? "on" : ""}" style="background-image:url(${thumb(n, night)})">${isV(n) || Art.MOVING.includes(n) ? `<em>${media[n] && media[n].gif ? "GIF" : L.gl("play")}</em>` : ""}</button>`).join("")}</div>
       <button class="row nav wop" data-to="wallmore"><div class="rl"><span>Options</span></div>${L.gl("chevron-right")}</button>`;
-    const cs = L.$$(".wnow canvas", b), show = (t) => cs.forEach((c, i) => slots()[i] && final(c.getContext("2d"), c.width, c.height, slots()[i], t)); L.$$(".whm", b).forEach((e) => L.homeOver(e, fw)); if (l.some(isMoving)) live(cs[0], show); else show(0);
+    const cs = L.$$(".wnow canvas", b), show = (t) => cs.forEach((c, i) => one[i] && (!i || !t) && final(c.getContext("2d"), c.width, c.height, one[i], i ? 1 : t)); if (!k) L.$$(".whm", b)[1].insertAdjacentHTML("beforeend", `<small>Your phone's own</small>`); L.$$(".whm", b).forEach((e, i) => i ? lockOver(e, fw) : L.homeOver(e, fw)); if (isMoving(one[0])) live(cs[0], show); else show(0);
     picked(b, (n) => { Settings.redraw(); look(n); });
-    b.onclick = (e) => { const q = e.target.closest("[data-now],[data-w],[data-to]"); if (!q) return; const d = q.dataset; if (d.to) return Settings.go(d.to); if (d.w) return look(d.w); look(slots()[+d.now].name, slots()[+d.now]); };
+    b.onclick = (e) => { const q = e.target.closest("[data-now],[data-w],[data-to],[data-day]"); if (!q) return; const d = q.dataset; if (d.day) { day = +d.day; return Settings.redraw(); } if (d.to) return Settings.go(d.to); if (d.w) return look(d.w); const x = one[+d.now]; if (!x) return L.toast("Pick one below, tap Set, then Lock screen."); look(x.name, x); };
   }
 
   // ---------- options: when light turns dark ----------
@@ -139,6 +153,7 @@ const pic = () => { const im = new Image(); im.onload = () => { const n = free(c
         ${own ? `<div class="wtl"><div class="wbr">${bar()}</div>${["wallFrom", "wallTo"].map((k, i) => `<i class="whd" tabindex="0" role="slider" data-h="${k}" aria-label="${i ? "Dark" : "Light"} starts" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="${s[k]}" aria-valuetext="${hm(s[k])}" style="left:${s[k] / DAY * 100}%"><b>${hm(s[k])}</b></i>`).join("")}</div>
         <div class="wft2"><span>Light from</span><input type="time" step="300" data-t="wallFrom" value="${iso(s.wallFrom)}" aria-label="Light from"><span>to</span><input type="time" step="300" data-t="wallTo" value="${iso(s.wallTo)}" aria-label="Light until"></div>` : `<small>${WHEN[s.wallWhen]}</small>`}</div></div>`; };
   function wireOptions(b) {
+    if (lockSlots()) { b.insertAdjacentHTML("beforeend", `<div class="grp"><button class="row nav" data-off><div class="rl"><span>Stop changing the lock screen</span><small>It keeps the picture it has now.</small></div></button></div>`); L.$("[data-off]", b).onclick = () => { const was = hold(); Object.assign(S(), { lockOne: false, lockL: "", lockD: "" }); Settings.save(); Settings.redraw(); L.toast("The lock screen is left alone now", () => back(was)); }; }
     if (away9.size) b.insertAdjacentHTML("beforeend", `<div class="grp"><button class="row nav" data-all><div class="rl"><span>Bring back removed wallpapers</span></div></button></div>`);
     b.addEventListener("click", (e) => { const w = e.target.closest("[data-when]"); if (w) { put({ wallWhen: w.dataset.when }); L.applyNow("theme"); Settings.redraw(); } if (e.target.closest("[data-all]")) { away9.clear(); Settings.redraw(); L.toast("They are back in the list"); } });
     // Each part of the day keeps at least half an hour.
@@ -153,28 +168,35 @@ const pic = () => { const im = new Image(); im.onload = () => { const n = free(c
   // ---------- on the whole screen ----------
   /** cur is the one that is in use already: then it's only saved, not set again. Something new of your own is fitted by itself first. */
   function look(n, cur) {
-    shut(); const m = media[n], s = S(), W = L.G.W, H = L.G.H, f = m && m.fit[side(W, H)], id = n + side(W, H), can = !m && !Art.STILL.includes(n) && !Art.MOVING.includes(n), x = { name: n, dark: cur ? cur.dark : !m && dark(), move: cur ? cur.move : !m && Art.MOVING.includes(n), night: false }, TK = ["wA", "wB", "wC", "wD"], tint = n === "Your colors" ? Object.fromEntries(TK.map((k) => [k, s[k]])) : null;
-    const lk = { ...lookOf(x) }, lk0 = JSON.stringify(lk), looks0 = s.wallLooks, own0 = TK.map((k) => s[k]), fit0 = m && JSON.stringify([f, m.from, m.to]), tinted = () => { Object.assign(s, tint); slots(); };
-    const undo = () => { if (m) { const o = JSON.parse(fit0); Object.assign(f, o[0]); m.from = o[1]; m.to = o[2]; } s.wallLooks = looks0; TK.forEach((k, i) => s[k] = own0[i]); slots(); rev++; };
-    const l0 = slots(), other = (i) => { const w = 156, h = Math.min(290, w * H / W) | 0, c = canvas(h * W / H, h); final(c.getContext("2d"), c.width, c.height, { ...l0[s.wallOne ? 0 : i], night: false }, 1); return c; }, shot = (d) => { const w = 78 * 2, h = Math.min(290, w * H / W) | 0, c = canvas(h * W / H, h); final(c.getContext("2d"), c.width, c.height, { ...x, dark: d }, 1, lk); return c; }, split = (a, c) => { const g = a.getContext("2d"), w = a.width, h = a.height; g.beginPath(); g.moveTo(w, 0); g.lineTo(w, h); g.lineTo(0, h); g.clip(); g.drawImage(c, 0, 0); return a; };
-    const keepLook = (at) => { const both = !m && at === "pair"; if (!both) setLook(lookKey(x), { ...lk }); else if (JSON.stringify(lk) !== lk0) for (const q of ["|L", "|D"]) setLook(n + q, { ...lk }); };
-    const e = Editor.open({ x, m, W, H, f, look: lk, tint, tinted, live, moves: can, save: !!cur, fresh: m && !placed.has(id), final: (c, w, h, t) => final(c, w, h, x, t, lk), frame: (t) => m.at(m.kind === "video" ? vt(m, t) : 0), cancel: shut,
-      choices: () => [...(m ? [] : [{ k: "pair", label: "Light and dark", pic: split(shot(false), shot(true)) }]), { k: "always", label: "Always", pic: shot(x.dark) }, { k: "light", label: "Only light", pic: split(shot(x.dark), other(1)) }, { k: "dark", label: "Only dark", pic: split(other(0), shot(x.dark)) }],
+    shut(); const m = media[n], s = S(), W = L.G.W, H = L.G.H, f = m && m.fit[side(W, H)], id = n + side(W, H), can = !m && !Art.STILL.includes(n) && !Art.MOVING.includes(n), x = { name: n, dark: cur ? cur.dark : !m && dark(), move: cur ? cur.move : !m && Art.MOVING.includes(n), night: false, lock: !!(cur && cur.lock) }, TK = ["wA", "wB", "wC", "wD"], tint = n === "Your colors" ? Object.fromEntries(TK.map((k) => [k, s[k]])) : null;
+    const lk = { ...lookOf(x) }, lk0 = JSON.stringify(lk), looks0 = s.wallLooks, own0 = TK.map((k) => s[k]), sd = side(W, H), fit0 = m && JSON.stringify([f, m.from, m.to]), lock0 = m && m.lock, tinted = () => { Object.assign(s, tint); slots(); };
+    const undo = () => { if (m) { const o = JSON.parse(fit0); m.fit[sd] = Object.assign(f, o[0]); m.from = o[1]; m.to = o[2]; m.lock = lock0; } s.wallLooks = looks0; TK.forEach((k, i) => s[k] = own0[i]); slots(); rev++; };
+    const l0 = slots(), k0 = lockSlots() || l0, small = (x) => { const w = 156, h = Math.min(290, w * H / W) | 0, c = canvas(h * W / H, h); final(c.getContext("2d"), c.width, c.height, x, 1); return c; }, olds = [l0, k0].map((l) => [0, 1].map((i) => small(l[Math.min(i, l.length - 1)]))), shot = (d) => { const w = 78 * 2, h = Math.min(290, w * H / W) | 0, c = canvas(h * W / H, h); final(c.getContext("2d"), c.width, c.height, { ...x, dark: d, lock: false }, 1, lk); return c; }, split = (a0, c) => { const w = a0.width, h = a0.height, a = canvas(w, h), g = a.getContext("2d"); g.drawImage(a0, 0, 0); g.beginPath(); g.moveTo(w, 0); g.lineTo(w, h); g.lineTo(0, h); g.clip(); g.drawImage(c, 0, 0); return a; };
+    // While it's being changed, the lock screen's own crop sits where the home screen's is.
+    if (m && x.lock && m.lock) { Object.assign(f, JSON.parse(JSON.stringify(m.lock.fit[sd]))); m.from = m.lock.from; m.to = m.lock.to; }
+    /** The home screen and the lock screen each keep how it was placed and its effects, so changing one leaves the other alone. */
+    const keepLook = (at, where) => {
+      for (const lock of [...(where !== "lock" ? [false] : []), ...(where !== "home" ? [true] : [])]) { const y = { ...x, lock }; if (m || at !== "pair") setLook(lookKey(y), { ...lk }); else if (lock || JSON.stringify(lk) !== lk0) for (const d of [false, true]) setLook(lookKey({ ...y, dark: d }), { ...lk }); }
+      if (!m) return; const o = JSON.parse(fit0), mine = { fit: { ...JSON.parse(JSON.stringify(m.fit)) }, from: m.from, to: m.to }; if (where !== "home") m.lock = mine; if (where === "lock") { m.fit = { ...m.fit, [sd]: o[0] }; m.from = o[1]; m.to = o[2]; }
+    };
+    const e = Editor.open({ x, m, W, H, f, look: lk, tint, tinted, live, moves: can, save: !!cur, fresh: m && !placed.has(id), lock: x.lock, lockOver, still: m ? isV(n) : () => x.move, final: (c, w, h, t) => final(c, w, h, { ...x, lock: false }, t, lk), frame: (t) => m.at(m.kind === "video" ? vt(m, t) : 0), cancel: shut,
+      where: () => shot(x.dark), choices: (w) => { const p = olds[+(w === "lock")]; return [...(m ? [] : [{ k: "pair", label: "Light and dark", pic: split(shot(false), shot(true)) }]), { k: "always", label: "Always", pic: shot(x.dark) }, { k: "light", label: "Only light", pic: split(shot(x.dark), p[1]) }, { k: "dark", label: "Only dark", pic: split(p[0], shot(x.dark)) }]; },
       remove: cur ? null : () => { shut(); if (m) return del(m); away9.add(n); Settings.redraw(); L.toast("Wallpaper removed", () => { away9.delete(n); Settings.redraw(); }); },
-      done(at) {
-        const el = open.el, was = hold(); placed.add(id); keepLook(at); open = null; pageOf = ""; rev++;
-        if (at === "save") { S()[cur.k] = n + (x.dark ? "|D" : "|L") + (x.move ? "|M" : ""); if (x.move) S().wallMove = true; Settings.save(); L.applyNow("theme"); } else choose(x, at);
+      done(at, where) {
+        if (at === "save") where = x.lock ? "lock" : "home";
+        const el = open.el, was = hold(); placed.add(id); keepLook(at, where); open = null; pageOf = ""; rev++;
+        if (at === "save") { S()[cur.k] = n + (x.dark ? "|D" : "|L") + (x.move ? "|M" : ""); if (x.move) S().wallMove = true; Settings.save(); L.applyNow("theme"); } else choose(x, at, where);
         const a = Motion.play(el, [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "scale(1.04)" }], "nav", { fill: "forwards" }); a.onfinish = () => el.remove(); Settings.redraw(); L.toast(at === "save" ? "Saved" : "Wallpaper set", () => { undo(); back(was); });
       } });
     open = { el: e.el, undo() { undo(); L.applyNow("wallpaper"); } }; pageOf = isV(n) ? n : ""; Motion.play(e.el, [{ opacity: 0, transform: "scale(.94)" }, { opacity: 1, transform: "none" }], "nav");
   }
   function shut() { if (!open) return false; const o = open; open = null; pageOf = ""; o.el.remove(); o.undo(); return true; }
-  function del(m) { const s = S(), was = hold(); delete media[m.name]; KEY.forEach((k) => { if (s[k].split("|")[0] === m.name) s[k] = ""; }); rev++; Settings.save(); L.applyNow("wallpaper"); Settings.redraw(); L.toast("Wallpaper removed", () => { media[m.name] = m; rev++; back(was); }); }
+  function del(m) { const s = S(), was = hold(); delete media[m.name]; [...KEY, "lockL", "lockD"].forEach((k) => { if (s[k].split("|")[0] === m.name) s[k] = ""; }); rev++; Settings.save(); L.applyNow("wallpaper"); Settings.redraw(); L.toast("Wallpaper removed", () => { media[m.name] = m; rev++; back(was); }); }
 
   const next = () => { const l = Object.keys(Art.WALLS).filter((n) => n !== "Your colors"), a = active(); choose({ name: l[(l.indexOf(a.l[a.i].name) + 1) % l.length] }, "pair"); };
   const card = () => `<div class="wcd">${slots().map((x, i, l) => `<i style="background-image:url(${thumb(x.name, x.dark ? 1 : 0)})">${l.length > 1 ? sun(i) : ""}</i>`).join("")}</div>`;
   // Decoy mode only knows your own photos and videos that are on the screen already.
   let away = {};
   function hideOwn(on) { if (!on) { Object.assign(media, away); away = {}; return; } const used = slots().map((x) => x.name); Object.values(media).forEach((m) => { if (!m.sample && !used.includes(m.name)) { away[m.name] = m; delete media[m.name]; } }); }
-  window.Walls = { peek, hideOwn, WHEN, FADE, names, slots, active, dark, update, page, timing, wireOptions, look, shut, next, sum, card, media, low: false, home() { poke(); } };
+  window.Walls = { lockSlots, final, peek, hideOwn, WHEN, FADE, names, slots, active, dark, update, page, timing, wireOptions, look, shut, next, sum, card, media, low: false, home() { poke(); } };
 })();

@@ -70,7 +70,7 @@
     const el = L.h(`<div class="edt ${W > H * 1.05 && H < 600 ? "wide" : ""}" tabindex="-1" role="dialog" aria-label="${L.esc(x.name)}"><div class="efr"><canvas tabindex="0" role="img" aria-label="${m ? "Drag to move, pinch to zoom" : L.esc(x.name)}"></canvas><i class="egx"></i><i class="egy"></i></div><div class="ecr"><canvas tabindex="0" role="img" aria-label="Drag the corners to crop"></canvas></div>
       <header><button class="rnd" data-a="x" aria-label="Close">${L.gl("x")}</button><span>${m ? "Drag and pinch<br>to place it" : ""}</span>${o.remove ? `<button class="rnd" data-a="del" aria-label="Remove this wallpaper">${L.gl("trash-2")}</button>` : ""}<button class="go" data-a="ok">${o.save ? "Save" : "Set"}</button></header>
       <div class="ebt"></div></div>`);
-    L.dev.append(el); const $ = (s) => L.$(s, el), fr = $(".efr"), cv = $(".efr canvas"), cr = $(".ecr"), cc = $(".ecr canvas"), bt = $(".ebt"), z2 = Math.min(2, devicePixelRatio || 1), k = () => (L.R.scale || 1) * sc; let sc = 1; cv.width = W * z2; cv.height = H * z2; over = L.homeOver(el, W); fr.insertBefore(over, $(".egx"));
+    L.dev.append(el); const $ = (s) => L.$(s, el), fr = $(".efr"), cv = $(".efr canvas"), cr = $(".ecr"), cc = $(".ecr canvas"), bt = $(".ebt"), z2 = Math.min(2, devicePixelRatio || 1), k = () => (L.R.scale || 1) * sc; let sc = 1; cv.width = W * z2; cv.height = H * z2; const face = (lock) => { if (over) over.remove(); over = lock ? o.lockOver(el, W) : L.homeOver(el, W); fr.insertBefore(over, $(".egx")); }; face(o.lock);
     /** The screen gets as large as the room between the buttons, and fills everything after a tap. */
     function fit() {
       const full = el.classList.contains("bare"), wide = el.classList.contains("wide"), top = $("header").offsetTop + $("header").offsetHeight + 12, low = bt.offsetHeight + 36, w = wide ? W - 344 : W - 28, h = wide ? H - 28 : H - top - low; sc = full ? 1 : Math.min(w / W, h / H);
@@ -109,8 +109,14 @@
     }
     const trim = () => { $(".wtr>i").style.cssText = `left:${m.from / m.dur * 100}%;right:${100 - m.to / m.dur * 100}%`; $(".wln").textContent = `${sec(m.from)} to ${sec(m.to)}`; }, upd = () => { ui(); dr(); }, rise = () => { const t = bt.firstElementChild; if (t) Motion.play(t, [{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "none" }], "nav"); };
     const go = (t) => { was = state(); tool = t; upd(); rise(); };
-    /** The one question: when it shows. Every answer is a picture of what you get. */
-    function ask() { const l = o.choices(); el.classList.add("ask"); bt.innerHTML = `<div class="etr eas"><h3>When should it show?</h3><div class="ean">${l.map((c) => `<button data-at="${c.k}"><i></i><span>${c.label}</span></button>`).join("")}</div></div>`; L.$$(".ean i", bt).forEach((i, n) => i.append(l[n].pic)); fit(); rise(); }
+    /** First where it shows, then when. Every answer is a picture of what you get, and the last tap sets it. */
+    let place = ""; const HEAD = { home: "When should the home screen show it?", lock: "When should the lock screen show it?", both: "When should both show it?" };
+    function ask() {
+      place = ""; face(false); el.classList.add("ask"); const w = 74, h = w * H / W, stands = typeof o.still === "function" ? o.still() : o.still;
+      bt.innerHTML = `<div class="etr eas"><h3>Where should it show?</h3><div class="ean ewh">${[["home", "Home screen"], ["lock", "Lock screen"], ["both", "Both"]].map(([k, n]) => `<button data-wh="${k}"><i style="height:${h}px"></i><span>${n}</span></button>`).join("")}</div>${stands ? `<p class="ent">It stands still on the lock screen.</p>` : ""}</div>`;
+      L.$$(".ean i", bt).forEach((i, n) => { const one = (lock, w, css) => { const b = L.h(`<div class="whm" style="width:${w}px;height:${w * H / W}px;${css}"></div>`); b.append(o.where()); (lock ? o.lockOver : L.homeOver)(b, w); i.append(b); }; if (n < 2) one(n === 1, w, "margin:auto"); else { one(true, w * .8, "position:absolute;left:0;top:0"); one(false, w * .8, "position:absolute;right:0;bottom:0;box-shadow:0 0 0 3px #1f2027"); } }); fit(); rise();
+    }
+    function when(k) { place = k; face(k === "lock"); const l = o.choices(k); bt.innerHTML = `<div class="etr eas"><h3><button class="rnd" data-a="ok" aria-label="Back">${L.gl("chevron-left")}</button>${HEAD[k]}</h3><div class="ean">${l.map((c) => `<button data-at="${c.k}"><i></i><span>${c.label}</span></button>`).join("")}</div></div>`; L.$$(".ean i", bt).forEach((i, n) => i.append(l[n].pic)); fit(); rise(); }
 
     bt.oninput = (e) => { const i = e.target, d = i.dataset;
       if (d.r) { const v = +i.value; if (d.r === "tilt") { f.tilt = Math.abs(v) < 2 ? 0 : v; f.said = ""; } else look[d.r] = v; i.nextElementSibling.textContent = say(d.r); dr(); }
@@ -120,8 +126,8 @@
     function cropTo(n) { shape = n; const r = ratio(), q = f.turn % 180 !== 0, ow = q ? m.h : m.w, oh = q ? m.w : m.h; if (!r) return; let w = 1, h = ow / r / oh; if (h > 1) { h = 1; w = oh * r / ow; } const [a, b, c, d] = f.crop; f.crop = [clamp(a + c / 2 - w / 2, 0, 1 - w), clamp(b + d / 2 - h / 2, 0, 1 - h), w, h]; }
     function turn() { const [a, b, c, d] = f.crop; f.turn = (f.turn + (f.flip ? 270 : 90)) % 360; f.crop = [1 - b - d, a, d, c]; f.x = f.y = 0; shape = "Free"; }
     el.addEventListener("click", (e) => {
-      const b = e.target.closest("button"); if (!b) { if (el.classList.contains("ask") && !bt.contains(e.target)) { ui(); rise(); } return; } const d = b.dataset;
-      if (d.at) return o.done(d.at); if (d.t) return go(d.t);
+      const b = e.target.closest("button"); if (!b) { if (el.classList.contains("ask") && !bt.contains(e.target)) { face(o.lock); ui(); rise(); } return; } const d = b.dataset;
+      if (d.at) return o.done(d.at, place); if (d.wh) return when(d.wh); if (d.t) return go(d.t);
       if (d.a === "x") return o.cancel(); if (d.a === "del") return o.remove(); if (d.a === "ok") { return o.save ? o.done("save") : ask(); } if (d.a === "no") back(was); if (d.a === "yes" || d.a === "no") { tool = ""; upd(); return rise(); }
       if (d.a === "dark") x.dark = !x.dark; if (d.a === "move") x.move = !x.move;
       if (d.f === "auto") auto(m, W, H, f); else if (d.f) { f.said = ""; f.z = d.f === "fill" ? 0 : 1; f.x = f.y = 0; }
@@ -156,7 +162,7 @@
     cc.onpointerdown = (e) => { e.preventDefault(); if (!area) return; const [x, y] = at(e), g = grab(x, y); if (!g) return; cc.setPointerCapture(e.pointerId); hold = { x, y, g, c: f.crop.slice() }; }; cc.onpointermove = (e) => { if (!hold) return; const [x, y] = at(e); f.crop = pull(hold.c, hold.g, (x - hold.x) / area.pw, (y - hold.y) / area.ph); f.said = ""; dr(); }; cc.onpointerup = cc.onpointercancel = () => { if (hold) { hold = null; settle(); } };
     cc.onkeydown = (e) => { const q = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!q || !area) return; e.preventDefault(); f.said = ""; f.crop = pull(f.crop, e.shiftKey ? [q[0] ? 1 : 0, q[1] ? 1 : 0] : [0, 0], q[0] * .03, q[1] * .03); settle(); dr(); };
 
-    ["pointerdown", "pointermove", "pointerup", "wheel", "contextmenu"].forEach((n) => el.addEventListener(n, (e) => e.stopPropagation())); el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { if (tool) { back(was); tool = ""; upd(); } else if (el.classList.contains("ask")) ui(); else o.cancel(); } });
+    ["pointerdown", "pointermove", "pointerup", "wheel", "contextmenu"].forEach((n) => el.addEventListener(n, (e) => e.stopPropagation())); el.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { if (tool) { back(was); tool = ""; upd(); } else if (place) ask(); else if (el.classList.contains("ask")) { face(o.lock); ui(); } else o.cancel(); } });
     upd(); if (vid || o.moves || x.move) o.live(cv, dr); el.focus({ preventScroll: true }); requestAnimationFrame(() => fr.classList.add("go")); return { el };
   }
   window.Editor = { FIT, box, draw, auto, colors, open, kind };

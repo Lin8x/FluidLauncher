@@ -165,7 +165,7 @@ object Backs {
      */
     fun auto(px: List<IntArray>, iw: Float, ih: Float, w: Float, h: Float): Placing {
         val n = EYE; if (px.isEmpty()) return Placing(auto = true); val lum = FloatArray(n * n); val hi = FloatArray(n * n); for (p in px) for (i in lum.indices) { val c = p[i]; lum[i] = (c shr 16 and 255) * .3f + (c shr 8 and 255) * .59f + (c and 255) * .11f; hi[i] = max(hi[i], lum[i]) }
-        fun row(y: Int) = (0 until n).all { hi[y * n + it] <= 18 }; fun col(x: Int) = (0 until n).all { hi[it * n + x] <= 18 }; val most = (n * .4f).toInt()
+        fun row(y: Int): Boolean { return (0 until n).all { hi[y * n + it] <= 18 } }; fun col(x: Int): Boolean { return (0 until n).all { hi[it * n + x] <= 18 } }; val most = (n * .4f).toInt()
         // Bars come in pairs of the same size. Dark ground or a night sky is only on one side. One more line than needed goes, because the edge of a bar is soft.
         fun pair(a: Int, b: Int) = if (a == 0 || b == 0 || abs(a - b) > 2 || a + b > n * .75f) 0 to 0 else a + 1 to b + 1
         val (t, b) = pair((0..most).first { it == most || !row(it) }, (0..most).first { it == most || !row(n - 1 - it) }); val (l, r) = pair((0..most).first { it == most || !col(it) }, (0..most).first { it == most || !col(n - 1 - it) })
