@@ -3,6 +3,32 @@
 All notable changes to FluidLauncher, generated from its Conventional Commits by
 [git-cliff](https://git-cliff.org). Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.8] - 2026-12-31
+
+
+### Features
+
+- Tidy up the home screen, and new apps get an icon by themselves (3009f01)
+
+### Fixes
+
+- icons: Web apps and one-picture icons follow every style (fd62090)
+- icons: Web apps get the same colors as other apps in the dark look (c9b655f)
+- tidy: Make the sorting compile (3aa8c6e)
+- tidy: Tidying up twice changes nothing the second time, and no new app is missed (da84912)
+- settings: Fade out when there is no icon on the page to go back into (7a6464a)
+
+### Docs
+
+- mockup: Tidy up and new apps on the home screen, for review (b9ba4c8)
+- readme: Tell the story, add app cards and why it exists (6906bbe)
+- readme: Shorten features, add an animation (4ef327a)
+
+### Other
+
+- Merge branch 'main' of github.com:Lin8x/FluidLauncher (8a61df5)
+- Merge branch 'main' of github.com:Lin8x/FluidLauncher (3b261db)
+
 ## [0.1.7] - 2026-12-30
 
 

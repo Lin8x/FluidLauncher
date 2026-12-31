@@ -1,0 +1,4 @@
+Tidy up your home screen in one go, and new apps find their own place on it.
+- Tidy up, in Settings, Home screen: sorts pages, folders and widgets. Five steps say how much may change, from only closing gaps to a fresh start. The farther something would move, the better the reason it needs, and apps you use a lot move least
+- Seven styles for it: like now, by type, folders, most used, calm first page, by color and A to Z
+- You see every page before and after, and nothing chang
