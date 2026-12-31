@@ -184,7 +184,7 @@ class ScreensTest {
             main { L.editMode(true); L.newcomers(Apps.all + new("three", t + 2)) }; assertFalse("it waits while editing", on("three")); main { L.editMode(false); L.newcomers(Apps.all + new("three", t + 2)) }; assertTrue(on("three"))
         } finally { main { L.closeAll(); for (d in TIDY_DO) Store.put(d.id, null); Store.put("tidyLevel", null); Store.put("tidyRows", null); Store.remember("newSeen", null); Store.world.home = Home.of(JSONObject(was)); Store.changed() } } }
     /** A small GIF that changes its color [n] times, a quarter of a second each. Its codes never get longer than they start, so it needs no real packing. */
-    private fun gif(w: Int, h: Int, n: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); fun put(vararg b: Int) = b.forEach { o.write(it) }; fun two(v: Int) = put(v and 255, v shr 8)
+    private fun gif(w: Int, h: Int, n: Int): ByteArray { val o = java.io.ByteArrayOutputStream(); fun put(vararg b: Int) { b.forEach { o.write(it) } }; fun two(v: Int) { put(v and 255, v shr 8) }
         o.write("GIF89a".toByteArray()); two(w); two(h); put(0xf1, 0, 0, 220, 40, 60, 40, 160, 220, 250, 200, 40, 20, 20, 30); put(0x21, 0xff, 11); o.write("NETSCAPE2.0".toByteArray()); put(3, 1, 0, 0, 0)
         for (k in 0 until n) { put(0x21, 0xf9, 4, 0); two(25); put(0, 0, 0x2c); two(0); two(0); two(w); two(h); put(0, 2); val bits = java.io.ByteArrayOutputStream(); var acc = 0; var len = 0; fun code(v: Int) { acc = acc or (v shl len); len += 3; while (len >= 8) { bits.write(acc and 255); acc = acc ushr 8; len -= 8 } }
             // Starting over after every two pixels keeps each code three bits long.
