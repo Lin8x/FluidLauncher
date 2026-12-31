@@ -37,6 +37,34 @@ It runs on Android 10 and newer, and fits itself to small phones, foldables, tab
 
 # Features
 
+
+<p align="center">
+  <img src="docs/images/how-it-works.svg" width="600" alt="A phone home screen changes its look: square icons turn round, then colorful, then dark. The icons bounce each time.">
+</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><h3>🏠 Set up your home screen</h3>Apps, folders and widgets go where you want.</td>
+<td width="50%" valign="top"><h3>🎨 Change every icon</h3>Shape, color, name or picture.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>💫 Pick how it moves</h3>Fast, calm or bouncy.</td>
+<td width="50%" valign="top"><h3>👆 Make your own gestures</h3>Swipe, tap or pinch to do what you like.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🔎 Find anything</h3>Apps, people, settings and quick math.</td>
+<td width="50%" valign="top"><h3>🔒 Lock an app</h3>Use a PIN, your finger or your face.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🙈 Hide an app</h3>Keep it out of sight.</td>
+<td width="50%" valign="top"><h3>👓 Easy to read</h3>Bigger text, bold text, less motion.</td>
+</tr>
+</table>
+
+<details>
+<summary><b>See every feature</b></summary>
+<br>
+
 **Home screen**
 - Pages, a dock, folders and stacks of widgets. Drag to arrange, drop one app on another for a folder, undo anything
 - Grid from 1 to 12 columns, icons in order or anywhere you like, and pages you can hide
@@ -74,6 +102,8 @@ It runs on Android 10 and newer, and fits itself to small phones, foldables, tab
 - Moving your setup to another phone with a QR code
 - Languages other than English
 - Private space
+
+</details>
 
 # Installation
 
