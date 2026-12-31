@@ -48,7 +48,7 @@ class Film(private val to: Surface, @Volatile var w: Int, @Volatile var h: Int, 
 }
 
 /** Plays a part of a video over and over, without sound. Belongs to the main thread, owns [to]. */
-class Reel(private val to: Surface, private val m: Medium, private val time: FilmTime, crop: Boolean = false, private val first: () -> Unit = {}) {
+class Reel(private val to: Surface, private val m: Medium, private val time: FilmTime, private val crop: Boolean = false, private val first: () -> Unit = {}) {
     private val main = Handler(Looper.getMainLooper()); private var ready = false; private var over = false; private var seek = false; private var tries = 0
     var from = m.from; var till = m.to; var shown = false; private set
     var go = true; set(v) { field = v; run() }
