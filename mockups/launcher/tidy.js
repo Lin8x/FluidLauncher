@@ -9,24 +9,24 @@
 
   /**
    * pages: for each page the cells {it, c, r, w, h} as they are now. x: cols, rows, cat(app), use(app) from 0 to 1, name(it), hue(app).
-   * o: level 1 to 5, style, gather (Automatic, Top, Bottom), keepWidgets, keepDock, keepFirst, folders (may make new ones).
+   * o: level 1 to 5, ways (what was picked, first counts most), gather (Automatic, Top, Bottom), keepWidgets, keepDock, keepFirst, folders (may make new ones).
    */
   function plan(pages, dock, x, o) {
     const L = o.level, price = PRICE[L - 1], habit = HABIT[L - 1], cap = x.cols * x.rows, log = { joined: [], made: [] };
     const cats = (f) => { const n = {}; f.items.forEach((a) => { const c = x.cat(a.app); n[c] = (n[c] || 0) + 1; }); return n; }, mainCat = (f) => { const n = Object.entries(cats(f)).sort((a, b) => b[1] - a[1])[0]; return n ? [n[0], n[1] / f.items.length] : ["", 0]; };
     let U = pages.flatMap((l, p) => l.slice().sort((a, b) => a.r - b.r || a.c - b.c).map((c, o) => { const it = c.it.k === "folder" ? { ...c.it, items: c.it.items.slice() } : { ...c.it }; return { it, p, o, w: c.w, h: c.h, c0: c.c, r0: c.r, k: it.k }; }));
     const D = dock.map((it) => ({ ...it })), group = (u) => u.k === "app" ? x.cat(u.it.app) : mainCat(u.it)[0], use = (u) => u.k === "app" ? x.use(u.it.app) : u.k === "folder" ? Math.max(0, ...u.it.items.map((a) => x.use(a.app))) * .9 : 0;
-    const loose = () => U.filter((u) => u.k === "app"), fold = () => U.filter((u) => u.k === "folder"), sorts = ["Like now", "By type", "Folders", "Calm first page"].includes(o.style);
-    const folders = o.style === "Folders" || o.style === "Calm first page" || o.style === "Like now" && fold().length > 0;
-    const fits = (app, f) => { const c = x.cat(app), n = f.items.length, s = (cats(f)[c] || 0) / n; return Math.min(1, (s + (c && f.name.toLowerCase().includes(c.toLowerCase().split(" ")[0]) ? .35 : 0)) * (c === "Utilities" ? .7 : 1)); };
+    const loose = () => U.filter((u) => u.k === "app"), fold = () => U.filter((u) => u.k === "folder"), W0 = o.ways, has = (k) => W0.includes(k), keys = W0.filter((k) => ["By type", "Most used", "By color", "A to Z"].includes(k)), sorts = !keys.length || keys[0] === "By type", only = W0.length === 1;
+    const folders = has("Folders") || only && has("Calm first page") || has("Like now") && fold().length > 0;
+    const fits = (app, f) => { const c = x.cat(app); if (!c) return 0; const n = f.items.length, s = (cats(f)[c] || 0) / n; return Math.min(1, (s + (c && f.name.toLowerCase().includes(c.toLowerCase().split(" ")[0]) ? .35 : 0)) * (c === "Utilities" ? .7 : 1)); };
 
     // 1. Folders. An app joins one when it suits it well, isn't used much, and the folder isn't far.
     if (folders && L >= 2) {
       loose().filter((u) => !(o.keepFirst && u.p === 0 && L > 2)).forEach((u) => { const best = fold().map((f) => ({ f, s: fits(u.it.app, f.it) - Math.abs(f.p - u.p) * price - use(u) ** 3 * habit * 1.4 })).sort((a, b) => b.s - a.s)[0]; if (best && best.s > .55) { best.f.it.items.push({ ...u.it, cell: undefined }); log.joined.push([u.it.id, best.f.it.id]); U = U.filter((v) => v !== u); } });
       if (L === 5) { const seen = {}; TOP(fold()).forEach((f) => { const [c, s] = mainCat(f.it); if (s < .75) return; const g = seen[c]; if (g && c !== "Utilities") { f.it.items.forEach((a) => { g.it.items.push(a); log.joined.push([a.id, g.it.id]); }); log.joined.push([f.it.id, g.it.id]); U = U.filter((v) => v !== f); } else seen[c] = f; }); }
-      const most = new Set(loose().sort((a, b) => use(b) - use(a)).slice(0, o.style === "Folders" && L > 3 ? 4 : 8)), min = [99, 4, 4, 3, 3][L - 1];
-      if (o.folders && (o.style !== "Like now" || L > 2)) {
-        const by = {}; loose().forEach((u) => { if (most.has(u) || o.keepFirst && u.p === 0 && L > 2 || L === 3 && u.p === 0 && o.style === "Like now") return; const c = group(u) + (L === 2 ? "|" + u.p : ""); (by[c] = by[c] || []).push(u); });
+      const most = new Set(loose().sort((a, b) => use(b) - use(a)).slice(0, has("Folders") && L > 3 ? 4 : 8)), min = [99, 4, 4, 3, 3][L - 1];
+      if (o.folders && (!has("Like now") || L > 2)) {
+        const by = {}; loose().forEach((u) => { if (most.has(u) || o.keepFirst && u.p === 0 && L > 2 || L === 3 && u.p === 0 && has("Like now") || !x.cat(u.it.app)) return; const c = group(u) + (L === 2 ? "|" + u.p : ""); (by[c] = by[c] || []).push(u); });
         Object.entries(by).forEach(([c, l]) => { TOP(l); const mid = l[l.length >> 1].p; l = l.filter((u) => Math.abs(u.p - mid) * price < .5); if (l.length < min) return; const at = l.find((u) => u.p === mid), it = { id: "f-t" + c.replace(/\W/g, "") + mid, k: "folder", name: c.split("|")[0], items: l.sort((a, b) => use(b) - use(a)).map((u) => ({ ...u.it, cell: undefined })) }; U = U.filter((u) => !l.includes(u)); U.push({ it, p: at.p, o: at.o, w: 1, h: 1, c0: at.c0, r0: at.r0, k: "folder", fresh: 1 }); l.forEach((u) => log.joined.push([u.it.id, it.id])); log.made.push(it.name); });
       }
     }
@@ -45,32 +45,37 @@
     }
     function sorted(l) {
       const base = (u) => u.p * 5000 + u.o, by = (f) => l.slice().sort((a, b) => f(a) - f(b) || base(a) - base(b)); l = l.slice().sort((a, b) => base(a) - base(b));
-      if (L === 1) return l; if (o.style === "Most used") return by((u) => -use(u)); if (o.style === "A to Z") return l.sort((a, b) => x.name(a.it).localeCompare(x.name(b.it))); if (o.style === "By color") return by((u) => u.k === "app" ? x.hue(u.it.app) : 999);
-      const out = [], G = {}; l.forEach((u) => (G[group(u)] = G[group(u)] || []).push(u)); let gs = Object.values(G); if (L === 5) gs.sort((a, b) => b.reduce((s, u) => s + use(u), 0) / b.length - a.reduce((s, u) => s + use(u), 0) / a.length);
-      gs.forEach((g) => { if (L > 3) g.sort((a, b) => use(b) - use(a)); out.push(...g); }); if (o.style === "Folders" || o.style === "Calm first page") out.sort((a, b) => (a.k === "folder" ? 0 : 1) - (b.k === "folder" ? 0 : 1)); return out;
+      if (L === 1) return l; const out = [], G = {}; l.forEach((u) => (G[group(u)] = G[group(u)] || []).push(u)); let gs = Object.values(G); if (L === 5) gs.sort((a, b) => b.reduce((s, u) => s + use(u), 0) / b.length - a.reduce((s, u) => s + use(u), 0) / a.length);
+      if (!keys.length || only && keys[0] === "By type") gs.forEach((g) => { if (L > 3) g.sort((a, b) => use(b) - use(a)); out.push(...g); });
+      else {
+        // The first way sorts roughly, and the next ones sort inside of that. The last one is exact.
+        const no = new Map(gs.flatMap((g, i) => g.map((u) => [u, i]))), rough = { "By type": (u) => no.get(u), "Most used": (u) => -Math.min(3, Math.floor(use(u) * 4)), "By color": (u) => u.k === "app" ? Math.min(9, x.hue(u.it.app) / 60 | 0) : 99, "A to Z": (u) => x.name(u.it).toLowerCase()[0] || "" }, fine = { "By type": rough["By type"], "Most used": (u) => -use(u), "By color": (u) => u.k === "app" ? x.hue(u.it.app) : 999, "A to Z": (u) => x.name(u.it).toLowerCase() };
+        const f = keys.map((k, i) => (i < keys.length - 1 ? rough : fine)[k]); out.push(...l.sort((a, b) => { for (const g of f) { const p = g(a), q = g(b), d = typeof p === "string" ? p.localeCompare(q) : p - q; if (d) return d; } return base(a) - base(b); }));
+      }
+      if (has("Folders") || has("Calm first page")) out.sort((a, b) => (a.k === "folder" ? 0 : 1) - (b.k === "folder" ? 0 : 1)); return out;
     }
     if (L >= 4) {
-      const first = o.keepFirst || L === 4 && o.style !== "Calm first page" ? 1 : 0; let W = U.filter((u) => u.k === "widget" || u.p < first), rest = sorted(U.filter((u) => !W.includes(u)));
-      if (o.style === "Calm first page" && !first) { const k = x.cols, top = rest.filter((u) => u.k === "app").sort((a, b) => use(b) - use(a)).slice(0, k); top.forEach((u) => { u.p = 0; u.o = 0; }); W = W.concat(top); rest = rest.filter((u) => !top.includes(u)); }
-      let p = o.style === "Calm first page" ? 1 : first; const at = (q) => W.filter((u) => u.p === q); W.forEach((u) => { if (u.p >= first && u.k === "widget" && !o.keepWidgets && o.style !== "Calm first page") return; }); let left = cap - at(p).reduce((a, u) => a + size(u), 0);
+      const first = o.keepFirst || L === 4 && !has("Calm first page") ? 1 : 0; let W = U.filter((u) => u.k === "widget" || u.p < first), rest = sorted(U.filter((u) => !W.includes(u)));
+      if (has("Calm first page") && !first) { const k = x.cols, top = rest.filter((u) => u.k === "app").sort((a, b) => use(b) - use(a)).slice(0, k); top.forEach((u) => { u.p = 0; u.o = 0; }); W = W.concat(top); rest = rest.filter((u) => !top.includes(u)); }
+      let p = has("Calm first page") ? 1 : first; const at = (q) => W.filter((u) => u.p === q); W.forEach((u) => { if (u.p >= first && u.k === "widget" && !o.keepWidgets && !has("Calm first page")) return; }); let left = cap - at(p).reduce((a, u) => a + size(u), 0);
       rest.forEach((u, i) => { while (left < size(u)) { p++; left = cap - at(p).reduce((a, v) => a + size(v), 0); } u.p = p; u.o = 10 + i; left -= size(u); }); n = Math.max(n, p + 1);
     }
 
     // Nearly empty pages are joined with the one before.
-    if (L >= 3) for (let p = n - 1; p > 0; p--) { const l = U.filter((u) => u.p === p), s = l.reduce((a, u) => a + size(u), 0); if (!s || s > cap * .5 || o.keepWidgets && l.some((u) => u.k === "widget")) continue; for (let q = p - 1; q >= (o.keepFirst || o.style === "Calm first page" || L === 4 ? 1 : 0); q--) if (room(q) >= s && place(U.filter((u) => u.p === q).concat(l), true)) { l.forEach((u) => { u.p = q; u.o += 1000; }); break; } }
+    if (L >= 3) for (let p = n - 1; p > 0; p--) { const l = U.filter((u) => u.p === p), s = l.reduce((a, u) => a + size(u), 0); if (!s || s > cap * .5 || o.keepWidgets && l.some((u) => u.k === "widget")) continue; for (let q = p - 1; q >= (o.keepFirst || has("Calm first page") || L === 4 ? 1 : 0); q--) if (room(q) >= s && place(U.filter((u) => u.p === q).concat(l), true)) { l.forEach((u) => { u.p = q; u.o += 1000; }); break; } }
 
     // 4. Where on the page. At a light touch icons only trade places, and only when that brings similar ones together by more than the way costs.
     function settle(l, at) {
-      if (L < 2 || L > 3 || !(sorts || o.style === "Most used")) return sorted(l);
+      if (L < 2 || L > 3 || !(sorts || keys[0] === "Most used")) return sorted(l);
       const a = l.slice().sort((u, v) => u.p * 5000 + u.o - v.p * 5000 - v.o), home = new Map(a.map((u, i) => [u, i])), cost = L === 2 ? .5 : .24, far = (u, i) => { const h = at[home.get(u)]; return Math.hypot(at[i][0] - h[0], at[i][1] - h[1]) * cost * (.7 + use(u) * .6); };
       const like = a.map((_, i) => a.map((_, j) => { const dc = Math.abs(at[i][0] - at[j][0]), dr = Math.abs(at[i][1] - at[j][1]); return dc + dr === 1 ? (dr ? .7 : 1) : 0; })), near = (i, u, v, j) => { let s = 0; for (let k = 0; k < a.length; k++) if (like[i][k]) { const w = k === j ? v : a[k]; if (w !== u && group(w) === group(u)) s += like[i][k]; } return s; };
-      const worth = (u, i, v, j) => o.style === "Most used" ? use(u) * (a.length - i) * .35 : near(i, u, v, j);
+      const worth = (u, i, v, j) => keys[0] === "Most used" ? use(u) * (a.length - i) * .35 : near(i, u, v, j);
       for (let t = 0; t < 60; t++) { let b = null; for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const u = a[i], v = a[j], g = worth(u, j, v, i) + worth(v, i, u, j) - worth(u, i, v, j) - worth(v, j, u, i) - (far(u, j) + far(v, i) - far(u, i) - far(v, j)); if (g > .05 && (!b || g > b.g)) b = { i, j, g }; } if (!b) break; [a[b.i], a[b.j]] = [a[b.j], a[b.i]]; }
       return a;
     }
     function place(l, test) {
       const used = new Set(), out = [], free = (c, r, w, h) => { if (c < 0 || r < 0 || c + w > x.cols || r + h > x.rows) return false; for (let j = r; j < r + h; j++) for (let i = c; i < c + w; i++) if (used.has(j * 100 + i)) return false; return true; }, put = (u, c, r) => { for (let j = r; j < r + u.h; j++) for (let i = c; i < c + u.w; i++) used.add(j * 100 + i); out.push({ it: u.it, c, r, w: u.w, h: u.h, fresh: u.fresh }); };
-      const big = l.filter((u) => size(u) > 1), low = o.gather === "Bottom" || o.gather === "Automatic" && o.style === "Calm first page", later = []; big.filter((u) => u.k === "widget").sort((a, b) => a.o - b.o).forEach((u) => { if ((o.keepWidgets || L < 3) && u.r0 != null && pages[u.p] && pages[u.p].some((c) => c.it.id === u.it.id) && free(u.c0, u.r0, u.w, u.h)) put(u, u.c0, u.r0); else later.push(u); });
+      const big = l.filter((u) => size(u) > 1), low = o.gather === "Bottom" || o.gather === "Automatic" && has("Calm first page"), later = []; big.filter((u) => u.k === "widget").sort((a, b) => a.o - b.o).forEach((u) => { if ((o.keepWidgets || L < 3) && u.r0 != null && pages[u.p] && pages[u.p].some((c) => c.it.id === u.it.id) && free(u.c0, u.r0, u.w, u.h)) put(u, u.c0, u.r0); else later.push(u); });
       for (const u of later.concat(big.filter((u) => u.k !== "widget"))) { let ok = false; for (let r = 0; r < x.rows && !ok; r++) for (let c = 0; c < x.cols && !ok; c++) if (free(c, r, u.w, u.h)) { put(u, c, r); ok = true; } if (!ok) return null; }
       const small = l.filter((u) => size(u) === 1), cells = []; for (let r = 0; r < x.rows; r++) for (let c = 0; c < x.cols; c++) if (free(c, r, 1, 1)) cells.push([c, r]); if (cells.length < small.length) return null; if (test) return out;
       let from = 0; if (low) { let r = x.rows - 1; while (r > 0 && cells.filter((c) => c[1] >= r).length < small.length) r--; from = cells.findIndex((c) => c[1] >= r); }
@@ -85,7 +90,7 @@
 
   // ---------- the page in Settings ----------
   const S = () => L.S; let last = null;
-  const opts = () => ({ level: S().tidyLevel, style: S().tidyStyle, gather: S().tidyGather, keepWidgets: S().tidyWidgets, keepDock: S().tidyDock, keepFirst: S().tidyFirst, folders: S().tidyFolders });
+  const opts = () => ({ level: S().tidyLevel, ways: S().tidyWays, gather: S().tidyGather, keepWidgets: S().tidyWidgets, keepDock: S().tidyDock, keepFirst: S().tidyFirst, folders: S().tidyFolders });
   const hues = {}, hue = (id) => { if (hues[id] != null) return hues[id]; const c = ((a) => (a.art ? Art.ART[a.art] : Art.PAL[a.pal])[0])(Data.by[id]), v = parseInt(c.slice(1), 16), r = v >> 16, g = v >> 8 & 255, b = v & 255, mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); return hues[id] = d < 30 ? 400 + mx : ((mx === r ? (g - b) / d + 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60) % 360; };
   function make() { const now = L.cells(), ids = L.visible().slice().sort((a, b) => a.used - b.used).map((a) => a.id), rank = Object.fromEntries(ids.map((id, i) => [id, i / Math.max(1, ids.length - 1)])); return { now, plan: plan(now, L.H.dock, { cols: L.G.cols, rows: L.G.rows, cat: (id) => Data.by[id].cat, use: (id) => rank[id] || 0, name: (it) => it.k === "folder" ? it.name : L.nameOf(it.app), hue }, opts()) }; }
   const few = (n, one, more) => `${n} ${n === 1 ? one : more}`;
@@ -93,14 +98,33 @@
   const mini = { "Like now": "a a b a/f a b ./b b . .", "By type": "a a a a/b b b c/c c . .", "Folders": "f f f f/a b c ./. . . .", "Most used": "5 5 4 4/3 3 2 2/1 1 . .", "Calm first page": ". . . ./. . . ./a b c a", "By color": "r o y g/t u v p/. . . .", "A to Z": "A B C D/E F G H/I J . ." };
   const face = (k) => `<i class="tdf">${mini[k].split(/[ /]/).map((c) => c === "." ? "<b></b>" : `<b class="${/[A-Z]/.test(c) ? "l" : "c" + c}">${/[A-Z]/.test(c) ? c : c === "f" ? "<u></u><u></u><u></u><u></u>" : ""}</b>`).join("")}</i>`;
 
+  // "Like now" stands alone. The others add up, in the order they were picked.
+  function pick(k) { let l = S().tidyWays.slice(); if (k === "Like now") l = [k]; else { l = l.filter((x) => x !== "Like now"); l = l.includes(k) ? l.filter((x) => x !== k) : [...l, k]; if (!l.length) l = ["Like now"]; } L.set("tidyWays", l, true); }
+  function says() {
+    const w = S().tidyWays, k = w.filter((x) => !["Folders", "Calm first page"].includes(x)), T = { "By type": "by type", "Most used": "by how much you use them", "By color": "by color", "A to Z": "by name" }; if (w[0] === "Like now") return "Keeps to the way you already sort things."; const l = [];
+    if (w.includes("Folders")) l.push("Similar apps go into folders"); if (w.includes("Calm first page")) l.push("your favorites stay alone on the first page"); if (k.length) l.push(`${w.length > k.length ? "the rest is" : "Everything is"} sorted ${T[k[0]]}${k.slice(1).map((x) => ", then " + T[x]).join("")}`); const t = l.length > 1 ? l.slice(0, -1).join(", ") + ", and " + l[l.length - 1] : l[0]; return t[0].toUpperCase() + t.slice(1) + ".";
+  }
+  const lost = () => L.visible().filter((a) => !a.cat).length;
+
+  // ---------- what apps are for ----------
+  let held = null; const ICON = { Social: "message-circle", Productivity: "briefcase", Entertainment: "music", "Photos and video": "image", Games: "gamepad-2", Utilities: "wrench", "IT tools": "server", Travel: "map", "Health and fitness": "activity", "Books and news": "book-open", Information: "info", Finance: "wallet", Shopping: "tag", "": "circle-help" };
+  function groups(b) {
+    const cats = Data.categories.filter((c) => c !== "Suggestions" && c !== "Recently added"), apps = L.visible(), e = L.esc, open = held && Data.by[held], sec = (c) => { const l = apps.filter((a) => a.cat === c); return !l.length && (!c || ICON[c] || Locks.decoy) ? "" : `<h4 class="gh">${L.gl(ICON[c] || "tag")} ${c || "Not sorted yet"} <span>${l.length}</span></h4><div class="grp"><div class="gpa">${l.slice(0, 60).map((a) => `<button data-a="${a.id}" class="${held === a.id ? "on" : ""}" aria-pressed="${held === a.id}"><span class="ico">${L.iconSvg(a.id)}</span><small>${e(L.nameOf(a.id))}</small></button>`).join("") || `<p class="mut">Empty. Tap an app, then this group.</p>`}</div></div>`; };
+    b.innerHTML = `<p class="mut">Folders, all apps and Tidy up use these groups. The launcher looks at what an app can do, like open books or make calls. When it isn't sure, it leaves the app alone. What you choose here always wins.</p>${["", ...cats.filter(Boolean)].map(sec).join("")}
+      ${open ? `<div class="tdg gpm"><p>Where does ${e(L.nameOf(held))} belong?</p><div class="seg wrap">${cats.filter((c) => !Locks.decoy || ICON[c] || apps.some((a) => a.cat === c)).map((c) => `<button data-c="${e(c)}" class="${open.cat === c ? "on" : ""}">${c || "Nowhere"}</button>`).join("")}<button data-new>${L.gl("plus")} New group</button></div></div>` : ""}`;
+    b.onclick = (x) => { const q = (k) => { const r = x.target.closest(`[data-${k}]`); return r ? r.dataset[k] : null; }; let v; const y = b.scrollTop; if ((v = q("a")) != null) { held = held === v ? null : v; Settings.redraw(); return; }
+      const put = (c) => { const a = Data.by[held], was = a.cat, n = L.nameOf(held); a.cat = c; held = null; L.applyNow("all"); Settings.redraw(); L.toast(c ? `${n} is in ${c} now` : `${n} belongs to no group now`, () => { a.cat = was; L.applyNow("all"); Settings.redraw(); }); };
+      if ((v = q("c")) != null) return put(v); if (q("new") != null) { const s = L.$(".gpm", b); s.innerHTML = `<p>Name the new group</p><div class="btns"><input maxlength="24" aria-label="Name of the new group" autocomplete="off"><button data-ok>Add</button></div>`; const i = L.$("input", s), ok = () => { const n = i.value.trim(); if (!n) return i.focus(); if (!Data.categories.includes(n)) Data.categories.splice(-1, 0, n); put(n); }; i.focus(); i.onkeydown = (k) => { k.stopPropagation(); if (k.key === "Enter") ok(); }; L.$("[data-ok]", s).onclick = (k) => { k.stopPropagation(); ok(); }; } };
+  }
+
   function page(b, d, rows, rowHtml, wire) {
     if (L.S.lockLayout) { b.innerHTML = `<div class="hero"><i class="tile">${L.gl("lock")}</i><h3>The layout is locked</h3><p>Unlock it in Home screen to tidy up.</p></div>`; return; }
     if (!L.H.pages.some((p) => p.length)) { b.innerHTML = `<div class="hero"><i class="tile">${L.gl("wand-sparkles")}</i><h3>Nothing to tidy up yet</h3><p>Put some apps on your home screen first.</p></div>`; return; }
     const lv = () => S().tidyLevel; b.classList.add("tdb");
     b.innerHTML = `<div class="tdv"><div class="tds sc"><div class="tdc"></div></div><div class="seg tdw"><button data-w="0">Now</button><button data-w="1" class="on">Tidied up</button></div></div>
       <div class="grp"><div class="row col"><div class="rh"><div class="rl"><span>How much may change</span></div><output></output></div><div class="tdl"><input type="range" id="td-l" min="1" max="5" step="1" value="${lv()}" aria-label="How much may change"><p aria-hidden="true">${LEVELS.map((x, i) => `<button tabindex="-1" data-l="${i + 1}">${x[0]}</button>`).join("")}</p></div><small class="tdh"></small></div></div>
-      <h4 class="gh">Style</h4><div class="tdy">${Object.entries(STYLES).map(([k, t]) => `<button data-y="${k}" aria-pressed="false">${face(k)}<b>${k}</b><small>${t}</small></button>`).join("")}</div>
-      <h4 class="gh">Details</h4><div class="grp">${rows.map((r) => rowHtml(r)).join("")}</div>
+      <h4 class="gh">Ways to sort</h4><p class="mut tdq">Pick as many as you like. The first one counts most.</p><div class="tdy">${Object.entries(STYLES).map(([k, t]) => `<button data-y="${k}" aria-pressed="false">${face(k)}<b>${k}</b><small>${t}</small></button>`).join("")}</div><p class="mut tdn" role="status"></p>
+      <h4 class="gh">Details</h4><div class="grp"><button class="row nav" data-to="groups"><i class="tile">${L.gl("tag")}</i><div class="rl"><span>What your apps are for</span><small>${lost() ? `${few(lost(), "app isn't", "apps aren't")} sorted yet. ` : ""}Check the groups and move apps between them.</small></div>${L.gl("chevron-right")}</button>${rows.map((r) => rowHtml(r)).join("")}</div>
       <div class="tdg"><p role="status"></p><div class="btns">${L.R.tidied ? `<button data-back>Undo last tidy up</button>` : ""}<button class="go" data-go>Tidy up</button></div></div>`;
     wire(b, rows); const base = b.onclick; let after = true, cur = make(), first = true; const box = L.$(".tdc", b), els = new Map();
     const M = { w: 0, cw: 0, ch: 0 };
@@ -112,14 +136,14 @@
         e.style.width = w * cw + "px"; e.style.height = h * (it.k === "widget" ? ch : cw) + "px"; e.style.setProperty("--ic", cw * .82 + "px"); e.style.transform = `translate(${i * (M.w + 10) + 7 + c * cw}px,${7 + r * ch}px) scale(${hide ? .2 : 1})`; e.style.opacity = hide ? 0 : 1; if (e.style.transition === "none") { e.offsetWidth; e.style.transition = ""; } on.add(id); };
       now.forEach((l, i) => l.forEach((c) => { const q = pos[c.it.id]; if (q) return put(c.it.id, q[1].it, q[0], q[1].c, q[1].r, q[1].w, q[1].h); const f = pos[into[c.it.id]]; if (f) put(c.it.id, c.it, f[0], f[1].c, f[1].r, c.w, c.h, true); else put(c.it.id, c.it, i, c.c, c.r, c.w, c.h, true); }));
       p.pages.forEach((l, i) => l.forEach((c) => { if (!on.has(c.it.id)) put(c.it.id, c.it, i, c.c, c.r, c.w, c.h, !after); })); els.forEach((e, id) => { if (!on.has(id)) e.style.opacity = 0; });
-      const x = LEVELS[lv() - 1]; L.$("output", b).textContent = x[0]; L.$(".tdh", b).textContent = x[1]; L.$("#td-l", b).setAttribute("aria-valuetext", x[0]); L.$$("[data-l]", b).forEach((e) => e.classList.toggle("on", +e.dataset.l === lv())); L.$$("[data-y]", b).forEach((e) => { const k = e.dataset.y === S().tidyStyle; e.classList.toggle("on", k); e.setAttribute("aria-pressed", k); }); L.$$("[data-w]", b).forEach((e) => { e.classList.toggle("on", !!+e.dataset.w === after); e.setAttribute("aria-pressed", !!+e.dataset.w === after); });
-      const t = words(p); L.$(".tdg p", b).textContent = t[0].toUpperCase() + t.slice(1); L.$("[data-go]", b).disabled = !(p.moved + p.swapped + p.made.length); first = false;
+      const x = LEVELS[lv() - 1]; L.$("output", b).textContent = x[0]; L.$(".tdh", b).textContent = x[1]; L.$("#td-l", b).setAttribute("aria-valuetext", x[0]); L.$$("[data-l]", b).forEach((e) => e.classList.toggle("on", +e.dataset.l === lv())); L.$$("[data-y]", b).forEach((e) => { const n = S().tidyWays.indexOf(e.dataset.y), k = n >= 0; e.dataset.n = k && S().tidyWays.length > 1 ? n + 1 : ""; e.classList.toggle("on", k); e.setAttribute("aria-pressed", k); }); L.$$("[data-w]", b).forEach((e) => { e.classList.toggle("on", !!+e.dataset.w === after); e.setAttribute("aria-pressed", !!+e.dataset.w === after); });
+      const t = words(p); L.$(".tdn", b).textContent = says(); L.$(".tdg p", b).textContent = t[0].toUpperCase() + t.slice(1); L.$("[data-go]", b).disabled = !(p.moved + p.swapped + p.made.length); first = false;
     }
     const again = () => { cur = make(); after = true; show(); }; b._again = again;
     L.$("#td-l", b).oninput = (e) => { L.set("tidyLevel", +e.target.value, true); again(); };
     b.addEventListener("change", (e) => { if (e.target.id !== "td-l") again(); });
-    b.onclick = (e) => { const q = (s) => e.target.closest(s), y = q("[data-y]"), w = q("[data-w]"), l = q("[data-l]"); if (y) { L.set("tidyStyle", y.dataset.y, true); return again(); } if (w) { after = !!+w.dataset.w; return show(); } if (l) { L.set("tidyLevel", +l.dataset.l, true); L.$("#td-l", b).value = l.dataset.l; return again(); } if (q("[data-go]")) return L.tidyUp(cur.plan); if (q("[data-back]")) return L.tidyBack(); base(e); };
+    b.onclick = (e) => { const q = (s) => e.target.closest(s), y = q("[data-y]"), w = q("[data-w]"), l = q("[data-l]"); if (y) { pick(y.dataset.y); return again(); } if (w) { after = !!+w.dataset.w; return show(); } if (l) { L.set("tidyLevel", +l.dataset.l, true); L.$("#td-l", b).value = l.dataset.l; return again(); } if (q("[data-go]")) return L.tidyUp(cur.plan); if (q("[data-back]")) return L.tidyBack(); base(e); };
     show(); requestAnimationFrame(show);
   }
-  window.Tidy = { plan, LEVELS, STYLES, page, make, words };
+  window.Tidy = { plan, LEVELS, STYLES, page, groups, make, words, says };
 })();
