@@ -133,12 +133,12 @@ private fun canStay() = SETS.filter { it !in ALWAYS_MOVES }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 16.dp), Alignment.Center) {
         val ar = L.W / L.H; val h = min(min(if (ar > 1) 230f else 160f, (maxWidth.value - 14) / 2) / ar, 300f); val w = h * ar
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) { l.forEachIndexed { i, x ->
-            Column(Modifier.width(w.dp).clip(round(22)).semantics(true) { contentDescription = if (one) t("Change the wallpaper, now %s", Media.name(x.name)) else if (i == 0) t("Change the light wallpaper, now %s", Media.name(x.name)) else t("Change the dark wallpaper, now %s", Media.name(x.name)) }.tap(fill = Color.Transparent) { TryOut.slot = i; L.go("wallpick") }, Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+            Column(Modifier.width(w.dp).clip(round(22)).then(if (one) Modifier.semantics(true) { contentDescription = t("Now %s", Media.name(x.name)) } else Modifier.semantics(true) { contentDescription = if (i == 0) t("Change the light wallpaper, now %s", Media.name(x.name)) else t("Change the dark wallpaper, now %s", Media.name(x.name)) }.tap(fill = Color.Transparent) { TryOut.slot = i; L.go("wallpick") }), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 Box(Modifier.size(w.dp, h.dp).clip(round(22))) { OnScreen(Walls.shots(Showing(l, i))[0], w, h)
                     if (!one) Badge(i) }
-                Box(Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(round(19)).background(Pal.fill), Alignment.Center) { Tx(t("Change"), 15f, w = 600, c = Pal.acc) } } } }
+                if (!one) Box(Modifier.fillMaxWidth().heightIn(min = 38.dp).clip(round(19)).background(Pal.fill), Alignment.Center) { Tx(t("Change"), 15f, w = 600, c = Pal.acc) } } } }
     }
-    if (!one) {
+    if (one) Pictures(0) else {
         Gh(t("Switch to dark"), true); Grp { Column(Modifier.fillMaxWidth().padding(16.dp, 14.dp), Arrangement.spacedBy(12.dp)) {
             val own = Store.str("wallWhen"); Seg(WALL_WHEN, own) { L.set("wallWhen", it); Walls.tick() }
             when (own) {
@@ -150,13 +150,13 @@ private fun canStay() = SETS.filter { it !in ALWAYS_MOVES }
             }
         } }
         val pair = l[0].name.takeIf { it == l[1].name && !l[0].dark && l[1].dark && l[0].move == l[1].move }
-        @Composable fun sets(title: String, names: List<String>, mv: Boolean) = Tray(title) { Column { val mine = Media.sets().filter { it.moves == mv }; val used = mine.firstOrNull { it.light == l[0].name && it.dark == l[1].name }
-            Tiles(listOf<Any>(Unit) + mine + names, 74f, gap = 12f) { n, w -> when (n) {
+        val moves = l.any { it.move || Media[it.name]?.video == true }; var mv by remember { mutableStateOf(moves) }; val mine = Media.sets().filter { it.moves == mv }; val used = mine.firstOrNull { it.light == l[0].name && it.dark == l[1].name }
+        Tray(t("Sets for light and dark")) { Column { MoveSeg(mv) { mv = it }
+            Tiles(listOf<Any>(Unit) + mine + if (mv) canMove() else canStay() - OWN_COLORS, 74f, gap = 12f) { n, w -> when (n) {
                 is Duo -> DuoTile(n, n == used, w) { val was = Walls.choose(n); L.toast(t("Your set is on for light and dark")) { was() } }
                 is String -> Tile(n, t(n), 2, pair == n && l[0].move == mv, if (mv) "play" else null, w) { val was = Walls.choose(n, null, false, mv); L.toast(t("%s is set for light and dark", t(n))) { was() } }
                 else -> Plus(t("Your own"), w) { Draft.start(mv) } } }
             if (used != null) Soft(t("Edit your set"), Modifier.fillMaxWidth().padding(top = 12.dp)) { Draft.now = Draft(used.light, used.dark, used); L.go("wallset") } } }
-        sets(t("Moving sets"), canMove(), true); sets(t("Still sets"), canStay() - OWN_COLORS, false)
     }
     More()
 }
@@ -181,13 +181,18 @@ private fun setTime(k: String, at: Int): Boolean { val from = if (k == "wallFrom
 // ---------- choosing one ----------
 fun pickTitle() = if (Store.on("wallOne")) t("Choose a wallpaper") else if (TryOut.slot == 0) t("Light wallpaper") else t("Dark wallpaper")
 @Composable fun PickPage() {
-    if (Store.on("wallOne")) TryOut.slot = 0; val at = TryOut.slot; val x = Walls.slots().getOrNull(at) ?: return; val o = 1 - at
-    Tray(t("Your photos and videos"), true) { Tiles(listOf<Medium?>(null) + Media.shown(), 74f, gap = 12f) { m, w ->
-        if (m == null) Plus(t("Photo or video"), w) { L.act?.pickMedia { TryOut.show(it.id, at == 1, false) } }
-        else Tile(m.id, Media.name(m.id), 0, x.name == m.id, if (m.video) "video" else null, w) { TryOut.show(m.id, at == 1, false) } } }
-    @Composable fun sets(title: String, names: List<String>, how: Int, mv: Boolean) = Tray(title) { Tiles(listOf<String?>(null) + names, 74f, gap = 12f) { n, w -> if (n == null) Plus(if (mv) t("Your video") else t("Your photo"), w) { L.act?.pickMedia(mv) { TryOut.show(it.id, at == 1, false) } } else Tile(n, t(n), how, x.name == n && x.dark == (how == 1) && x.move == mv, if (mv) "play" else null, w) { TryOut.show(n, how == 1, mv) } } }
-    sets(t("Moving"), canMove(), at, true); sets(t("Still"), canStay(), at, false)
-    sets(if (o == 0) t("Moving, light") else t("Moving, dark"), canMove(), o, true); sets(if (o == 0) t("Still, light") else t("Still, dark"), canStay(), o, false)
+    Pictures(if (Store.on("wallOne")) 0 else TryOut.slot)
+}
+
+@Composable private fun MoveSeg(mv: Boolean, f: (Boolean) -> Unit) = Seg(listOf(true, false), mv, Modifier.padding(bottom = 14.dp), name = { if (it) t("Moving") else t("Still") }, pick = f)
+/** Everything one wallpaper can be. Your own come first. The other version of a picture is one tap away once it fills the screen. */
+@Composable private fun Pictures(at: Int) {
+    val x = Walls.slots().getOrNull(at) ?: return; val moves = x.move || Media[x.name]?.video == true; var mv by remember(at) { mutableStateOf(moves) }; fun show(n: String) { TryOut.slot = at; TryOut.show(n, at == 1, mv && n in SETS) }
+    Grp { Column(Modifier.padding(16.dp, 14.dp)) { MoveSeg(mv) { mv = it }
+        Tiles(listOf<Any>(Unit) + Media.shown().filter { it.video == mv } + if (mv) canMove() else canStay(), 74f, gap = 12f) { n, w -> when (n) {
+            is Medium -> Tile(n.id, Media.name(n.id), 0, x.name == n.id, if (mv) "video" else null, w) { show(n.id) }
+            is String -> { val on = x.name == n && x.move == mv; Tile(n, t(n), if (if (on) x.dark else at == 1) 1 else 0, on, if (mv) "play" else null, w) { show(n) } }
+            else -> Plus(if (mv) t("Your video") else t("Your photo"), w) { L.act?.pickMedia(mv) { show(it.id) } } } } } }
 }
 
 // ---------- a set of your own ----------
@@ -216,8 +221,8 @@ class Draft(light: String, dark: String, val old: Duo?) { var light by mutableSt
 object TryOut {
     /** Which one is being changed: light (0) or dark (1). */
     var slot by mutableIntStateOf(1)
-    class At(val name: String, val dark: Boolean, val move: Boolean, val m: Medium?, val then: (() -> Unit)? = null) {
-        var fit by mutableStateOf(m?.fit(L.W, L.H) ?: Placing()); var from by mutableIntStateOf(m?.from ?: 0); var to by mutableIntStateOf(m?.to ?: 0)
+    class At(val name: String, dark: Boolean, val move: Boolean, val m: Medium?, val then: (() -> Unit)? = null) {
+        var dark by mutableStateOf(dark); var fit by mutableStateOf(m?.fit(L.W, L.H) ?: Placing()); var from by mutableIntStateOf(m?.from ?: 0); var to by mutableIntStateOf(m?.to ?: 0)
         val keys = if (name != OWN_COLORS) emptyList() else if (dark) listOf("wC", "wD") else listOf("wA", "wB"); val colors = mutableStateListOf<String>().also { l -> l += keys.map { Store.str(it) } }
         fun own() = Walls.own().also { o -> keys.forEachIndexed { i, _ -> o[(if (dark) 2 else 0) + i] = hex(colors[i]) } }
         val shot get() = Walls.Shot(Back("", name, dark, move, false, null, null), m, null)
@@ -240,7 +245,7 @@ object TryOut {
     Box(Modifier.fillMaxSize().graphicsLayer { val v = inn.x; alpha = v.coerceIn(0f, 1f); scaleX = .94f + .06f * v; scaleY = scaleX }.background(Color.Black).pointerInput(a) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }) {
         if (m != null) MediaLook(a, m) else {
             val own = a.own(); val k = own.toList(); var b by remember(a) { mutableStateOf<ImageBitmap?>(null) }
-            LaunchedEffect(a, k) { val w = (L.W * L.den).roundToInt(); val h = (L.H * L.den).roundToInt(); b = withContext(Icons.pool) { val s = min(1f, 1080f / min(w, h)); val x = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); Paints.draw(android.graphics.Canvas(x), a.name, x.width.toFloat(), x.height.toFloat(), a.dark, Paints.start(a.name), own); x.asImageBitmap() } }
+            val dark = a.dark; LaunchedEffect(a, k, dark) { val w = (L.W * L.den).roundToInt(); val h = (L.H * L.den).roundToInt(); b = withContext(Icons.pool) { val s = min(1f, 1080f / min(w, h)); val x = Bitmap.createBitmap((w * s).roundToInt(), (h * s).roundToInt(), Bitmap.Config.ARGB_8888); Paints.draw(android.graphics.Canvas(x), a.name, x.width.toFloat(), x.height.toFloat(), dark, Paints.start(a.name), own); x.asImageBitmap() } }
             b?.let { Image(it, Media.name(a.name), Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }; if (moves) MovingPicture(listOf(a.shot), Modifier.fillMaxSize(), own = own, time = remember(a) { FilmTime(0.0) })
         }
         val dim = Color.Black.copy(alpha = .5f)
@@ -252,6 +257,7 @@ object TryOut {
             Column(Modifier.widthIn(max = 460.dp).fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                 if (m != null) Tx(t("Drag to move, pinch to zoom"), 14f, c = Color.White)
                 if (m?.video == true) { Trim(a, m); Tx(t("Plays %s to %s, without sound", secs(a.from), secs(a.to)), 14f, c = Color.White) }
+                if (m == null && a.keys.isEmpty()) Seg(listOf(false, true), a.dark, Modifier.clip(round(15)).background(Pal.p), name = { if (it) t("Dark version") else t("Light version") }) { a.dark = it }
                 if (a.keys.isNotEmpty()) { var i by remember(a) { mutableIntStateOf(0) }; Column(Modifier.fillMaxWidth().clip(round(24)).background(Pal.p).padding(14.dp)) { Seg(listOf(0, 1), i, name = { if (it == 0) t("Top color") else t("Bottom color") }) { i = it }; key(i) { ColorPick(if (i == 0) t("Top color") else t("Bottom color"), a.colors[i]) { a.colors[i] = it } } } }
                 val one = Store.on("wallOne") || a.then != null; Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                     if (!one) Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(round(25)).background(dim).border(1.dp, Color.White.copy(alpha = .4f), round(25)).tap { TryOut.use(true) }.padding(12.dp, 8.dp), Alignment.Center) { Tx(t("Use for both"), 16f, w = 600, c = Color.White, align = TextAlign.Center) }
