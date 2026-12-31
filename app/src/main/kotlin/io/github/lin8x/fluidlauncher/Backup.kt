@@ -47,7 +47,7 @@ object Backup {
     private fun Ts() = io.github.lin8x.fluidlauncher.ui.Ts.all
 
     // ---------- writing ----------
-    private fun json(): JSONObject = JSONObject(code()).put("v", 1).put("world", Store.world.json()).put("note", Store.memo[Widgets.mk("note")]).put("photo", Store.memo[Widgets.mk("photo")]).put("media", Media.json(Media.shown())).put("wallSets", Media.duosJson(Media.sets())).put("wallGone", Media.gone.joinToString("\n"))
+    private fun json(): JSONObject = JSONObject(code()).put("v", 1).put("world", Store.world.json()).put("note", Store.memo[Widgets.mk("note")]).put("photo", Store.memo[Widgets.mk("photo")]).put("media", Media.json(Media.shown())).put("wallShades", Walls.shadesJson()).put("wallGone", Media.gone.joinToString("\n"))
         .put("styles", Store.settingsJson().optJSONArray("styles"))
 
     fun save(c: Context, to: Uri, pass: CharArray?, then: (Boolean) -> Unit) {
@@ -143,7 +143,7 @@ object Backup {
             for (i in w.home.widgets()) for (n in i.w.indices) { val x = i.w[n]; if (Widgets.isSys(x) && Widgets.info(x)?.provider != Widgets.provider(x)) i.w[n] = "sys:0|" + x.substringAfter('|') }
             if (Launcher.edit) Launcher.editMode(false); if (Locks.decoy) Store.replace(null, w) else Store.replace(w, null); Store.remember("home", "1"); o.optString("note").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("note"), it) }; o.optString("photo").takeIf { it.isNotEmpty() }?.let { Store.remember(Widgets.mk("photo"), it) }
             val had = Store.styles.map { it.name }; Store.saveStyles(Store.styles + o.optJSONArray("styles").list().map { s -> Saved(s.optString("name").take(40), Store.settings(s.optJSONObject("set")), Store.anims(s.optJSONObject("anim"))) }.filter { it.name.isNotEmpty() && it.name !in had })
-            Media.bring(runCatching { JSONArray(o.optString("media", "[]")) }.getOrNull().list().mapNotNull { Medium.of(it) }); Media.bringSets(o.optString("wallSets", "[]")); Media.bringGone(o.optString("wallGone")); Store.remember("photoN", System.currentTimeMillis().toString()); if (Media[OWN_PHOTO] == null) Media.photoChanged(); Launcher.assign(code.first, code.second); Thread({ IconPacks.scan() }, "packs").start(); Launcher.arriveNew(); Launcher.toast(t("Your setup is in place")); then()
+            Media.bring(runCatching { JSONArray(o.optString("media", "[]")) }.getOrNull().list().mapNotNull { Medium.of(it) }); Walls.shades(Walls.shades + Walls.shades(o.optString("wallShades", "{}"))); Media.bringGone(o.optString("wallGone")); Store.remember("photoN", System.currentTimeMillis().toString()); if (Media[OWN_PHOTO] == null) Media.photoChanged(); Launcher.assign(code.first, code.second); Thread({ IconPacks.scan() }, "packs").start(); Launcher.arriveNew(); Launcher.toast(t("Your setup is in place")); then()
         }, Btn(t("Cancel")) { dir?.deleteRecursively() })
     }
 

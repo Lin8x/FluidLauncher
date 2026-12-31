@@ -211,7 +211,7 @@ fun hexOf(c: Int) = "#%06x".format(c and 0xffffff)
 
 /** Rows in cards, one card for each heading. Rows that make no sense right now are left out. */
 @Composable fun Cards(rows: List<Row>, x: Src, at: String? = null, first: Boolean = true) {
-    val groups = ArrayList<Pair<String, ArrayList<Row>>>(); for (r in rows) { if (r.kind == Kind.HEAD) groups += r.label to ArrayList() else { if (groups.isEmpty()) groups += "" to ArrayList(); if (r.on?.invoke(x.g) != false && there(r)) groups.last().second += r } }
+    val groups = ArrayList<Pair<String, ArrayList<Row>>>(); for (r in rows) { if (r.kind == Kind.HEAD) groups += r.label to ArrayList() else { if (groups.isEmpty()) groups += "" to ArrayList(); if (r.kind != Kind.KEPT && r.on?.invoke(x.g) != false && there(r)) groups.last().second += r } }
     groups.filter { it.second.isNotEmpty() }.forEachIndexed { i, (h, l) -> if (h.isNotEmpty()) Gh(t(h), i == 0 && first) else if (i > 0 || !first) Spacer(Modifier.height(14.dp)); Grp { l.forEachIndexed { j, r -> key(r.id.ifEmpty { r.label }) { if (j > 0) Line(); RowView(r, x, at != null && at == r.id) } } } }
 }
 /** Copies that a store keeps up to date have no update settings. */

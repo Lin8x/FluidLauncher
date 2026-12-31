@@ -40,7 +40,7 @@ private val L = Launcher
 }
 
 @Composable private fun Plate(h: Float, f: @Composable () -> Unit) = Box(Modifier.fillMaxWidth().height(h.dp).clip(round(22)), Alignment.Center) { Back(); f() }
-@Composable private fun Back() { val p = Walls.pic; if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xff404858))); val soft = Walls.soft; val far = Store.int("wallBlur") / 100f; if (soft != null && far > 0) Image(soft, null, Modifier.fillMaxSize(), alpha = far, contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = (Store.int("wallDim") / 100f).coerceIn(0f, 1f)))) }
+@Composable private fun Back() { val p = Walls.pic; if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) else Box(Modifier.fillMaxSize().background(Color(0xff404858))); if (Walls.dim > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = Walls.dim))) }
 
 /** The page of the home screen you were on, at its real size. */
 @Composable private fun HomePic(g: Geo) = Box(Modifier.size(g.W.dp, g.H.dp)) { Back(); HomeFace(g) }

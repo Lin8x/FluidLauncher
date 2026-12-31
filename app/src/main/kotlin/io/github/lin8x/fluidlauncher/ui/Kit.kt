@@ -124,7 +124,7 @@ object Pal {
     val good get() = c(0xff1c7a3e, 0xff5fd08a)
     val frost: Color get() = if (Theme.solid) p else pane(maxOf(if (Walls.soft == null) .92f else 0f, Store.int("uiAlpha") / 100f), tint = c(0xfff6f6fa, 0xff26262a)).fill
     /** Bright wallpapers need dark writing. */
-    val lightWall get() = Walls.lum * (1 - Store.int("wallDim") / 100f) > .62f
+    val lightWall get() = Walls.lum * (1 - Walls.dim) > .62f
     val onWall get() = if (lightWall) Color(0xff111111) else Color.White
 
     /** A piece of glass and the writing on it. */
@@ -133,7 +133,7 @@ object Pal {
      * Glass that follows the light or dark theme. It is as see-through as [alpha] says, or less if the writing on it would be hard to read
      * over what is behind [at]. [left] is how much light still comes through what darkens the wallpaper. Another [tint] picks its own writing.
      */
-    fun pane(alpha: Float, at: Box4? = null, left: Float = 1 - Store.int("wallDim") / 100f, tint: Color? = null, open: Boolean = left < .99f, white: Boolean? = Theme.dark, want: Float = 6f): Pane {
+    fun pane(alpha: Float, at: Box4? = null, left: Float = 1 - Walls.dim, tint: Color? = null, open: Boolean = left < .99f, white: Boolean? = Theme.dark, want: Float = 6f): Pane {
         val t = tint ?: c(0xffffffff, 0xff1e2027); val b = Walls.behind(at, open)
         val r = Clear.pane(lum(t.toArgb()), if (Theme.solid) maxOf(alpha, .92f) else alpha, b[0] * left, b[1] * left, if (Store.on("contrast")) maxOf(want, 9f) else want, white)
         return Pane(t.copy(alpha = r.alpha), if (r.white) Color.White else Color(0xff111111))
@@ -211,8 +211,8 @@ val panel get() = Store.int("uiRadius")
 private val rainbow by lazy { val n = 360; android.graphics.Bitmap.createBitmap(IntArray(n) { Color.hsl(it.toFloat(), .9f, .55f).toArgb() }, n, 1, android.graphics.Bitmap.Config.ARGB_8888).asImageBitmap() }
 
 /** Drag anywhere along it, tap to jump, or use the keys of a screen reader. */
-@Composable fun Slide(value: Int, min: Int, max: Int, step: Int, label: String, m: Modifier = Modifier, hue: Boolean = false, set: (Int) -> Unit) {
-    val acc = Pal.acc; val fill = Pal.fill; val now by rememberUpdatedState(set); val cur by rememberUpdatedState(value)
+@Composable fun Slide(value: Int, min: Int, max: Int, step: Int, label: String, m: Modifier = Modifier, hue: Boolean = false, track: Color = Pal.fill, set: (Int) -> Unit) {
+    val acc = Pal.acc; val fill = track; val now by rememberUpdatedState(set); val cur by rememberUpdatedState(value)
     fun at(x: Float, w: Float, th: Float): Int { val k = ((x - th / 2) / (w - th)).coerceIn(0f, 1f); return (min + ((max - min) * k / step).roundToInt() * step).coerceIn(min, max) }
     Box(m.fillMaxWidth().height(40.dp).semantics { contentDescription = label; progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), min.toFloat()..max.toFloat()); setProgress { now(it.roundToInt().coerceIn(min, max)); true } }
         .pointerInput(min, max, step) {

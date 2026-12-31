@@ -323,9 +323,39 @@ class CoreTest {
     }
 
     @Test fun `photos fill the screen, fit in whole and stay where they are put`() {
-        val b = Backs.box(900f, 600f, 1000f, 2000f, Placing()); assertArrayEquals(floatArrayOf(-1000f, 0f, 3000f, 2000f), b, .01f); assertArrayEquals(floatArrayOf(0f, 666.67f, 1000f, 666.67f), Backs.box(900f, 600f, 1000f, 2000f, Placing(true)), .01f)
-        var f = Backs.drag(900f, 600f, 1000f, 2000f, Placing(), 500f, 300f); assertEquals(.5f, f.x, .001f); assertEquals(0f, f.y); f = Backs.drag(900f, 600f, 1000f, 2000f, f, 9000f, 0f); assertEquals(0f, Backs.box(900f, 600f, 1000f, 2000f, f)[0], .01f)
-        assertEquals(100, Backs.zoom(Placing(), 20f).zoom); assertEquals(50, Backs.zoom(Placing(true), 20f).zoom); assertEquals(400, Backs.zoom(Placing(), 999f).zoom)
+        fun at(f: Placing) = Backs.spot(900f, 600f, 1000f, 2000f, f); var s = at(Placing()); assertEquals(3000f, s.w, .01f); assertEquals(2000f, s.h, .01f); assertTrue(s.full); s = at(Placing(true)); assertEquals(1000f, s.w, .01f); assertEquals(666.67f, s.h, .01f); assertFalse(s.full)
+        var f = Backs.move(900f, 600f, 1000f, 2000f, Placing(auto = true), 500f, 300f); assertEquals(.5f, f.x, .001f); assertEquals(0f, f.y); assertFalse(f.auto); f = Backs.move(900f, 600f, 1000f, 2000f, f, 9000f, 0f); assertEquals("the left edge stays covered", 1000f, at(f).x, .01f)
+        val cov = at(Placing()).cov; assertEquals(3f, cov, .001f); assertEquals(Placing(), Backs.size(Placing(), cov, cov * 1.02f)); assertEquals(Placing(true), Backs.size(Placing(), cov, .98f)); for (z in listOf(.3f, .6f, 1.5f, 2.5f, 4f, 9f)) assertEquals(z, at(Backs.size(Placing(), cov, z)).z, .001f); assertEquals(9f, at(Backs.size(Placing(), cov, 99f)).z, .001f)
+    }
+
+    private fun some(r: java.util.Random) = Placing(r.nextBoolean(), 30f + r.nextInt(300), r.nextFloat() * 2 - 1, r.nextFloat() * 2 - 1, r.nextInt(4) * 90, r.nextBoolean(), r.nextInt(91) - 45, (.1f + r.nextFloat() * .9f).let { w -> (.1f + r.nextFloat() * .9f).let { h -> Crop(r.nextFloat() * (1 - w), r.nextFloat() * (1 - h), w, h) } })
+    @Test fun `a turned, cropped and tilted picture never has an empty corner`() {
+        val r = java.util.Random(4)
+        repeat(3000) { val iw = 100f + r.nextInt(3000); val ih = 100f + r.nextInt(3000); val w = 300f + r.nextInt(900); val h = 300f + r.nextInt(900); val f = some(r); val s = Backs.spot(iw, ih, w, h, f); val l = Backs.lay(iw, ih, w, h, f); val det = l[0] * l[3] - l[2] * l[1]
+            for (cx in listOf(-.5f, .5f)) for (cy in listOf(-.5f, .5f)) { val x = w / 2 + s.x + cx * s.w - l[4]; val y = h / 2 + s.y + cy * s.h - l[5]; val u = (l[3] * x - l[2] * y) / det; val v = (l[0] * y - l[1] * x) / det; assertTrue("$f: $u, $v", u in -.004f..1.004f && v in -.004f..1.004f) }
+            assertEquals("not stretched", 1f, kotlin.math.hypot(l[0], l[1]) / iw / (kotlin.math.hypot(l[2], l[3]) / ih), .001f); assertEquals(f.flip, det < 0)
+            if (s.full) assertTrue("covers the screen", kotlin.math.abs(s.x) <= (s.w - w) / 2 + .1f && kotlin.math.abs(s.y) <= (s.h - h) / 2 + .1f) }
+    }
+    @Test fun `turning four times and flipping twice change nothing`() {
+        val c = Crop(.1f, .2f, .3f, .4f); fun same(a: Placing, b: Placing) { assertEquals(a.turn, b.turn); assertEquals(a.flip, b.flip); assertEquals(a.tilt, b.tilt); assertEquals(a.crop.x, b.crop.x, .001f); assertEquals(a.crop.y, b.crop.y, .001f); assertEquals(a.crop.w, b.crop.w, .001f) }
+        for (flip in listOf(false, true)) { val f = Placing(crop = c, flip = flip, tilt = 7); same(f, Backs.turn(Backs.turn(Backs.turn(Backs.turn(f))))); same(f, Backs.flip(Backs.flip(f))); assertEquals(Crop(.4f, .1f, .4f, .3f).x, Backs.turn(f).crop.x, .001f) }
+    }
+    @Test fun `cropping keeps its shape and stays inside`() {
+        val r = java.util.Random(5)
+        repeat(3000) { val ar = .3f + r.nextFloat() * 3; val shape = if (r.nextInt(3) == 0) 0f else .4f + r.nextFloat() * 2; var c = if (shape > 0) Backs.cropTo(some(r).crop, shape, ar) else some(r).crop
+            repeat(4) { c = Backs.pull(c, r.nextInt(3) - 1 to r.nextInt(3) - 1, r.nextFloat() * 2 - 1, r.nextFloat() * 2 - 1, shape, ar, .1f); assertTrue("$c", c.x >= -.001f && c.y >= -.001f && c.x + c.w <= 1.001f && c.y + c.h <= 1.001f && c.w > 0 && c.h > 0); if (shape > 0) assertEquals(shape, c.w * ar / c.h, .01f * shape) } }
+        val c = Crop(.25f, .25f, .5f, .5f); assertEquals(-1 to -1, Backs.grab(c, 252f, 248f, 1000f, 1000f, 28f)); assertEquals(1 to 0, Backs.grab(c, 745f, 500f, 1000f, 1000f, 28f)); assertEquals(0 to 0, Backs.grab(c, 500f, 500f, 1000f, 1000f, 28f)); assertNull(Backs.grab(c, 50f, 50f, 1000f, 1000f, 28f))
+    }
+    @Test fun `a new picture is fitted by itself`() {
+        val n = Backs.EYE; fun pic(f: (Int, Int) -> Int) = IntArray(n * n) { val v = f(it % n, it / n); v shl 16 or (v shl 8) or v }
+        val noise = { x: Int, y: Int -> 60 + (x * 37 + y * 91) * 53 % 180 }; val whole = Crop()
+        val same = Backs.auto(listOf(pic(noise)), 1080f, 2400f, 1080f, 2400f); assertEquals(whole, same.crop); assertTrue(same.auto); assertTrue(!same.whole && same.x == 0f && same.y == 0f)
+        val bars = Backs.auto(listOf(pic { x, y -> if (y < 12 || y >= n - 12) 4 else noise(x, y) }), 1080f, 2400f, 1080f, 2400f); assertEquals(13f / n, bars.crop.y, .001f); assertEquals((n - 26f) / n, bars.crop.h, .001f); assertEquals(1f, bars.crop.w)
+        assertEquals("dark ground is no bar", whole, Backs.auto(listOf(pic { x, y -> if (y >= n - 12) 4 else noise(x, y) }), 1080f, 2400f, 1080f, 2400f).crop); assertEquals("a dark moment is no bar", whole, Backs.auto(listOf(pic { _, _ -> 0 }, pic(noise)), 1080f, 2400f, 1080f, 2400f).crop)
+        val side = Backs.auto(listOf(pic { x, y -> if (x > n * 3 / 4) noise(x, y) else 90 }), 1600f, 900f, 1080f, 2400f); assertFalse("it fills around the interesting part", side.whole); assertTrue("${side.x}", side.x < -.4f)
+        assertTrue("too much would be lost", Backs.auto(listOf(pic(noise)), 1600f, 900f, 1080f, 2400f).whole); assertTrue(Backs.auto(emptyList(), 10f, 10f, 10f, 10f).auto)
+        val k = Backs.TASTE; val t = Backs.tones(IntArray(k * k) { if (it / k < k / 2) 0xff2040c0.toInt() else if (it % k < 20) 0xffe08020.toInt() else 0xfff0f0f0.toInt() }); assertEquals(listOf("#2040c0", "#e08020", "#f0f0f0"), t.list); assertEquals(2, t.pairs.size); assertEquals("#2040c0", t.pairs[0].first)
+        assertEquals(listOf("#000000"), Backs.tones(IntArray(k * k)).list)
     }
 
     @Test fun `older backgrounds keep looking the same`() {

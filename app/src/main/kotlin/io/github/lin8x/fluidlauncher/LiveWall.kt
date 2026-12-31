@@ -21,11 +21,11 @@ class LiveWall : WallpaperService() {
         /** The painter has to let go of the screen before a video can have it. */
         fun show() = stop { start() }
         private fun start() {
-            val s = surfaceHolder.surface; if (!isVisible || !s.isValid) return; Walls.tick(); val x = Walls.showing(); val l = Walls.shots(x); val own = Walls.own(); val sat = Store.int("wallSat"); val move = Walls.moving(l)
+            val s = surfaceHolder.surface; if (!isVisible || !s.isValid) return; Walls.tick(); val x = Walls.showing(); val l = Walls.shots(x); val own = Walls.own(); val move = Walls.moving(l)
             // A video and the painter can't share one connection to the screen, so each gets its own and gives it back.
-            if (move && l[0].m != null) { reel = Reel(copy(s), l[0].m!!, time, true); return }
+            if (move && l[0].m?.video == true) { reel = Reel(copy(s), l[0].m!!, time, true); return }
             val still = if (move) null else Walls.still(l, x.mix, surfaceHolder.surfaceFrame.width(), surfaceHolder.surfaceFrame.height())
-            film = Film(copy(s), surfaceHolder.surfaceFrame.width(), surfaceHolder.surfaceFrame.height(), time, { c, w, h, t -> if (still != null) c.drawBitmap(still.value, null, android.graphics.RectF(0f, 0f, w, h), null) else Walls.frame(c, l, x.mix, sat, own, w, h, t) }).also { it.go = move; it.speed = Store.int("wallSpeed") / 100f }
+            film = Film(copy(s), surfaceHolder.surfaceFrame.width(), surfaceHolder.surfaceFrame.height(), time, { c, w, h, t -> if (still != null) c.drawBitmap(still.value, null, android.graphics.RectF(0f, 0f, w, h), null) else Walls.frame(c, l, x.mix, own, w, h, t) }).also { it.go = move; it.speed = Store.int("wallSpeed") / 100f }
         }
         private fun copy(s: Surface): Surface { val p = Parcel.obtain(); try { s.writeToParcel(p, 0); p.setDataPosition(0); return Surface.CREATOR.createFromParcel(p) } finally { p.recycle() } }
     }

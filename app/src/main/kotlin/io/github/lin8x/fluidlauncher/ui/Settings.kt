@@ -132,7 +132,7 @@ fun swapAll(set: Map<String, Any>, anim: Map<String, Anim>, say: String) { val a
         val sc = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(sc), Alignment.TopCenter) { Column(Modifier.widthIn(max = 712.dp).fillMaxWidth().padding(16.dp, 0.dp, 16.dp, (L.inB + 40).dp)) {
             when { app != null -> AppPage(app); fold != null -> { Note(t("Starts with the look of all your folders. What you change here is only for this one.")); Cards(FOLD_ROWS, remember(fold) { One(fold) }) }; cat != null -> AnimPage(cat); page == "styles" -> StylesPage(); page == "animations" -> { Studio(); Spacer(Modifier.height(14.dp)); Cards(s!!.rows, All, at); Gh(t("Each part on its own")); Grp { CATS.forEachIndexed { i, c -> if (i > 0) Line(57.dp); NavRow(t(c.name), catSum(c), c.icon, one = true) { L.go("anim:" + c.id) } } } }
-                page == "walls" -> WallsPage(); page == "wallset" -> DuoPage()
+                page == "walls" -> WallsPage(); page == "wallmore" -> { WallTimes(); Cards(s!!.rows, All, at, false); WallsBack() }
                 page == "packs" -> PacksPage(); page == "perms" -> PermsPage(); page == "changed" -> ChangedPage(); page == "locks" -> { LocksPage(); if (Locks.hasPin) Cards(s!!.rows, All, at, false) }
                 page == "decoy" -> { DecoyPage(); if (Locks.hasDecoy) { Cards(s!!.rows, All, at, false); Note(t("The phone's own Settings app still lists every installed app. No launcher can change that."), Modifier.padding(6.dp, 14.dp)) } }
                 else -> Cards(s!!.rows, All, at) }

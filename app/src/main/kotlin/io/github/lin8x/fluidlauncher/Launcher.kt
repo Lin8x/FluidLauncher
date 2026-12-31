@@ -252,7 +252,7 @@ object Launcher {
     fun back(): Boolean {
         val p = pad; when {
             ask != null -> { val a = ask!!; ask = null; a.buttons.last().f() }
-            io.github.lin8x.fluidlauncher.ui.TryOut.open -> io.github.lin8x.fluidlauncher.ui.TryOut.cancel()
+            io.github.lin8x.fluidlauncher.ui.TryOut.open -> io.github.lin8x.fluidlauncher.ui.TryOut.back()
             p != null -> p.cancel?.invoke() ?: return true
             menu != null && !menuOut -> closeMenu()
             sheet != null && !sheetOut -> closeSheet()
@@ -294,7 +294,7 @@ object Launcher {
         }
     }
 
-    private val WALL_SET = WALL_KEYS + listOf("wA", "wB", "wC", "wD", "wallSat", "wallDark", "phoneWall")
+    private val WALL_SET = WALL_KEYS + OWN_KEYS + listOf("wallDark", "phoneWall")
     /** Changes a setting. Some belong together, so changing one keeps the other working. */
     fun set(k: String, v: Any) {
         when (k) {

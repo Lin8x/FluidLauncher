@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                 Screen()
             }
             // Dark clock and battery on a light page or wallpaper, and no screenshots of a PIN pad.
-            val page = L.setup != null || L.topWin != null; val light = if (page) !Theme.dark else Walls.top * (1 - Store.int("wallDim") / 100f) > .62f; LaunchedEffect(light) { bars(light) }
+            val page = L.setup != null || L.topWin != null; val light = if (page) !Theme.dark else Walls.top * (1 - Walls.dim) > .62f; LaunchedEffect(light) { bars(light) }
             // The phone's own wallpaper can't be blurred by an app, but Android can blur it behind the window.
             val mist = Build.VERSION.SDK_INT >= 31 && Store.str("wallpaper") == "Phone's own" && !Theme.solid && Walls.mist; val far = Store.int("uiBlur")
             LaunchedEffect(mist, far) { if (!mist) mist(0f) else androidx.compose.runtime.snapshotFlow { ceil(maxOf(Behind.blur(), L.mP.x.coerceIn(0f, 1f)) * 6) / 6 }.collect { mist(it * far * 1.4f) } }
@@ -155,10 +155,10 @@ class MainActivity : ComponentActivity() {
         photo = { u -> work.execute { val n = if (name != null) Pics.keep(applicationContext, u, side, name) else Pics.keep(applicationContext, u, side); L.main.post { if (n == null) L.toast(t("That picture couldn't be read")) else then(n) } } }
         files { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     }
-    /** Copies a photo or video in for the background. */
-    fun pickMedia(video: Boolean? = null, then: (Medium) -> Unit) {
+    /** Copies a photo, video or GIF in for the background. */
+    fun pickMedia(then: (Medium) -> Unit) {
         photo = { u -> L.toast(t("Adding it")); Media.add(applicationContext, u) { m, why -> if (m == null) L.toast(why) else { L.hideToast(); then(m) } } }
-        files { pickPhoto.launch(PickVisualMediaRequest(when (video) { true -> ActivityResultContracts.PickVisualMedia.VideoOnly; false -> ActivityResultContracts.PickVisualMedia.ImageOnly; null -> ActivityResultContracts.PickVisualMedia.ImageAndVideo })) }
+        files { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     }
     fun openMany(then: (List<Uri>) -> Unit) { many = then; files { pickMany.launch(arrayOf("*/*")) } }
     fun openBackup(then: () -> Unit = {}) { source = { Backup.open(applicationContext, it, then) }; files { pickOne.launch(arrayOf("*/*")) } }

@@ -363,17 +363,13 @@ val SECTIONS: List<Sec> = listOf(
         Own("appicon", "Icon color", "Your app list and settings show the one you pick.", "app icon alternate"),
     )),
     Sec("walls", "Wallpaper", "image", rows = listOf(
-        C("wallpaper", "Wallpaper", "Alpenglow", WALLS, "Still or moving, always the same or light and dark.", "background picture photo video live moving dynamic animated light dark night day schedule time sunset sunrise", Kind.WALLS),
+        C("wallpaper", "Wallpaper", "Alpenglow", WALLS, "Still or moving, always the same or light and dark.", "background picture photo video gif crop trim zoom fit turn flip blur darken saturation color effects live moving dynamic animated light dark night day schedule time sunset sunrise", Kind.WALLS),
         Kept("wallOne", "Always the same wallpaper", false), Kept("wallWhen", "Switch to dark", WALL_WHEN[0], WALL_WHEN), Kept("wallL", "Light wallpaper", ""), Kept("wallD", "Dark wallpaper", ""),
         Kept("wallFrom", "Light from", 420, max = 1439), Kept("wallTo", "Dark from", 1140, max = 1439), Kept("wA", "Top color", "#f08a5d"), Kept("wB", "Bottom color", "#2b3a67"), Kept("wC", "Top color, dark", "#5b2c22"), Kept("wD", "Bottom color, dark", "#0e1430"),
     )),
-    Sec("wallset", "Your set", "image", hide = true),
-    Sec("wallmore", "Look and movement", "sliders-horizontal", hide = true, rows = listOf(
-        G("Look"),
-        N("wallBlur", "Blur", 0, 0, 100, "%", "", "wallpaper background"),
-        N("wallDim", "Darken", 0, 0, 80, "%", "", "dim wallpaper background"),
-        N("wallSat", "Color strength", 100, 0, 200, "%", "", "saturation wallpaper background"),
-        T("wallDark", "Darken photos at night", true, "Only when one photo is used for both light and dark.", ""),
+    Sec("wallmore", "Wallpaper options", "sliders-horizontal", hide = true, rows = listOf(
+        // What older versions set for all wallpapers at once, see Walls.adopt.
+        Kept("wallBlur", "Blur", 0, max = 100), Kept("wallDim", "Darken", 0, max = 80), Kept("wallSat", "Color", 100, max = 200), Kept("wallDark", "Darken photos at night", true),
         G("Moving wallpapers"),
         T("wallMove", "Let wallpapers move", true, "Off keeps moving wallpapers and videos still.", "live animate dynamic video"),
         N("wallSpeed", "Speed", 100, 25, 300, "%", "Videos keep their own speed.", "", 5) { g -> g("wallMove") == true },
@@ -384,8 +380,9 @@ val SECTIONS: List<Sec> = listOf(
         T("wallTheme", "Switch the theme as well", false, "The launcher goes light and dark at the same times.", "dark mode night") { g -> Backs.timed(g) && g("theme") == "System" },
         G("On the phone"),
         Own("phonewall", "", "", "phone's own system wallpaper"),
+        N("phoneDim", "Darken it", 0, 0, 80, "%", "", "dim wallpaper background") { g -> g("wallpaper") == PHONES },
         C("phoneWall", "Set it on the phone too", "Home screen", listOf("Home screen", "Home and lock screen", "No"), "What you pick here becomes the phone's own wallpaper as well, and follows the times you set. The launcher can't bring the old one back.", "lock screen system android whole phone") { g -> g("wallpaper") != PHONES },
-        T("wallLive", "Moves on the lock screen too", false, "Android asks you once. Without this, the lock screen shows a still picture of it. Videos always fill the lock screen.", "live lock screen") { g -> g("wallpaper") != PHONES && g("phoneWall") == "Home and lock screen" },
+        T("wallLive", "Moves on the lock screen too", false, "Android asks you once. Without this, the lock screen shows a still picture of it. Videos fill the lock screen there, without your crop and effects.", "live lock screen") { g -> g("wallpaper") != PHONES && g("phoneWall") == "Home and lock screen" },
     )),
     Sec("packs", "Icon packs", "package"),
     Sec("badges", "Notification badges", "bell", preview = "badges", rows = listOf(
@@ -484,7 +481,7 @@ fun parentOf(page: String): String? = when {
     page.startsWith("app:") -> "oneapp"
     page.startsWith("fold:") -> "folders"
     page == "oneapp" || page == "packs" -> "icons"
-    page == "wallset" || page == "wallmore" -> "walls"
+    page == "wallmore" -> "walls"
     page == "tidy" -> "home"
     page == "tidymore" -> "tidy"
     page == "groups" -> "tidymore"

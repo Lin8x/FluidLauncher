@@ -60,10 +60,10 @@ object Behind {
     private fun fold() = if (L.folder != null && L.folderStyle != "Popup window") L.fP.x else 0f
     private fun lib() = max(L.dP.x, L.sideOff()).coerceIn(0f, 1f)
     private fun most() = maxOf(app(), fold(), max(L.sP.x, lib())).coerceIn(0f, 1f)
-    fun blur(): Float { val m = most(); val l = lib(); val see = Store.str("libBg") == "See-through"; val w = Store.int("wallBlur") / 100f; return if (l > 0 && l == m && see) w else maxOf(m * Store.int("bhBlur") / 100f, w, if (see) 0f else l).coerceIn(0f, 1f) }
-    fun dim(): Float { val m = most(); val l = lib(); return (m * .32f * Store.int("bhDim") / 100f + Store.int("wallDim") / 100f + l * (if (Store.str("libBg") == "Solid") .9f else (Store.int("libDim") - 28) / 100f) + if (Walls.soft == null) m * .25f else 0f).coerceIn(0f, .95f) }
+    fun blur(): Float { val m = most(); val l = lib(); val see = Store.str("libBg") == "See-through"; return if (l > 0 && l == m && see) 0f else maxOf(m * Store.int("bhBlur") / 100f, if (see) 0f else l).coerceIn(0f, 1f) }
+    fun dim(): Float { val m = most(); val l = lib(); return (m * .32f * Store.int("bhDim") / 100f + Walls.dim + l * (if (Store.str("libBg") == "Solid") .9f else (Store.int("libDim") - 28) / 100f) + if (Walls.soft == null) m * .25f else 0f).coerceIn(0f, .95f) }
     /** How much of the wallpaper's light is left once something is open all the way. */
-    fun left(lib: Boolean = false) = 1 - (.32f * Store.int("bhDim") / 100f + Store.int("wallDim") / 100f + (if (lib) if (Store.str("libBg") == "Solid") .9f else (Store.int("libDim") - 28) / 100f else 0f) + if (Walls.soft == null) .25f else 0f).coerceIn(0f, .95f)
+    fun left(lib: Boolean = false) = 1 - (.32f * Store.int("bhDim") / 100f + Walls.dim + (if (lib) if (Store.str("libBg") == "Solid") .9f else (Store.int("libDim") - 28) / 100f else 0f) + if (Walls.soft == null) .25f else 0f).coerceIn(0f, .95f)
     fun zoom(): Float { val z = Store.int("bhZoom") / 100f; val f = L.dP.x; return (1 - app() * .12f * sz("open") * z) * (1 - fold() * .1f * sz("folder") * z) * (1 - L.sP.x.coerceIn(0f, 1.2f) * .06f * sz("search") * z) * (1 - f * .08f * z) }
     fun show(): Float = ((1 - smooth(fold() * 1.8f)) * (1 - smooth(L.sP.x * 1.5f)) * (1 - smooth(L.dP.x * 1.6f))).coerceIn(0f, 1f)
     fun wall() = maxOf(app(), fold().coerceIn(0f, 1f) * .5f, L.wz.x)
@@ -89,7 +89,7 @@ object Behind {
 // ---------- wallpaper ----------
 @Composable private fun Wallpaper() {
     val L = Launcher; val w = L.W; val h = L.H; val dark = Theme.dark; Store.rev
-    val name = Store.str("wallpaper"); LaunchedEffect(listOf(w, h, dark, Clock.now, Media.all, Store.memo["photoN"], Store.memo["cityAt"], Store.memo["hereAt"]) + (WALL_KEYS + listOf("wallDark", "wallSat", "uiBlur", "wA", "wB", "wC", "wD", "wallFade", "wallTheme", "theme")).map { Store.get(it) }) { Walls.update((w * L.den).roundToInt(), (h * L.den).roundToInt()) }
+    val name = Store.str("wallpaper"); LaunchedEffect(listOf(w, h, dark, Clock.now, Media.all, Walls.shades, Store.memo["photoN"], Store.memo["cityAt"], Store.memo["hereAt"]) + (WALL_KEYS + listOf("wallDark", "phoneDim", "wallBlur", "wallDim", "wallSat", "uiBlur", "wA", "wB", "wC", "wD", "wallFade", "wallTheme", "theme")).map { Store.get(it) }) { Walls.update((w * L.den).roundToInt(), (h * L.den).roundToInt()) }
     val style = st("wall"); var dx by remember { mutableFloatStateOf(0f) }; var dy by remember { mutableFloatStateOf(0f) }; val ctx = LocalContext.current; val busy = L.wins.any { !it.closing }
     DisposableEffect(style, L.front, busy) {
         if (style == "Drift" && L.front && !busy) { var t = 0.0; Ticker.loop("drift") { t += it * .17 * Store.int("speed") / 100; dx = sin(t).toFloat(); dy = cos(t * .7).toFloat() } }
