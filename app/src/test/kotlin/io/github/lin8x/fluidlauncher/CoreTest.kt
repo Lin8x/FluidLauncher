@@ -130,7 +130,7 @@ class CoreTest {
     @Test fun `a page gets no more widgets than you allow, and the bottom gets what is used most`() {
         val twice = LinkedHashMap<String, Int>(); val f = facts()
         for (g in listOf(Grid(4, 6), Grid(8, 5))) for (most in 1..3) for (rows in listOf(0, 2)) for (gather in listOf("Automatic", "Bottom")) for (style in WAYS.filter { it.size < 2 }) for (first in listOf(true, false)) for (level in 1..5) {
-            val now = g.pack(listOf(wide("w1", 2, 2), wide("w2", 2, 1), wide("w3", 2, 1), wide("w4", 1, 1)) + (0..5).map { app(it) }, true) + messy(g).drop(1); val o = TidyWish(level, style, gather, false, true, first, true, true, rows, most); val p = Tidy(g, f, o).plan(now, emptyList()); val say = "$most widgets $rows rows $style $level ${g.cols}x${g.rows} $gather first $first"
+            val now = g.pack(listOf(wide("v1", 2, 2), wide("v2", 2, 1), wide("v3", 2, 1), wide("v4", 1, 1)) + (100..105).map { app(it) }, true) + messy(g).drop(1); val o = TidyWish(level, style, gather, false, true, first, true, true, rows, most); val p = Tidy(g, f, o).plan(now, emptyList()); val say = "$most widgets $rows rows $style $level ${g.cols}x${g.rows} $gather first $first"
             assertEquals(say, ids(now.flatten().map { it.item }), ids(p.pages.flatten().map { it.item })); p.pages.forEachIndexed { i, l -> if (i > 0 || !first) assertTrue("page $i: $say", l.count { it.item.isWidget } <= most) }
             for (l in p.pages) { val on = HashSet<Int>(); for (c in l) for (y in c.r until c.r + c.h) for (x in c.c until c.c + c.w) { assertTrue(say, on.add(y * 100 + x)); assertTrue(say, x < g.cols && y < g.rows) } }
             if (level > 3) twice[say] = Tidy(g, f, o).plan(p.pages, p.dock).moved

@@ -23,8 +23,9 @@ class Film(private val to: Surface, @Volatile var w: Int, @Volatile var h: Int, 
     @Volatile private var over = false
     private var amt = 0f; private var last = 0L; private var shown = false; private var tries = 0
     private val step = object : Runnable { override fun run() {
-        if (over) return; val now = SystemClock.uptimeMillis(); val dt = if (last == 0L) 0f else min(100L, now - last) / 1000f; last = now
-        if (!(wait && shown)) { amt += ((if (go) 1f else 0f) - amt) * min(1f, dt * 2.5f); if (!go && amt < .02f) amt = 0f; if (amt > 0 || !shown) { time.t += dt * amt * speed; if (!frame()) { if (!over && tries++ < 20) work.postDelayed(this, 100); return }; tries = 0 } }
+        if (over) return; val now = SystemClock.uptimeMillis(); val gone = if (last == 0L) 0L else now - last; val dt = min(100L, gone) / 1000f; last = now
+        // Coming to rest goes by the clock, so a slow phone doesn't go on painting behind something for seconds.
+        if (!(wait && shown)) { amt += ((if (go) 1f else 0f) - amt) * min(1f, (if (go) dt else gone / 1000f) * 2.5f); if (!go && amt < .02f) amt = 0f; if (amt > 0 || !shown) { time.t += dt * amt * speed; if (!frame()) { if (!over && tries++ < 20) work.postDelayed(this, 100); return }; tries = 0 } }
         work.postDelayed(this, if (go || amt > 0) (33 - (SystemClock.uptimeMillis() - now)).coerceIn(4, 33) else 200)
     } }
     init { work.post(step) }
